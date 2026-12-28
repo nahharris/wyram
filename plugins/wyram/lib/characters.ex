@@ -9,9 +9,7 @@ defmodule Wyram.Characters do
     Hang,
     Hook,
     Jump,
-    Kick,
     Land,
-    Punch,
     Roll,
     Scramble,
     Slide,
@@ -22,12 +20,13 @@ defmodule Wyram.Characters do
   }
 
   alias Wyram.Character.Body
-  alias Wyram.{Models, Poses, Units}
+  alias Wyram.{Models, Poses, Styles, Units}
 
   # Abilities run in the order of the list, and the earlier one wins.
   defcharacter Player do
     %{
       model: Models.Player,
+      style: Styles.BareHands,
       food: Wyram.Blocks.Hookberry,
       drink: Wyram.Blocks.Water,
       burn: Wyram.Blocks.Lava,
@@ -56,36 +55,7 @@ defmodule Wyram.Characters do
         plunge: Poses.Plunge,
         shoot: Poses.Shoot,
         swing: Poses.Swing,
-        reel: Poses.Reel,
-        punch: Poses.Punch,
-        punch_left: Poses.PunchLeft,
-        kick_charge: Poses.KickCharge,
-        kick_charge_left: Poses.KickChargeLeft,
-        kick: Poses.Kick,
-        kick_left: Poses.KickLeft,
-        shoulder: Poses.Shoulder,
-        shoulder_left: Poses.ShoulderLeft,
-        flying_kick_charge: Poses.FlyingKickCharge,
-        flying_kick: Poses.FlyingKick,
-        flying_kick_left: Poses.FlyingKickLeft,
-        air_kick: Poses.AirKick,
-        air_kick_left: Poses.AirKickLeft,
-        stomp_charge: Poses.StompCharge,
-        stomp: Poses.Stomp,
-        leg_sweep: Poses.LegSweep,
-        leg_sweep_left: Poses.LegSweepLeft,
-        two_foot_kick_charge: Poses.TwoFootKickCharge,
-        two_foot_kick: Poses.TwoFootKick,
-        uppercut: Poses.Uppercut,
-        uppercut_left: Poses.UppercutLeft,
-        rising_kick_charge: Poses.RisingKickCharge,
-        rising_kick_charge_left: Poses.RisingKickChargeLeft,
-        rising_kick: Poses.RisingKick,
-        rising_kick_left: Poses.RisingKickLeft,
-        rope_kick: Poses.RopeKick,
-        rope_kick_left: Poses.RopeKickLeft,
-        swing_kick_charge: Poses.SwingKickCharge,
-        swing_kick: Poses.SwingKick
+        reel: Poses.Reel
       },
       body: %Body{
         radius: Units.pixels(3),
@@ -96,8 +66,6 @@ defmodule Wyram.Characters do
         }
       },
       abilities: [
-        %Punch{},
-        %Kick{},
         %Fly{run_multiplier: 2.5},
         %Bounce{},
         %Hook{},

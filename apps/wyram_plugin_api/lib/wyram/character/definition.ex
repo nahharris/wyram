@@ -6,7 +6,12 @@ defmodule Wyram.Character.Definition do
   `drink` names a liquid that quenches thirst and `burn` a liquid that harms
   the creature in proportion to immersion. Neither role is implicit.
 
-  A creature is a `body` with `abilities`, in the order in which they run.
+  In a world in Survival a strike or a fall can kill a creature, which then comes back where it started.
+  With `dies: false` it only takes the push, as a practice dummy does. For the player the mode decides.
+
+  A creature is a `body` with `abilities`, in the order in which they run. `style` is the
+  `Wyram.Character.Style` of its empty hands: more abilities, which make room for those of a weapon while it
+  holds one. `weapon` is the `Wyram.Character.Weapon` that it holds all the time. The player selects one.
 
   `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
   for it with `Wyram.Character.Turn.pose/3`. A name that is missing shows a standard pose.
@@ -30,18 +35,20 @@ defmodule Wyram.Character.Definition do
   }
 
   alias Wyram.Block.Ref
-  alias Wyram.Character.Body
+  alias Wyram.Character.{Body, Style, Weapon}
 
   @max_abilities 16
-  @max_poses 64
 
   defstruct id: "player",
             model: "default",
             body: nil,
             abilities: [],
+            style: nil,
+            weapon: nil,
             food: nil,
             drink: nil,
             burn: nil,
+            dies: true,
             poses: %{},
             position: {0.5, 71.38, 0.5},
             yaw: 0.0,
@@ -52,9 +59,12 @@ defmodule Wyram.Character.Definition do
           model: String.t(),
           body: Body.t() | nil,
           abilities: [Ability.settings()],
+          style: Style.t() | nil,
+          weapon: Weapon.t() | nil,
           food: Ref.t() | nil,
           drink: Ref.t() | nil,
           burn: Ref.t() | nil,
+          dies: boolean(),
           poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
@@ -99,12 +109,24 @@ defmodule Wyram.Character.Definition do
          :ok <- check(valid_block?(d.food), "invalid food block"),
          :ok <- check(valid_block?(d.drink), "invalid drink block"),
          :ok <- check(valid_block?(d.burn), "invalid burn block"),
-         :ok <- check(poses?(d.poses), "poses must be at most #{@max_poses} names of poses"),
+         :ok <- check(is_boolean(d.dies), "dies must be true or false"),
+         :ok <- check(Style.poses?(d.poses), "poses must be at most 64 names of poses"),
          :ok <- Body.validate(d.body),
-         do: validate_abilities(d.abilities)
+         :ok <- validate_optional(d.style, Style),
+         :ok <- validate_optional(d.weapon, Weapon),
+         :ok <- validate_abilities(d.abilities, d.style),
+         do: validate_armed(d, d.weapon)
   end
 
   def validate(_), do: {:error, "invalid character definition"}
+
+  @doc "Whether this creature could hold a weapon, with the abilities of both."
+  @spec validate_armed(t(), Weapon.t() | nil) :: :ok | {:error, String.t()}
+  def validate_armed(_definition, nil), do: :ok
+  def validate_armed(d, %Weapon{style: style}), do: validate_abilities(d.abilities, style)
+
+  defp validate_optional(nil, _module), do: :ok
+  defp validate_optional(value, module), do: module.validate(value)
 
   @doc false
   def references(d), do: Enum.reject([d.food, d.drink, d.burn], &is_nil/1)
@@ -124,29 +146,12 @@ defmodule Wyram.Character.Definition do
       is_number(d.yaw) and abs(d.yaw) <= 1000 and is_number(d.pitch) and abs(d.pitch) <= 1.55
   end
 
-  defp validate_abilities(abilities)
-       when is_list(abilities) and length(abilities) <= @max_abilities do
-    with nil <- Enum.find_value(abilities, &ability_error/1) do
-      modules = Enum.map(abilities, & &1.__struct__)
+  defp validate_abilities(abilities, style)
+       when is_list(abilities) and length(abilities) <= @max_abilities,
+       do: Style.validate_abilities(Style.abilities(style) ++ abilities)
 
-      case modules -- Enum.uniq(modules) do
-        [] -> Ability.validate_together(abilities)
-        [module | _] -> {:error, "#{inspect(module)} is listed more than once"}
-      end
-    end
-  end
-
-  defp validate_abilities(_),
+  defp validate_abilities(_, _),
     do: {:error, "abilities must be a list of at most #{@max_abilities} abilities"}
-
-  defp ability_error(ability) do
-    with :ok <- Ability.validate(ability), do: nil
-  end
-
-  defp poses?(poses) when is_map(poses) and map_size(poses) <= @max_poses,
-    do: Enum.all?(poses, fn {name, id} -> label?(name) and label?(id) end)
-
-  defp poses?(_), do: false
 
   defp label?(v), do: is_binary(v) and byte_size(v) in 1..64 and String.valid?(v)
   defp position?({x, y, z}), do: Enum.all?([x, y, z], &(is_number(&1) and abs(&1) <= 1_000_000))

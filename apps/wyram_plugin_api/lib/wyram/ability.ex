@@ -124,6 +124,14 @@ defmodule Wyram.Ability do
   punch, says `gesture: true`. Its pose and its facing then show also during the action of another ability,
   if it is listed before that one.
 
+  ## Fighting styles
+
+  A `Wyram.Character.Style` is a list of abilities that a creature has only while it holds a weapon, or only
+  with empty hands. They begin anew each time. `drawn` says what of their state is different then from that
+  of a creature that just came into the world, such as a cooldown that has yet to pass:
+
+      use Wyram.Ability, state: %{since: 60.0}, drawn: %{since: 0.0}
+
   ## Failure
 
   An ability that raises or returns something invalid loses its own action, its private state and
@@ -182,6 +190,7 @@ defmodule Wyram.Ability do
                        %{
                          settings: [],
                          state: %{},
+                         drawn: %{},
                          guard: false,
                          gesture: false,
                          before: [],
@@ -240,13 +249,22 @@ defmodule Wyram.Ability do
   end
 
   defp problem(options, calls) do
-    unknown =
-      Map.keys(options) -- [:settings, :state, :guard, :gesture, :before, :after, :matches]
+    known = [:settings, :state, :drawn, :guard, :gesture, :before, :after, :matches]
 
-    cond do
-      unknown != [] ->
+    case Map.keys(options) -- known do
+      [] ->
+        wrong(options, calls)
+
+      unknown ->
         ": unknown options #{inspect(unknown)}; " <>
-          "use settings, state, guard, gesture, before, after and matches"
+          "use settings, state, drawn, guard, gesture, before, after and matches"
+    end
+  end
+
+  defp wrong(options, calls) do
+    cond do
+      not drawn?(options.drawn, options.state) ->
+        ": drawn must be a map of changes to the state, got #{inspect(options.drawn)}"
 
       list = Enum.find([:before, :after], &(not modules?(options[&1]))) ->
         ": #{list} must be a list of abilities, got #{inspect(options[list])}"
@@ -268,6 +286,11 @@ defmodule Wyram.Ability do
         nil
     end
   end
+
+  defp drawn?(drawn, _state) when drawn == %{}, do: true
+
+  defp drawn?(drawn, state),
+    do: is_map(drawn) and is_map(state) and Enum.all?(Map.keys(drawn), &is_map_key(state, &1))
 
   defp modules?(list), do: is_list(list) and Enum.all?(list, &module?/1)
   defp module?(name), do: is_atom(name) and match?("Elixir." <> _, Atom.to_string(name))
@@ -396,6 +419,15 @@ defmodule Wyram.Ability do
 
   @doc false
   def initial_state(%module{}), do: module.__wyram_ability__().state
+
+  @doc false
+  # Its state when a creature draws the weapon that brings it, or puts one away.
+  def drawn_state(%module{} = settings) do
+    case Map.get(module.__wyram_ability__(), :drawn, %{}) do
+      drawn when drawn == %{} -> initial_state(settings)
+      drawn -> Map.merge(initial_state(settings), drawn)
+    end
+  end
 
   @doc false
   def calls(%module{}), do: module.__wyram_ability__().calls

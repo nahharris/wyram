@@ -164,6 +164,9 @@ enum ServerPacket {
         models: Vec<rig::Source>,
         #[serde(default)]
         poses: Vec<serde_json::Value>,
+        /// The place in this list is the number of a weapon.
+        #[serde(default)]
+        weapons: Vec<rig::Weapon>,
         #[serde(default)]
         distant: distant::Config,
         #[serde(default)]
@@ -1382,6 +1385,7 @@ impl Game {
                 characters,
                 models,
                 poses,
+                weapons,
                 distant,
                 notices,
             } => {
@@ -1431,21 +1435,23 @@ impl Game {
                     .filter(|(_, id)| placeable.contains(id) && colors.contains_key(id))
                     .collect();
                 names.sort();
-                self.hud.set_blocks(
-                    names
-                        .into_iter()
-                        .map(|(name, id)| hud::Block {
-                            id,
-                            name,
-                            icon: icons
-                                .get(&id)
-                                .and_then(|text| icon::Icon::decode(text))
-                                .unwrap_or_else(|| palette.icon(id)),
-                        })
-                        .collect(),
-                );
+                let armed = (0..).zip(&weapons).map(|(id, weapon)| hud::Block {
+                    id: hotbar::Item::Weapon(id),
+                    name: weapon.id.clone(),
+                    icon: icon::Icon::of(&weapon.boxes),
+                });
+                let blocks = names.into_iter().map(|(name, id)| hud::Block {
+                    id: id.into(),
+                    name,
+                    icon: icons
+                        .get(&id)
+                        .and_then(|text| icon::Icon::decode(text))
+                        .unwrap_or_else(|| palette.icon(id)),
+                });
+                self.hud.set_blocks(armed.chain(blocks).collect());
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
+                self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
                 self.hud.notices = notices;
                 self.accept_characters(characters);
             }
@@ -1641,8 +1647,8 @@ impl Game {
         }
     }
 
-    /// The left button punches and breaks the block that it aims at. The right one uses or places on a
-    /// tap, and winds up a kick once it is held for longer.
+    /// The left button strikes and breaks the block that it aims at. The right one uses or places on a
+    /// tap, and winds up a heavy strike once it is held for longer.
     fn press_button(&mut self, button: MouseButton) {
         if self.hud.screen != Screen::Play {
             return;
@@ -1717,6 +1723,7 @@ impl Game {
             kick_request: self.presses.kick,
             kicking: self.buttons.kicking,
             left_handed: self.hud.settings.left_handed,
+            weapon: self.hud.hotbar.weapon(),
             cancel_actions: self.cancel_actions,
         };
         if force
@@ -2077,6 +2084,14 @@ impl Game {
         hits::on_screen([view.position, view.direction, up], field_of_view, place)
     }
     fn edit(&mut self, place: bool) {
+        // Weapons change no block, and the engine refuses it too. It has to know first that the last one
+        // is away.
+        if self.hud.hotbar.weapon().is_some() {
+            return;
+        }
+        if self.last_intent.is_some_and(|last| last.weapon.is_some()) {
+            self.update_input(true);
+        }
         let Some(id) = (if place {
             self.hud.hotbar.block()
         } else {

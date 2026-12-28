@@ -696,6 +696,64 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
     end
   end
 
+  # The plugin of the guide, with the pose that its style names.
+  defp armed_source do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Styles do.*?)```/s, guide)
+
+    posed_source()
+    |> String.replace(
+      "defpose Crouch do",
+      "defpose Swipe do\n    %{frames: [{0.0, %{right_arm: 90}}]}\n  end\n\n  defpose Crouch do"
+    )
+    |> String.replace(
+      "  catalog Forest.Poses\n",
+      "  catalog Forest.Poses\n  catalog Forest.Styles\n  catalog Forest.Weapons\n"
+    )
+    |> Kernel.<>("\n" <> listing)
+  end
+
+  test "the weapon of the guide compiles, with its style and poses" do
+    content = compile_plugin!(armed_source()).catalog.content
+    weapon = Enum.find(content, &(&1.kind == :weapon))
+    assert weapon.id == "forest:sickle"
+    assert %Wyram.Character.Weapon{id: "forest:sickle", boxes: [_], style: style} = weapon.data
+    assert %{id: "forest:claws", poses: %{"punch" => "forest:swipe"}} = style
+    assert [%Wyram.Ability.Punch{hand: :main}, %Wyram.Ability.Kick{arc: 120.0}] = style.abilities
+  end
+
+  test "a two-handed weapon says where the other hand holds it" do
+    two =
+      String.replace(armed_source(), "boxes: [%{", "second_grip: [0.0, -0.2, 0.0],\n boxes: [%{")
+
+    [one, two] = Enum.map([armed_source(), two], &compile_plugin!(&1).catalog.content)
+    grip = fn content -> Enum.find(content, &(&1.kind == :weapon)).data.second_grip end
+    assert {grip.(one), grip.(two)} == {nil, [0.0, -0.2, 0.0]}
+  end
+
+  test "mistakes in a weapon or a style name it and say what is wrong" do
+    for {from, to, code, messages} <- [
+          {"harm: 0.4", "harm: -1", :invalid_content_configuration,
+           ["Forest.Styles.Claws", "Wyram.Ability.Kick", "harm must be"]},
+          {"%Kick{", "%Punch{", :invalid_content_configuration,
+           ["Forest.Styles.Claws", "Wyram.Ability.Punch", "more than once"]},
+          {"arc: 90.0", "arc: 400", :invalid_content_configuration,
+           ["Forest.Styles.Claws", "arc must be"]},
+          {"[0.05, 0.8, 0.1]", "[0.05, 0.8]", :invalid_content_configuration,
+           ["Forest.Weapons.Sickle", "a weapon needs 1 to 16 boxes"]},
+          {"style: Forest.Styles.Claws", "style: Forest.Poses.Swipe",
+           :content_reference_kind_mismatch, []},
+          {"style: Forest.Styles.Claws", "style: Forest.Styles.Fangs",
+           :unresolved_content_reference, []}
+        ] do
+      source = armed_source()
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.code == code
+      for message <- messages, do: assert(found.message =~ message)
+    end
+  end
+
   test "an old profile declaration points to bodies and abilities" do
     catalog = """
     defmodule Forest.Profiles do

@@ -76,19 +76,8 @@ defmodule Wyram.Engine.Characters do
     {definitions, directory, prepare_save} = session(options)
     if directory, do: Process.flag(:trap_exit, true)
 
-    bodies =
-      Map.new(definitions, fn definition ->
-        body = State.new(definition)
-
-        if definition.id == "player" and directory != nil do
-          survival = Map.merge(body.survival, WorldSave.read_survival(directory))
-
-          {definition.id,
-           %{body | play_mode: WorldSave.read_play_mode(directory), survival: survival}}
-        else
-          {definition.id, body}
-        end
-      end)
+    mortals = for %{dies: true, id: id} <- definitions, id != "player", do: id
+    bodies = load(definitions, directory, mortals)
 
     table =
       if Keyword.get(options, :name, __MODULE__) == __MODULE__,
@@ -99,6 +88,9 @@ defmodule Wyram.Engine.Characters do
 
     state = %{
       bodies: bodies,
+      # The other creatures that can die in Survival.
+      mortals: mortals,
+      weapons: List.to_tuple(Keyword.get_lazy(options, :weapons, fn -> weapons(options) end)),
       directory: directory,
       dirty: false,
       prepare_save: prepare_save,
@@ -153,10 +145,11 @@ defmodule Wyram.Engine.Characters do
          :ok <- save_mode(state, mode) do
       request = state.input.flight_request
       player = Fly.revoke(player, request)
-      player = %{player | play_mode: mode, sequence: player.sequence + 1}
+      player = %{player | sequence: player.sequence + 1}
+      bodies = play(%{state.bodies | "player" => player}, mode, state.mortals)
       # A reconnect before the next tick must start after these spent presses.
       state = put_in(%{state | dirty: false}.seen.flight_request, {false, request})
-      {:noreply, notify(put_in(state.bodies["player"], player))}
+      {:noreply, notify(%{state | bodies: bodies})}
     else
       true ->
         {:noreply, state}
@@ -186,7 +179,7 @@ defmodule Wyram.Engine.Characters do
     player = state.bodies["player"]
 
     with true <-
-           state.active and is_nil(held) and player.epoch == epoch and
+           state.active and is_nil(held) and is_nil(weapon(state)) and player.epoch == epoch and
              player.play_mode == :survival and not player.unavailable,
          {:ok, survival} <- HandUse.apply_to(player, aim, state.read_cells, state.food) do
       player = %{player | sequence: player.sequence + 1, survival: survival}
@@ -198,7 +191,7 @@ defmodule Wyram.Engine.Characters do
   end
 
   def handle_cast({:edit, position, id}, state) do
-    observe_edit(state.edit.(position, id, snapshots(state.bodies)), position, id)
+    observe_edit(edit_by_player(state, position, id), position, id)
     {:noreply, state}
   end
 
@@ -209,11 +202,52 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
+  # What the player selected last. A step can still be on its way to put it in the hands.
+  defp weapon(%{input: %{weapon: place}, weapons: weapons})
+       when is_integer(place) and place < tuple_size(weapons),
+       do: elem(weapons, place)
+
+  defp weapon(_), do: nil
+
+  # A weapon never changes a block, whatever a client asks for.
+  defp edit_by_player(state, position, id) do
+    if weapon(state),
+      do: {:error, :weapon_in_hand},
+      else: state.edit.(position, id, snapshots(state.bodies))
+  end
+
+  defp load(definitions, nil, _mortals), do: Map.new(definitions, &{&1.id, State.new(&1)})
+
+  defp load(definitions, directory, mortals) do
+    bodies =
+      definitions |> load(nil, mortals) |> play(WorldSave.read_play_mode(directory), mortals)
+
+    case bodies do
+      %{"player" => player} ->
+        survival = Map.merge(player.survival, WorldSave.read_survival(directory))
+        %{bodies | "player" => %{player | survival: survival}}
+
+      _ ->
+        bodies
+    end
+  end
+
+  # One world has one mode. The other creatures have no needs, because they can't eat or drink yet.
+  defp play(bodies, mode, mortals) do
+    others = if mode == :survival, do: :mortal, else: :creative
+
+    Map.new(bodies, fn
+      {"player", body} -> {"player", %{body | play_mode: mode}}
+      {id, body} -> {id, if(id in mortals, do: %{body | play_mode: others}, else: body)}
+    end)
+  end
+
   defp next_epoch(%{table: @table}, _), do: System.unique_integer([:positive, :monotonic])
   defp next_epoch(_, epoch), do: epoch + 1
 
   defp reset_input(state, player) do
-    idle = %{Input.idle() | epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
+    kept = %{epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
+    idle = Input.idle() |> Map.merge(kept) |> Map.put(:weapon, state.input.weapon)
     seen = Input.unseen()
 
     %{
@@ -241,7 +275,7 @@ defmodule Wyram.Engine.Characters do
     end
 
     def handle_call({:player_edit, position, id}, _from, state) do
-      {:reply, state.edit.(position, id, snapshots(state.bodies)), state}
+      {:reply, edit_by_player(state, position, id), state}
     end
 
     def handle_call({:teleport, x, y, z, yaw, pitch}, _from, state) do
@@ -297,11 +331,13 @@ defmodule Wyram.Engine.Characters do
     # Abilities can do nothing with a press while terrain is missing, so it waits.
     input = if missing?(state.bodies), do: Input.wait(input, state.seen), else: input
     {input, seen} = Input.press(input, state.seen)
+    armed = weapon(state)
 
     entries =
       Enum.map(state.bodies, fn {id, body} ->
-        {id, body,
-         if(id == "player", do: input, else: %{Input.idle() | yaw: body.yaw, pitch: body.pitch})}
+        if id == "player",
+          do: {id, State.hold(body, armed), input},
+          else: {id, body, %{Input.idle() | yaw: body.yaw, pitch: body.pitch}}
       end)
 
     bodies =
@@ -355,7 +391,8 @@ defmodule Wyram.Engine.Characters do
     sustained = previous.harm_sequence != 0 and previous.harm_sequence == previous.sequence
 
     player.harm_sequence != previous.harm_sequence and
-      (not sustained or player.survival.health == 1.0 or match?(%{landed: true}, player.contact))
+      (not sustained or previous.combat.hits != [] or player.survival.health == 1.0 or
+         match?(%{landed: true}, player.contact))
   end
 
   @impl true
@@ -408,6 +445,10 @@ defmodule Wyram.Engine.Characters do
       :error -> {game_definitions(), World.directory(), &World.prepare_save/0}
     end
   end
+
+  # Tests that bring their own creatures run without the plugins.
+  defp weapons(options),
+    do: if(Keyword.has_key?(options, :definitions), do: [], else: PluginManager.weapons())
 
   defp game_definitions do
     definitions = PluginManager.character_definitions()

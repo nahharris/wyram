@@ -557,7 +557,7 @@ pub struct Move {
 const STEPS: usize = 8;
 /// Frames of a real move from left to right, seen from the side, from behind and from above the
 /// edge. The character stays in the middle, and the blocks go past.
-fn film(rig: &Rig, sources: &[Value], shown: &Move) -> Picture {
+fn film(rig: &Rig, sources: &[Value], weapons: &[rig::Weapon], shown: &Move) -> Picture {
     let height = rig.source.base_height;
     let side = Mat4::from_rotation_y(-std::f32::consts::FRAC_PI_2);
     let behind = Mat4::from_rotation_x(0.35) * Mat4::from_rotation_y(0.75);
@@ -582,7 +582,16 @@ fn film(rig: &Rig, sources: &[Value], shown: &Move) -> Picture {
         }
         // What the snapshot says is drawn as it arrives.
         let feet = Vec3::from_array(state.feet);
-        let mut vertices = rig.vertices(Vec3::ZERO, animator.yaw(), height, &pose);
+        let weapon = weapons
+            .iter()
+            .find(|w| Some(&w.id) == state.weapon.as_ref());
+        let held = rig::Held {
+            boxes: weapon.map_or(&[], |weapon| &weapon.boxes[..]),
+            left: false,
+            both: false,
+        };
+        let yaw = animator.yaw();
+        let (mut vertices, _) = rig.drawn(Vec3::ZERO, yaw, height, &pose, &held);
         for [low, high] in &shown.boxes {
             let (low, high) = (Vec3::from_array(*low), Vec3::from_array(*high));
             for x in low.x as i32..high.x as i32 {
@@ -645,18 +654,23 @@ fn draw_every_move() {
         std::fs::read_to_string(path).unwrap()
     };
     let folder = std::env::var("WYRAM_POSE_OUTPUT").expect("set WYRAM_POSE_OUTPUT");
-    let Catalog { models, poses } = serde_json::from_str(&read("WYRAM_POSE_MODELS")).unwrap();
+    let Catalog {
+        models,
+        poses,
+        weapons,
+    } = serde_json::from_str(&read("WYRAM_POSE_MODELS")).unwrap();
     let moves: Vec<Move> = serde_json::from_str(&read("WYRAM_POSE_MOVES")).unwrap();
     for source in models {
         let model = source.id.replace(':', "-");
         let rig = Rig::import(source).unwrap();
-        let (rig, poses, folder, model) = (&rig, &poses, &folder, &model);
+        let (rig, poses, weapons) = (&rig, &poses, &weapons);
+        let (folder, model) = (&folder, &model);
         std::thread::scope(|scope| {
             for part in moves.chunks(moves.len().div_ceil(6)) {
                 scope.spawn(move || {
                     for shown in part {
                         let file = format!("{folder}/{model}-move-{}.png", shown.name);
-                        std::fs::write(file, film(rig, poses, shown).png()).unwrap();
+                        std::fs::write(file, film(rig, poses, weapons, shown).png()).unwrap();
                     }
                 });
             }
@@ -676,7 +690,7 @@ fn draw_every_animation() {
         |_| include_str!("fixtures/dwarves.json").into(),
         |path| std::fs::read_to_string(path).unwrap(),
     );
-    let Catalog { models, poses } = serde_json::from_str(&models).unwrap();
+    let Catalog { models, poses, .. } = serde_json::from_str(&models).unwrap();
     let mut jobs = Vec::new();
     for source in models {
         let model = source.id.replace(':', "-");

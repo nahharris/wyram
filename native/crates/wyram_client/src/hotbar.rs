@@ -1,17 +1,44 @@
-//! The blocks at hand, one of them selected.
+//! The blocks and weapons at hand, one of them selected.
 pub const SLOTS: usize = 9;
+
+/// What a slot can hold, by the number that the engine gave it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Item {
+    Block(u16),
+    Weapon(u16),
+}
+
+impl From<u16> for Item {
+    fn from(block: u16) -> Self {
+        Self::Block(block)
+    }
+}
 
 #[derive(Default)]
 pub struct Hotbar {
-    pub slots: [Option<u16>; SLOTS],
+    pub slots: [Option<Item>; SLOTS],
     pub selected: usize,
     /// Coalesce inputs between frames, even when they return to the same slot.
     pub triggered: bool,
 }
 
 impl Hotbar {
-    pub fn block(&self) -> Option<u16> {
+    pub fn item(&self) -> Option<Item> {
         self.slots[self.selected]
+    }
+
+    pub fn block(&self) -> Option<u16> {
+        match self.item() {
+            Some(Item::Block(id)) => Some(id),
+            _ => None,
+        }
+    }
+
+    pub fn weapon(&self) -> Option<u16> {
+        match self.item() {
+            Some(Item::Weapon(id)) => Some(id),
+            _ => None,
+        }
     }
 
     pub fn select(&mut self, slot: usize) {
@@ -28,11 +55,11 @@ impl Hotbar {
         }
     }
 
-    /// Fills the bar with the first blocks.
-    pub fn fill(&mut self, blocks: impl Iterator<Item = u16>) {
+    /// Fills the bar with the first of these.
+    pub fn fill(&mut self, items: impl Iterator<Item = impl Into<Item>>) {
         self.slots = [None; SLOTS];
-        for (slot, block) in self.slots.iter_mut().zip(blocks) {
-            *slot = Some(block);
+        for (slot, item) in self.slots.iter_mut().zip(items) {
+            *slot = Some(item.into());
         }
     }
 }
@@ -60,7 +87,7 @@ mod tests {
     #[test]
     fn selection_wraps_around_and_ignores_missing_slots() {
         let mut bar = Hotbar::default();
-        bar.fill([7, 8].into_iter());
+        bar.fill([7u16, 8].into_iter());
         assert_eq!(bar.block(), Some(7));
         bar.scroll(1);
         assert_eq!(bar.block(), Some(8));
@@ -70,6 +97,17 @@ mod tests {
         assert_eq!(bar.selected, 0);
         bar.select(SLOTS);
         assert_eq!(bar.selected, 0);
+    }
+
+    #[test]
+    fn a_slot_holds_a_block_or_a_weapon_but_never_both() {
+        let mut bar = Hotbar::default();
+        bar.fill([Item::Block(3), Item::Weapon(3)].into_iter());
+        assert_eq!((bar.block(), bar.weapon()), (Some(3), None));
+        bar.select(1);
+        assert_eq!((bar.block(), bar.weapon()), (None, Some(3)));
+        bar.select(2);
+        assert_eq!((bar.block(), bar.weapon()), (None, None));
     }
 
     #[test]

@@ -2,7 +2,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
   alias Wyram.Block.{Ref, Submerged}
-  alias Wyram.Character.{Body, Definition, Model, Pose}
+  alias Wyram.Character.{Body, Definition, Model, Pose, Style, Weapon}
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
@@ -312,7 +312,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp field(key, value, _state, _active, source)
-       when key == :model or (key in @block_fields and not is_nil(value)),
+       when key in [:model, :style, :weapon] or (key in @block_fields and not is_nil(value)),
        do:
          fail(
            :content_reference_kind_mismatch,
@@ -375,7 +375,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp expected_kind(key, _source) when key in @block_fields, do: :block
-  defp expected_kind(:model, _source), do: :model
+  defp expected_kind(key, _source) when key in [:model, :style, :weapon], do: key
   defp expected_kind(:shaping, _source), do: :shaping
 
   defp expected_kind(key, source),
@@ -459,10 +459,22 @@ defmodule Wyram.Plugin.ContentCompiler do
       :pose ->
         Pose.new!(Map.put(fields, :id, id))
 
-      :character ->
-        build_character(fields, id)
+      kind ->
+        build_creature(kind, fields, id)
     end
   end
+
+  defp build_creature(:style, fields, id) do
+    only!(fields, [:abilities, :poses], "styles")
+    checked_struct(Style, Map.put(fields, :id, id))
+  end
+
+  defp build_creature(:weapon, fields, id) do
+    only!(fields, [:style, :boxes, :second_grip], "weapons")
+    checked_struct(Weapon, Map.put(fields, :id, id))
+  end
+
+  defp build_creature(:character, fields, id), do: build_character(fields, id)
 
   defp worldgen_fields!(fields) do
     if Map.has_key?(fields, :terrain),
@@ -474,19 +486,31 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    required = Map.keys(fields) -- [:poses | @character_blocks]
+    required = Map.keys(fields) -- [:poses, :style, :weapon, :dies | @character_blocks]
 
     if Enum.sort(required) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities, and can have :poses, :food, :drink and :burn; " <>
+          "characters require :model, :body and :abilities, and can have :poses, :style, :weapon, :dies, :food, :drink and :burn; " <>
             "instance settings belong in game spawns"
         )
 
-    data = struct!(Definition, Map.put(fields, :id, id))
+    checked_struct(Definition, Map.put(fields, :id, id))
+  end
 
-    case Definition.validate(data) do
+  defp only!(fields, known, what) do
+    if unknown = Enum.find(Map.keys(fields), &(&1 not in known)) do
+      raise ArgumentError,
+            "#{what} have no #{inspect(unknown)}, only #{Enum.map_join(known, " and ", &inspect/1)}"
+    end
+  end
+
+  # For data that says what is wrong with it.
+  defp checked_struct(module, fields) do
+    data = struct!(module, fields)
+
+    case module.validate(data) do
       :ok -> data
       {:error, message} -> raise ArgumentError, message
     end

@@ -6,7 +6,8 @@ defmodule Wyram.Character.Model do
   bone without one has the role `""`. The client animates these:
 
   - `"root"`, `"hips"`, `"torso"` and `"head"`
-  - `"left_arm"` and `"right_arm"`, with `"left_lower_arm"` and `"right_lower_arm"` below them
+  - `"left_arm"` and `"right_arm"`, with `"left_lower_arm"` and `"right_lower_arm"` below them,
+    and `"left_hand"` and `"right_hand"` below those
   - `"left_leg"` and `"right_leg"`, with `"left_lower_leg"` and `"right_lower_leg"` below them,
     and `"left_foot"` and `"right_foot"` below those
 
@@ -90,10 +91,14 @@ defmodule Wyram.Character.Model do
   defp parent?(nil, positions), do: map_size(positions) == 0
   defp parent?(name, positions), do: Map.has_key?(positions, name)
 
-  defp box?(%{center: center, size: size, color: color}),
+  @doc false
+  def place?(place), do: vector?(place, -8, 8)
+
+  @doc false
+  def box?(%{center: center, size: size, color: color}),
     do: vector?(center, -8, 8) and positive_vector?(size) and color?(color)
 
-  defp box?(_), do: false
+  def box?(_), do: false
   defp positive_vector?([x, y, z] = v), do: vector?(v, 0, 8) and x > 0 and y > 0 and z > 0
   defp positive_vector?(_), do: false
   defp color?([r, g, b]), do: Enum.all?([r, g, b], &(is_integer(&1) and &1 in 0..255))

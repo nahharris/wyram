@@ -91,6 +91,7 @@ defmodule TestPlayground.Characters do
       model: Models.LightDummy,
       poses: %{struck: Poses.Struck},
       body: %Body{radius: 0.25, weight: 0.5, postures: %{stand: {1.5, 1.25}}},
+      dies: false,
       abilities: [%Dummy{}]
     }
   end
@@ -100,6 +101,7 @@ defmodule TestPlayground.Characters do
       model: Models.HeavyDummy,
       poses: %{struck: Poses.Struck},
       body: %Body{radius: 0.36, weight: 4.0, postures: %{stand: {1.5, 1.25}}},
+      dies: false,
       abilities: [%Dummy{}]
     }
   end
@@ -109,6 +111,7 @@ defmodule TestPlayground.Characters do
       model: Models.PlatedDummy,
       poses: %{struck: Poses.Struck},
       body: %Body{radius: 0.3, weight: 2.0, postures: %{stand: {1.5, 1.25}}},
+      dies: false,
       abilities: [%Plates{}, %Dummy{}]
     }
   end

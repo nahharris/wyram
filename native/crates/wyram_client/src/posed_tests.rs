@@ -1,7 +1,7 @@
 //! What a player sees of poses that plugins define: every check reads drawn vertices.
 use super::*;
 use crate::animation::Animator;
-use crate::rig::Catalog;
+use crate::rig::{Catalog, Cuboid, Held};
 use glam::Mat4;
 use serde_json::{Value, json};
 
@@ -630,7 +630,7 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .contains("duplicate")
     );
     assert!(
-        validate(vec![good(); 129])
+        validate(vec![good(); 257])
             .unwrap_err()
             .contains("too many")
     );
@@ -971,7 +971,7 @@ fn own(id: &str, seconds: f32) -> Vec<Vec3> {
         .animator
         .sample(&rig, &actor.poses, &actor.state, 0., 0.);
     let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
-    rig.own(view, Mat4::IDENTITY, [1.375, 1.125], &pose)
+    rig.own(view, Mat4::IDENTITY, [1.375, 1.125], &pose, None)
         .iter()
         .map(|v| Vec3::from_array(v.position))
         .collect()
@@ -1047,7 +1047,7 @@ fn a_player_never_sees_where_its_own_limbs_end_at_the_body() {
                 .sample(&rig, &actor.poses, &actor.state, 0.05, 0.);
             let view = actor.poses.get(id).unwrap().own_view.as_ref().unwrap();
             for eye_height in [1.125, 0.4375, 0.25] {
-                let vertices = rig.own(view, Mat4::IDENTITY, [1.375, eye_height], &shown);
+                let vertices = rig.own(view, Mat4::IDENTITY, [1.375, eye_height], &shown, None);
                 for part in &view.parts {
                     // The first box of a limb begins at the body. Find its corners there.
                     let bone = rig.role(part).unwrap();
@@ -1084,4 +1084,84 @@ fn a_player_never_sees_where_its_own_limbs_end_at_the_body() {
         }
     }
     assert!(ends > 1000, "{ends}");
+}
+
+#[test]
+fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
+    let rig = dwarf();
+    let part: Cuboid =
+        serde_json::from_value(json!({"center":[0.,0.5,0.],"size":[0.01,1.,0.01],"color":[1,2,3]}))
+            .unwrap();
+    for (side, left) in [("left", true), ("right", false)] {
+        let drawn = |hand: [f32; 3]| {
+            let mut joints = json!({});
+            joints[format!("{side}_arm")] = json!([70, 0, 0]);
+            joints[format!("{side}_hand")] = json!(hand);
+            let frames = json!([{"at":0.0,"joints":joints}]);
+            let poses = Poses::import(vec![source("hold", json!({"frames":frames}))]);
+            let pose = poses.get("hold").unwrap().pose(&rig, [0.; 2], 0.);
+            let held = Held {
+                boxes: std::slice::from_ref(&part),
+                left,
+                both: false,
+            };
+            let (vertices, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
+            let points = vertices.iter().map(|v| Vec3::from_array(v.position));
+            points.collect::<Vec<_>>()
+        };
+        let (still, turned) = (drawn([0.; 3]), drawn([90., 0., 0.]));
+        let (body, held) = still.split_at(still.len() - 36);
+        let (same, moved) = turned.split_at(turned.len() - 36);
+        assert_eq!(body, same);
+        // The longest line along the thin box.
+        let way = |points: &[Vec3]| {
+            let lines = points.iter().map(|&point| point - points[0]);
+            lines
+                .max_by(|a, b| a.length().total_cmp(&b.length()))
+                .unwrap()
+        };
+        let turn = way(held).normalize().dot(way(moved).normalize());
+        assert!(turn.abs() < 0.03, "{side}: {turn}");
+    }
+}
+
+/// The hammer of the dwarves is held 1.3 pixels further down by the other hand.
+#[test]
+fn both_hands_stay_on_the_haft_through_every_blow_with_a_hammer() {
+    let rig = dwarf();
+    let Catalog { poses, .. } =
+        serde_json::from_str(include_str!("fixtures/dwarves.json")).unwrap();
+    let poses = Poses::import(poses);
+    let at = Vec3::new(0., -1.3 * 0.125, 0.);
+    for blow in [
+        "hammer_swing",
+        "hammer_swing_back",
+        "hammer_charge",
+        "overhead_smash",
+        "running_swing",
+        "ram_charge",
+        "ram",
+        "hammer_chop",
+        "ground_smash_charge",
+        "ground_smash",
+        "hammer_sweep",
+        "sliding_windup",
+        "upward_swing",
+        "hammer_jab",
+        "low_windup",
+        "rising_swing",
+    ] {
+        for (left, side) in [(false, ""), (true, "_left")] {
+            let motion = poses.get(&format!("wyram:{blow}{side}")).expect(blow);
+            for step in 0..=100 {
+                let mut pose = motion.pose(&rig, [0.; 2], step as f32 / 100.);
+                let before = rig.palms(&pose, left, at);
+                rig.grasp(&mut pose, left, at, 1.);
+                let [main, haft, other] = rig.palms(&pose, left, at);
+                assert!(main.distance(before[0]) < 1e-5 && haft.distance(before[1]) < 1e-5);
+                let gap = other.distance(haft) / 0.125;
+                assert!(gap < 0.35, "{blow}{side} at {step}%: {gap} pixels off");
+            }
+        }
+    }
 }

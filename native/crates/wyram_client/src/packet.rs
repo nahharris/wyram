@@ -42,6 +42,8 @@ pub struct Intent {
     pub kick_request: u64,
     pub kicking: bool,
     pub left_handed: bool,
+    /// The number of the selected weapon.
+    pub weapon: Option<u16>,
     pub cancel_actions: bool,
 }
 

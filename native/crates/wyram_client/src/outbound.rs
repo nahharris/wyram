@@ -212,6 +212,7 @@ mod tests {
                 kick_request: 0,
                 kicking: false,
                 left_handed: false,
+                weapon: None,
                 cancel_actions: false,
             },
         }

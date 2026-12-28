@@ -1,10 +1,18 @@
-# Writes the models and poses of a packed plugin as the client gets them, one per line.
+# Writes the models, poses and weapons of a packed plugin as the client gets them, one per line.
 alias Wyram.Character.{Model, Pose}
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
-game = :erlang.binary_to_term(bytes).catalog.game
+%{game: game, content: content} = :erlang.binary_to_term(bytes).catalog
 lines = fn values -> Enum.map_join(values, ",\n", &Jason.encode!/1) end
 models = lines.(Enum.map(game.models, &Model.to_wire/1))
-poses = lines.(Enum.map(game.poses, &Pose.to_wire/1))
-File.write!(destination, ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n]}\n))
+weapons = for %{kind: :weapon, data: weapon} <- content, do: weapon
+held = for weapon <- weapons, {_, id} <- weapon.style.poses, into: MapSet.new(), do: id
+others = for %{kind: :pose, id: id, data: pose} <- content, id in held, do: pose
+poses = lines.(Enum.map(Enum.uniq(game.poses ++ others), &Pose.to_wire/1))
+weapons = lines.(Enum.map(weapons, &Map.take(&1, [:id, :boxes, :second_grip])))
+
+File.write!(
+  destination,
+  ~s({"models":[\n#{models}\n],"poses":[\n#{poses}\n],"weapons":[\n#{weapons}\n]}\n)
+)

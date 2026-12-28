@@ -1,5 +1,6 @@
 defmodule Wyram.Plugin.GameComposition do
   @moduledoc false
+  alias Wyram.Character.Catalog
   alias Wyram.Game.Config
   alias Wyram.Plugin.{ContentCompiler, Diagnostic}
 
@@ -27,7 +28,7 @@ defmodule Wyram.Plugin.GameComposition do
     ]
 
     models = characters |> Enum.map(& &1.model) |> selected_data(:model, index)
-    poses = characters |> Enum.flat_map(&Map.values(&1.poses)) |> selected_data(:pose, index)
+    poses = characters |> Enum.flat_map(&Catalog.pose_ids/1) |> selected_data(:pose, index)
     palette = if Map.has_key?(entries, :palette), do: palette(entries.palette, plugin, index)
 
     worldgen =

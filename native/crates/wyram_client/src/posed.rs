@@ -7,7 +7,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// Every joint and the one it hangs from, which comes first.
-const JOINTS: [(&str, usize); 14] = [
+const JOINTS: [(&str, usize); 16] = [
     ("root", 0),
     ("hips", 0),
     ("torso", 1),
@@ -22,13 +22,15 @@ const JOINTS: [(&str, usize); 14] = [
     ("right_leg", 1),
     ("right_lower_leg", 11),
     ("right_foot", 12),
+    ("left_hand", 5),
+    ("right_hand", 7),
 ];
 const ROOT: usize = 0;
 const TORSO: usize = 2;
 const HEAD: usize = 3;
 /// The upper and lower part of each limb.
 const LIMBS: [[usize; 2]; 4] = [[4, 5], [6, 7], [8, 9], [11, 12]];
-const MAX_POSES: usize = 128;
+const MAX_POSES: usize = 256;
 const MAX_FRAMES: usize = 24;
 /// How far a head turns on its neck when it follows the look, in radians.
 const NECK: f32 = 1.75;

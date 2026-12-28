@@ -50,6 +50,11 @@ defmodule Wyram.Character.Runner do
     end)
   end
 
+  # Those of a style that the creature takes up.
+  def draw(abilities) do
+    Enum.map(entries(abilities), &%{&1 | state: Ability.drawn_state(&1.settings)})
+  end
+
   def begin(creature, input) do
     creature = recover(creature)
     input = if Needs.tired?(creature), do: %{input | running: false}, else: input
@@ -351,7 +356,7 @@ defmodule Wyram.Character.Runner do
         transition: transition,
         transition_time: time
     }
-    |> Survival.advance(input, submerged)
+    |> Survival.advance(input, submerged, creature.combat.hits)
   end
 
   defp stop({x, y, z}, {hit_x, hit_y, hit_z}),

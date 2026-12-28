@@ -19,6 +19,10 @@ defmodule Wyram.Character.Input do
 
   The other flags say whether their key is down now. A tap that begins and ends between two steps does
   nothing there. `left_handed` says that the main hand is the left one.
+
+  `weapon` is the weapon that the owner selected, as its place in the list that the game sends to clients, or
+  nil for anything else. The owner of the creature decides what it holds; see
+  `Wyram.Character.State.hold/2`.
   """
 
   # The keys that act once per press. The client counts their presses in the field on the left, so none
@@ -42,7 +46,8 @@ defmodule Wyram.Character.Input do
             yaw: {0.0, {-1000, 1000}},
             pitch: {0.0, {-1.55, 1.55}},
             hook_yaw: {nil, {-1000, 1000}},
-            hook_pitch: {nil, {-1.55, 1.55}}
+            hook_pitch: {nil, {-1.55, 1.55}},
+            weapon: {nil, :count}
           ] ++
             for({request, _} <- @presses, do: {request, {0, :count}}) ++
             for(
@@ -71,6 +76,7 @@ defmodule Wyram.Character.Input do
     for {name, {default, rule}} <- @fields do
       type =
         case rule do
+          :count when default == nil -> quote(do: non_neg_integer() | nil)
           :count -> quote(do: non_neg_integer())
           :flag -> quote(do: boolean())
           _ when default == nil -> quote(do: number() | nil)
@@ -91,12 +97,15 @@ defmodule Wyram.Character.Input do
   @spec idle() :: t()
   def idle, do: %__MODULE__{}
 
-  @doc "Release all controls while retaining look, epoch, counts and acknowledgement sequence."
+  # What stays when the player lets go of the controls.
+  @kept [:sequence, :epoch, :yaw, :pitch, :weapon]
+
+  @doc "Release all controls while retaining look, weapon, epoch, counts and acknowledgement sequence."
   @spec release(t()) :: t()
   def release(input),
     do:
       idle()
-      |> Map.merge(Map.take(input, [:sequence, :epoch, :yaw, :pitch | Keyword.keys(@presses)]))
+      |> Map.merge(Map.take(input, @kept ++ Keyword.keys(@presses)))
       |> Map.put(:cancel_actions, true)
 
   @doc """

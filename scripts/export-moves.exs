@@ -7,7 +7,14 @@ alias Wyram.Plugin.Providers
 [package, destination] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
 {_, bytes} = Enum.find(files, fn {name, _} -> name == ~c"catalog.term" end)
-[player | _] = :erlang.binary_to_term(bytes).catalog.game.characters
+%{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
+weapon = fn id -> Enum.find_value(content, &(&1.id == id and &1.data)) end
+
+weapons = %{
+  "sword" => weapon.("wyram:short_sword"),
+  "spear" => weapon.("wyram:spear"),
+  "hammer" => weapon.("wyram:battle_hammer")
+}
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
 descriptor = fn shape ->
@@ -38,6 +45,9 @@ right = %{look | right: 1.0}
 ground = [[-16, -1, -16], [16, 0, 16]]
 run = %{go | running: true}
 strafe = %{right | running: true}
+slide = %{run | sneaking: true}
+slash = %{look | punching: true}
+charge = %{look | kicking: true}
 wall = fn height -> [ground, [[-4, 0, -4], [4, height, 0]]] end
 # The first steps end where the character hangs from the edge.
 hang = [{%{look | jump: true}, 4}, {look, 36}]
@@ -104,7 +114,70 @@ moves = [
   {"wall-slide-side", wall.(6), [{%{right | yaw: -1.57, jump: true}, 28}],
    [{%{right | yaw: -1.57, sneaking: true}, 24}]},
   {"heavy-landing", [ground], [{go, 36}], [{go, 14}, {look, 26}]},
-  {"rolling-landing", [ground], [{go, 36}], [{go, 5}, {%{go | rolling: true}, 40}]}
+  {"rolling-landing", [ground], [{go, 36}], [{go, 5}, {%{go | rolling: true}, 40}]},
+  {"sword-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"sword-slash", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
+  {"sword-slash-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
+  {"sword-big-slash", [ground], [{look, 40}], [{charge, 24}, {look, 25}]},
+  {"sword-run-slash", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"sword-run-cut", [ground], [{run, 30}], [{%{run | kicking: true}, 16}, {run, 34}]},
+  {"sword-air-slash", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 22}]},
+  {"sword-air-stab", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"sword-slide-cut", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"sword-slide-slash", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 24}]},
+  {"sword-roll-stab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"sword-roll-cut", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 16}, {look, 34}]},
+  {"sword-rope-slash", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"sword-rope-cut", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 34}]},
+  {"spear-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"spear-thrust", [ground], [{look, 40}], [{slash, 2}, {look, 19}]},
+  {"spear-thrust-back", [ground], [{look, 40}, {slash, 2}, {look, 26}], [{slash, 2}, {look, 19}]},
+  {"spear-stab", [ground], [{look, 40}], [{charge, 42}, {look, 34}]},
+  {"spear-run-thrust", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 22}]},
+  {"spear-run-stab", [ground], [{run, 20}], [{%{run | kicking: true}, 42}, {run, 34}]},
+  {"spear-air-thrust", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 22}]},
+  {"spear-air-plunge", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"spear-slide-thrust", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"spear-slide-stab", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 24}]},
+  {"spear-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"spear-roll-vault", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 36}, {look, 34}]},
+  {"spear-rope-thrust", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 22}]},
+  {"spear-rope-plunge", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 34}]},
+  {"hammer-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"hammer-swing", [ground], [{look, 40}], [{slash, 2}, {look, 45}]},
+  {"hammer-swing-back", [ground], [{look, 40}, {slash, 2}, {look, 57}], [{slash, 2}, {look, 45}]},
+  {"hammer-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
+  {"hammer-run-swing", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 44}]},
+  {"hammer-run-ram", [ground], [{run, 20}], [{%{run | kicking: true}, 34}, {run, 40}]},
+  {"hammer-air-chop", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 40}]},
+  {"hammer-air-smash", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"hammer-slide-sweep", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 40}]},
+  {"hammer-slide-upswing", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 40}]},
+  {"hammer-roll-jab", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 34}]},
+  {"hammer-roll-rise", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 30}, {look, 44}]},
+  {"hammer-rope-swing", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 42}]},
+  {"hammer-rope-smash", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 42}]}
 ]
 
 # Where a move without water starts, if not at the wall.
@@ -114,6 +187,15 @@ starts = %{
   "swing" => {0.5, 2.0, 6.5},
   "swing-aside" => {-3.5, 2.0, 5.5},
   "swing-kick" => {0.5, 2.0, 6.5},
+  "sword-air-stab" => {0.5, 11.0, 0.5},
+  "sword-rope-slash" => {0.5, 2.0, 6.5},
+  "sword-rope-cut" => {0.5, 2.0, 6.5},
+  "spear-air-plunge" => {0.5, 11.0, 0.5},
+  "spear-rope-thrust" => {0.5, 2.0, 6.5},
+  "spear-rope-plunge" => {0.5, 2.0, 6.5},
+  "hammer-air-smash" => {0.5, 11.0, 0.5},
+  "hammer-rope-swing" => {0.5, 2.0, 6.5},
+  "hammer-rope-smash" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -149,11 +231,12 @@ terrain = fn name, boxes, water ->
   &Collision.sweep(chunks, &1, tables)
 end
 
-steps = fn body, inputs, world ->
+# Somebody to land a strike on, which is never pushed away. Only then the next slash goes the other way.
+steps = fn body, inputs, world, others ->
   inputs
   |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
   |> Enum.scan(body, fn input, body ->
-    {:ok, %{"player" => next}} = Step.advance([{"player", body, input}], world)
+    {:ok, %{"player" => next}} = Step.advance([{"player", body, input} | others], world)
     next
   end)
 end
@@ -172,10 +255,21 @@ lines =
       | grounded: water == nil and elem(position, 1) == 0
     }
 
-    start = List.last(steps.(start, before, world))
+    held = weapons[name |> String.split("-") |> hd()]
+    start = if held, do: State.hold(start, held), else: start
+
+    others =
+      if name in ["sword-slash-back", "spear-thrust-back"] do
+        [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
+      else
+        []
+      end
+
+    start = List.last(steps.(start, before, world, others))
 
     snapshots =
-      for state <- steps.(start, shown, world), do: Map.put(State.snapshot(state), :id, "player")
+      for state <- steps.(start, shown, world, others),
+          do: Map.put(State.snapshot(state), :id, "player")
 
     Jason.encode!(%{name: name, boxes: boxes, water: water, snapshots: snapshots})
   end)

@@ -3,7 +3,7 @@ defmodule Wyram.Ability.Kick do
   A heavy strike. It charges while `kicking` in the input is held and lands on release. The legs stay free
   meanwhile.
 
-  - `reach`, `width`, `aim`, `kind`, `harm`, `push` and `lift` are those of a `Wyram.Character.Strike` at
+  - `reach`, `width`, `arc`, `aim`, `kind`, `harm`, `push` and `lift` are those of a `Wyram.Character.Strike` at
     full charge, for a creature that stands. `leap` is the speed up that a creature on the ground gets with
     it, in blocks per second.
   - `moves` has what differs for other movements; see `Wyram.Ability.Blow`. The movement at the release
@@ -11,6 +11,7 @@ defmodule Wyram.Ability.Kick do
     seconds it still comes out of a roll.
   - Without any charge `least` is left of that. It grows evenly for `charge` seconds.
   - A kick within `cooldown` seconds of the last one is weaker, down to `weakest`.
+  - `hand` is `:main` for something held in the main hand, which then strikes always.
 
   A strike in the air with the aim `:down` is a stomp. It goes on until it lands on someone or the creature
   isn't in the air anymore.
@@ -19,16 +20,16 @@ defmodule Wyram.Ability.Kick do
   drops it too, and with the key still held a new one begins at its end. A charge picks its side when it
   begins, the one of the main hand about two times in three. The side changes nothing about the strike.
 
-  It names these poses, and shows them also during the action of another ability. Those marked with * have a
-  mirrored one with `_left` at the end:
+  It names these poses, and shows them also during the action of another ability. Each has a mirrored one
+  with `_left` at the end, for a strike from the left side:
 
   | Movement | Charge | Kick |
   | --- | --- | --- |
-  | standing | `:kick_charge` * | `:kick` * |
-  | running | `:flying_kick_charge` | `:flying_kick` * |
+  | standing | `:kick_charge` | `:kick` |
+  | running | `:flying_kick_charge` | `:flying_kick` |
   | in the air | `:stomp_charge` | `:stomp` |
   | sliding | `:two_foot_kick_charge` | `:two_foot_kick` |
-  | out of a roll | `:rising_kick_charge` * | `:rising_kick` * |
+  | out of a roll | `:rising_kick_charge` | `:rising_kick` |
   | on a rope | `:swing_kick_charge` | `:swing_kick` |
   """
   alias Wyram.Ability.Blow
@@ -39,6 +40,7 @@ defmodule Wyram.Ability.Kick do
     settings: [
       reach: {2.0, Blow.shape()[:reach]},
       width: {0.25, Blow.shape()[:width]},
+      arc: {0.0, Blow.shape()[:arc]},
       aim: {:look, Blow.shape()[:aim]},
       kind: {:blunt, Blow.shape()[:kind]},
       harm: {0.2, Blow.shape()[:harm]},
@@ -58,7 +60,8 @@ defmodule Wyram.Ability.Kick do
       least: {0.4, {:number, 0.0, 1.0}},
       charge: {0.8, {:number, 0.02, 10.0}},
       cooldown: {0.6, {:number, 0.02, 10.0}},
-      weakest: {0.2, {:number, 0.0, 1.0}}
+      weakest: {0.2, {:number, 0.0, 1.0}},
+      hand: {:either, Blow.hand()}
     ],
     # `charged` is nil without a charge. A key that was held through something else than a roll has to come
     # up first. `waits` is a key during a roll. `stomp` is the strength of a stomp that hasn't landed yet,
@@ -72,23 +75,25 @@ defmodule Wyram.Ability.Kick do
       charged: nil,
       stomp: nil,
       leap: nil
-    }
+    },
+    # Whoever changes weapons waits out the cooldown, and a key that is down has to come up first.
+    drawn: %{since: 0.0, held: true}
 
   @charges %{
     stand: {:kick_charge, :kick_charge_left},
-    run: {:flying_kick_charge, :flying_kick_charge},
-    air: {:stomp_charge, :stomp_charge},
-    slide: {:two_foot_kick_charge, :two_foot_kick_charge},
+    run: {:flying_kick_charge, :flying_kick_charge_left},
+    air: {:stomp_charge, :stomp_charge_left},
+    slide: {:two_foot_kick_charge, :two_foot_kick_charge_left},
     roll: {:rising_kick_charge, :rising_kick_charge_left},
-    rope: {:swing_kick_charge, :swing_kick_charge}
+    rope: {:swing_kick_charge, :swing_kick_charge_left}
   }
   @kicks %{
     stand: {:kick, :kick_left, 0.55},
     run: {:flying_kick, :flying_kick_left, 0.6},
-    air: {:stomp, :stomp, 0.35},
-    slide: {:two_foot_kick, :two_foot_kick, 0.55},
+    air: {:stomp, :stomp_left, 0.35},
+    slide: {:two_foot_kick, :two_foot_kick_left, 0.55},
     roll: {:rising_kick, :rising_kick_left, 0.6},
-    rope: {:swing_kick, :swing_kick, 0.6}
+    rope: {:swing_kick, :swing_kick_left, 0.6}
   }
 
   @impl true
@@ -127,7 +132,8 @@ defmodule Wyram.Ability.Kick do
     do: %{turn | state: %{turn.state | charged: nil, stomp: nil, waits: waits}}
 
   defp begin(turn, movement) do
-    state = %{turn.state | charged: 0.0, side: Blow.pick(turn), stomp: nil}
+    side = if turn.settings.hand == :main, do: Blow.main(turn), else: Blow.pick(turn)
+    state = %{turn.state | charged: 0.0, side: side, stomp: nil}
     wind_up(%{turn | state: state}, movement)
   end
 
@@ -161,7 +167,10 @@ defmodule Wyram.Ability.Kick do
   # It lands once, in the first step that it touches anyone.
   defp stomp(turn, movement) do
     if movement == :air and not stomped?(turn),
-      do: turn |> Blow.strike(:air, turn.state.stomp) |> Turn.pose(:stomp),
+      do:
+        turn
+        |> Blow.strike(:air, turn.state.stomp)
+        |> Turn.pose(side(turn, :stomp, :stomp_left)),
       else: put_in(turn.state.stomp, nil)
   end
 

@@ -481,4 +481,33 @@ G14. **Two-way fights.** Typed: "it's very important all rules and attacks are t
 G15. **Showing aggression.** Typed: "Maybe animation or particle could show the aggresive intentions of enemies". An idea, not yet a decision. It is presentation and changes no rule, so it fits G14.
 G16. **Refusing a hook.** Asked whether a kind that refuses hooks (L7) is a special rule under G14. Typed: "rather call it a capability". L7 stands.
 G17. **Variation in combos.** Typed about the first drawings of the attacks: "in combos we want variation. Like landing consecutive punches to an enemy should make you switch arms. Other could really just be mirrored and randomly pick a side (prefered hand side more often, but no different in damage dealt)".
+
+Weapons round, by question dialog on the same day. Hannah then confirmed the plan as a whole, with the attacks and first numbers in [combat](combat.md#the-first-weapons).
+
+
+G18. **The first weapons.** Picked "Sword, spear, hammer (Recommended)": a short sword, a spear and a two-handed battle hammer. Ranged weapons are a step of their own.
+
+G19. **How attacks differ between weapons.** Picked "By fighting style (Recommended)": blades slash, polearms thrust and heavy weapons smash. Each style has its own attacks for every movement, and weapons of one style share them. This replaces the one-handed and two-handed columns that were proposed before.
+
+G20. **A weapon and blocks.** Picked "Never breaks blocks (Recommended)": a click with a weapon never breaks a block.
+
+G21. **Where weapons come from until there is crafting.** Picked "Creative inventory (Recommended)": beside the blocks, and from there to the hot bar.
+
+G22. **How deadly a weapon is.** Picked "About 4 slashes": a light sword slash to the body takes about a quarter of full health. Against the recommendation (about 7).
+
+G23. **Switching weapons in a fight.** Picked "A moment to draw (Recommended)": the new weapon starts its cooldown when it is selected, as in Minecraft.
+
+G24. **Two-handed weapons on the rope.** Picked "Full attacks": nothing differs from the ground. Against the recommendation (attacks with one hand).
+
+G25. **Light hits in a row.** Picked "Change direction only (Recommended)": slashes go right and then left, and harm stays the same.
+
+G26. **A limit on harm.** Picked "No limit": full speed and the head multiply to four times, so one light slash can kill. Against the recommendation (they add up to three times).
+
+G27. **Real harm.** Picked "Yes, in Survival (Recommended)": strikes lower the same health as falls and hunger, bare hands included. Creative play stays unharmed, and practice dummies never die.
+
+G28. **What follows.** Picked "Blocking and shields (Recommended)".
     Reading, not her words: any creature may be given the capability, a dwarf included, so it works both ways.
+
+G29. **The heavy attack of the spear.** Typed, after playing the long lunge: "Heavy hit should be like the player holding the spear horizontally above the head and hitting downwards on the enemy". The lunge looked like batting. Then, after watching films of all of them: "turn the sliding trip into a stab too". No attack of the spear swings.
+
+G30. **The light attack of the hammer out of a roll.** It was a shove with the haft. After its film she asked "Is it even an attack movement?" and picked a short jab with the head of the hammer instead: "yes, swap the shove for the jab".

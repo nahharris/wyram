@@ -2,7 +2,7 @@ defmodule Wyram.Character.Catalog do
   @moduledoc "Validate bounded original rigs, poses and character definitions in compiled game configuration."
   alias Wyram.Character.{Definition, Model, Pose}
 
-  @max_poses 128
+  @max_poses 256
 
   def validate(models, definitions, poses \\ []) do
     valid =
@@ -26,7 +26,17 @@ defmodule Wyram.Character.Catalog do
 
     unique?(model_ids) and unique?(ids) and unique?(pose_ids) and
       "player" in ids and Enum.all?(definitions, &(&1.model in model_ids)) and
-      Enum.all?(definitions, &(Map.values(&1.poses) -- pose_ids == []))
+      Enum.all?(definitions, fn definition ->
+        Enum.all?(pose_ids(definition), &(&1 in pose_ids))
+      end)
+  end
+
+  @doc false
+  # The poses that a creature shows, also with the style of its hands and of its weapon.
+  def pose_ids(definition) do
+    styles = [definition.style, definition.weapon && definition.weapon.style]
+
+    Enum.flat_map([definition | Enum.reject(styles, &is_nil/1)], &Map.values(&1.poses))
   end
 
   defp unique?(ids), do: length(Enum.uniq(ids)) == length(ids)

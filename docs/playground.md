@@ -41,6 +41,45 @@ Left click is a light attack, a punch. Hold right click to charge a heavy one, a
 | come out of a roll | uppercut | rising kick |
 | swing on the hook | kick | kick with both feet |
 
+With the short sword from the inventory in the selected slot, both buttons use it instead:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | slash | big slash |
+| run | wide passing slash | cut out of a leap |
+| are in the air | steep slash | stab down at whoever is below |
+| slide | cut at the legs | slash that throws up |
+| come out of a roll | quick stab, a bit farther | cut straight up |
+| swing on the hook | wide slash | cut all around you |
+
+A slash meets everyone in its arc, almost three blocks far, and slashes that land one after the other while you stand go back and forth. A sword that was just drawn is weak for half a second, and it breaks no blocks. On the hook the other hand holds the rope.
+
+The spear reaches a block further, but only along a thin line, so it needs a better aim:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | thrust | stab down from above the head |
+| run | charge with the spear ahead | the same stab out of a leap |
+| are in the air | thrust down ahead | plunge at whoever is below |
+| slide | low thrust at the legs | the same stab, down at the legs |
+| come out of a roll | short jab, less far | the same stab out of a vault |
+| swing on the hook | thrust | long plunge |
+
+Thrusts that land one after the other while you stand come from the hip and from beside the head in turn. A spear that was just drawn needs a bit more than half a second.
+
+The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | swing across | smash from over the head |
+| run | wide swing | ram with the head of the hammer |
+| are in the air | chop ahead | smash into the ground below you |
+| slide | sweep at the legs | swing up from the ground |
+| come out of a roll | quick jab with the head of the hammer | rising swing |
+| swing on the hook | swing with one arm | full smash with one arm |
+
+Swings that land one after the other while you stand go left and right in turn. A hammer that was just drawn needs a bit more than a second.
+
 Click during a roll, and the attack comes at its end. A script can also hit the dummies directly; see `hit` in [automation](automation.md).
 
 The smooth block and the dummies are not part of the game. They come from a small plugin, `test/fixtures/plugins/test_playground`, that only the playground installs.

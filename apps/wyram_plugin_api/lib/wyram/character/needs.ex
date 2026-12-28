@@ -5,6 +5,9 @@ defmodule Wyram.Character.Needs do
   def tired?(%{play_mode: :creative}), do: false
   def tired?(body), do: body.survival.thirst < 1 / 3 or body.survival.hunger < 1 / 3
 
+  # Only a player can eat and drink so far.
+  def advance(%{play_mode: :mortal} = body), do: body
+
   def advance(body) do
     {x, _, z} = body.velocity
     effort = if body.mode == :run and x * x + z * z > 0, do: 1.5, else: 1.0

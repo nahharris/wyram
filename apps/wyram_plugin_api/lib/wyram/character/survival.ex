@@ -1,13 +1,15 @@
 defmodule Wyram.Character.Survival do
   @moduledoc "One survival update per settled simulation step."
   alias Wyram.Ability.Land
-  alias Wyram.Character.{Breath, Contact, Needs, State}
+  alias Wyram.Character.{Breath, Contact, Hit, Needs, State}
 
-  def advance(%{play_mode: :creative} = body, _, _), do: body
+  # `hits` are those that the abilities of the creature left of what it took in this step.
+  def advance(%{play_mode: :creative} = body, _, _, _hits), do: body
 
-  def advance(body, input, submerged) do
+  def advance(body, input, submerged, hits) do
     {body, drowning} = Breath.advance(body, input, submerged)
-    body |> resolve(Land.harm(body) + burn_harm(body) + drowning) |> Needs.advance()
+    harm = Land.harm(body) + burn_harm(body) + drowning + Hit.harm(hits)
+    body |> resolve(harm) |> Needs.advance()
   end
 
   # Charge only the settled contact. A stored burn would outlive a retreat.
@@ -19,11 +21,22 @@ defmodule Wyram.Character.Survival do
 
   defp resolve(body, harm) when harm > 0 do
     body = %{body | harm_sequence: body.sequence}
-    health = body.survival.health - harm
-    if health <= 0, do: %{body | respawn: 0}, else: put_in(body.survival.health, health)
+
+    case left(body.survival.health, harm) do
+      nil -> %{body | respawn: 0}
+      health -> put_in(body.survival.health, health)
+    end
   end
 
   defp resolve(body, _), do: Needs.recover(body)
+
+  @doc false
+  # The health that is left after this harm, or nil when it takes all of it.
+  # `verification/lean/Harm.lean` proves it as it stands.
+  def left(health, harm) do
+    rest = health - harm
+    if rest > 0, do: rest, else: nil
+  end
 
   # Check a bounded column per tick. A blocked or flooded start can change
   # while the player is away. Missing terrain never authorizes a return.

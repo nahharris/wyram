@@ -429,7 +429,7 @@ defmodule Wyram.CharacterStrikeTest do
     assert memory(step(ended.(held), %{me: @kick}).me, Kick).charged == 0.0
   end
 
-  test "each attack asks for its own poses, on both sides where it has one" do
+  test "each attack asks for its own poses, on both sides" do
     entry = fn me, %ability{} -> Enum.find(me.abilities, &(&1.ability == ability)) end
 
     names = fn ability, input ->
@@ -450,9 +450,11 @@ defmodule Wyram.CharacterStrikeTest do
                 shoulder shoulder_left uppercut uppercut_left)a
 
     assert names.(%Kick{}, @kick) ==
-             ~w(flying_kick flying_kick_charge flying_kick_left kick kick_charge kick_charge_left
+             ~w(flying_kick flying_kick_charge flying_kick_charge_left flying_kick_left kick kick_charge kick_charge_left
                 kick_left rising_kick rising_kick_charge rising_kick_charge_left rising_kick_left
-                stomp stomp_charge swing_kick swing_kick_charge two_foot_kick two_foot_kick_charge)a
+                stomp stomp_charge stomp_charge_left stomp_left swing_kick swing_kick_charge
+                swing_kick_charge_left swing_kick_left two_foot_kick two_foot_kick_charge
+                two_foot_kick_charge_left two_foot_kick_left)a
   end
 
   test "settings for movements are checked by name and by value" do

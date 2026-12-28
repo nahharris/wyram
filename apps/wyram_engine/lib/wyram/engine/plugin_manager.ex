@@ -14,7 +14,7 @@ defmodule Wyram.Engine.PluginManager do
   alias Wyram.Plugin.{ModuleName, SharedParts}
 
   @max_package_bytes 16 * 1024 * 1024
-  @max_files 512
+  @max_files 1024
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000
   @default_seed 2026
@@ -39,6 +39,8 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Character.Definition,
                               Wyram.Character.Model,
                               Wyram.Character.Pose,
+                              Wyram.Character.Style,
+                              Wyram.Character.Weapon,
                               Wyram.Engine.PluginCatalog,
                               Wyram.Game.Config,
                               Wyram.WorldGen.Config,
@@ -150,6 +152,9 @@ defmodule Wyram.Engine.PluginManager do
   def character_models(server \\ __MODULE__), do: GenServer.call(server, :character_models)
   def character_poses(server \\ __MODULE__), do: GenServer.call(server, :character_poses)
 
+  @doc "Every weapon of the game. A client names one by its place in this list."
+  def weapons(server \\ __MODULE__), do: GenServer.call(server, :weapons)
+
   # Shared with the browser, which omits the desktop package loader below.
   @collision [:noncolliding, :surfaces, :passages, :immersion, :connecting]
 
@@ -198,6 +203,8 @@ defmodule Wyram.Engine.PluginManager do
 
   def handle_call(:character_poses, _from, state),
     do: {:reply, Enum.map(state.character_poses, &Pose.to_wire/1), state}
+
+  def handle_call(:weapons, _from, state), do: {:reply, Map.get(state, :weapons, []), state}
 
   def handle_call(:spawn_policy, _from, state), do: {:reply, state.spawn_policy, state}
   def handle_call(:worldgen, _from, state), do: {:reply, state.worldgen, state}

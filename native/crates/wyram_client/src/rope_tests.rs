@@ -361,6 +361,29 @@ fn left_hand_moves_the_rope_origin_but_keeps_the_hook() {
 }
 
 #[test]
+fn next_to_a_weapon_the_rope_hangs_from_the_other_hand() {
+    for left in [false, true] {
+        let mut stage = Stage::new();
+        stage.scene.left_handed = left;
+        let sword = serde_json::from_value(json!({"id": "sword", "boxes": []})).unwrap();
+        stage.scene.weapons.insert("sword".into(), sword);
+        let mut player = snapshot("player", 1, attached(HOOK, 32.));
+        player.weapon = Some("sword".into());
+        stage.player.accept(player);
+        let rope = stage.after(0.5);
+        let hands = [Vec3::new(0.1, 0.8, 0.5), HAND];
+        assert!(nearest(&rope, hands[usize::from(left)]) < 0.06);
+        assert!(nearest(&rope, hands[usize::from(!left)]) > 0.3);
+        stage.view.show_player = false;
+        let near = |x: f32| Vec3::new(x, 1.16, 0.1);
+        let rope = stage.frame();
+        let [own, other] = if left { [0.18, 0.82] } else { [0.82, 0.18] };
+        assert!(nearest(&rope, near(other)) < 0.06 && nearest(&rope, near(own)) > 0.3);
+        assert!(nearest(&rope, HOOK) < 0.15);
+    }
+}
+
+#[test]
 fn a_rope_goes_from_the_hand_to_the_hook() {
     let mut stage = Stage::new();
     stage.tell(ready());

@@ -28,7 +28,7 @@ defmodule Wyram.Poses.Sides do
   defp joint(role, {forward, out, turn}) when role in @middle, do: {role, {forward, -out, -turn}}
   defp joint(role, angles), do: {other(Atom.to_string(role)), angles}
 
-  defp other("left_" <> part), do: String.to_existing_atom("right_" <> part)
-  defp other("right_" <> part), do: String.to_existing_atom("left_" <> part)
-  defp other(role), do: String.to_existing_atom(role)
+  defp other("left_" <> part), do: String.to_atom("right_" <> part)
+  defp other("right_" <> part), do: String.to_atom("left_" <> part)
+  defp other(role), do: String.to_atom(role)
 end

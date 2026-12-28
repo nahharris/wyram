@@ -8,6 +8,8 @@ defmodule Wyram.Plugin.Kind do
     shaping: "Shaping",
     model: "Models",
     pose: "Poses",
+    style: "Styles",
+    weapon: "Weapons",
     character: "Characters",
     worldgen: "WorldGen"
   }

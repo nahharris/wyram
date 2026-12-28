@@ -30,6 +30,7 @@ defmodule Wyram.Ability.Blow do
   @shape [
     reach: {:number, 0.1, 6.0},
     width: {:number, 0.0, 2.0},
+    arc: {:number, 0.0, 360.0},
     aim: {:one_of, Strike.aims()},
     kind: {:one_of, Hit.kinds()},
     harm: {:number, 0.0, 10.0},
@@ -102,6 +103,7 @@ defmodule Wyram.Ability.Blow do
     Turn.strike(turn, %Strike{
       reach: settings.reach,
       width: settings.width,
+      arc: settings.arc,
       aim: settings.aim,
       kind: settings.kind,
       harm: settings.harm * strength,
@@ -109,6 +111,10 @@ defmodule Wyram.Ability.Blow do
       lift: settings.lift * strength
     })
   end
+
+  @doc false
+  # The rule of the setting `hand`.
+  def hand, do: {:one_of, [:either, :main]}
 
   @doc "The side of the main hand."
   @spec main(Turn.t()) :: side()

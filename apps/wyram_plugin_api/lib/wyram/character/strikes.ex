@@ -15,9 +15,9 @@ defmodule Wyram.Character.Strikes do
     touched =
       for {id, striker} <- strikers,
           {ability, strike} <- striker.combat.strikes,
-          {from, look} = Strike.line(strike, striker),
           {other, target} <- bodies,
           other != id,
+          {from, look} = Strike.line(strike, striker, target),
           point = Strike.touch(strike, from, look, target),
           do:
             {id, ability, other, Strike.hit(strike, striker, from, look, target, point),

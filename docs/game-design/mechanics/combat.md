@@ -1,6 +1,6 @@
 # Combat
 
-Status: Designed with Hannah on 2026-12-26 and not built. "The design now" is current. Later sections are older and give way to it.
+Status: Designed with Hannah on 2026-12-26. Bare hands are being merged, and weapons are not built. "The design now" is current. Later sections are older and give way to it.
 
 Combat is one of the four creation domains, with engineering, magic and building. The inventory row is "weapons, protection, threats". Words follow the [glossary](../../../GLOSSARY.md). Health, harm and death belong to [body-danger-failure](body-danger-failure.md). What drives a creature belongs to [life](life.md). Weapons as made things belong to [collect-carry-make](collect-carry-make.md).
 
@@ -12,7 +12,7 @@ The meeting is closed. Both rounds of this team are answered. What is still open
 
 ## The design now
 
-From the combat session of 2026-12-26 (G1 to G17 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
+From the combat session of 2026-12-26 (G1 to G28 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
 
 ### One set of rules for everyone
 
@@ -28,20 +28,44 @@ No creature owes a warning before a light attack. A heavy one is seen while it c
 
 The movement of the body picks the attack, and each situation has a light and a heavy one (G2). A light attack lands at the click and then needs its cooldown (F1). A heavy one charges while held, up to a limit, and lands on release (G4). The legs stay free.
 
-*Proposed* attacks, light / heavy:
+The attacks of bare hands, and of each fighting style (G19), light / heavy. What a style does on the rope holds for two-handed weapons too (G24):
 
-| Body is | Bare hands | One-handed | Two-handed |
-| --- | --- | --- | --- |
-| Standing | punch / kick | cut / thrust | sweep / overhead |
-| Running | shoulder / flying kick | slash / lunge | running sweep / ram |
-| In the air | kick / stomp | slash / downward stab | chop / smash |
-| Sliding | leg sweep / two-foot kick | low cut / low thrust | trip / hooking sweep |
-| Out of a roll | uppercut / rising kick | stab / rising cut | shove / rising swing |
+| Body is | Bare hands | Blade | Polearm | Heavy weapon |
+| --- | --- | --- | --- | --- |
+| Standing | punch / kick | slash / big slash | thrust / overhead stab | swing / overhead smash |
+| Running | shoulder / flying kick | passing slash / leaping cut | charge / driving thrust | running swing / ram |
+| In the air | kick / stomp | air slash / downward stab | diving thrust / downward plunge | chop / ground smash |
+| Sliding | leg sweep / two-foot kick | low cut / rising slash | low thrust / sliding stab | leg sweep / upward swing |
+| Out of a roll | uppercut / rising kick | quick stab / rising cut | short jab / vaulting thrust | jab / rising swing |
+| On the rope | quick kick / swinging kick | passing slash / spinning cut | thrust / long plunge | swing / full smash |
 
 - **Both sides** (G17). Punches that land one after the other switch arms. Any other attack made with one side is mirrored, and each one picks its side at random, the preferred hand more often. The side never changes harm. *Proposed:* a punch that misses, or a pause, starts again with the preferred hand. That hand leads about two times in three, belongs to the creature, and is the right one unless its kind says otherwise. The side also changes neither reach nor speed. A charge picks its side when it begins, so the other fighter can see it.
 - **Interrupting.** A heavy hit cancels a blow that is being charged, whoever charges it (G9). *Proposed:* it cancels only the charge, and the struck body can still move.
 - **Three kinds of harm** (G8): cut for bare hide, pierce for gaps and weak spots, blunt through plates.
 - **Weak spots** (G6): each kind of creature has its own, the head for most, at about double harm.
+
+### The first weapons
+
+A short sword, a spear and a two-handed battle hammer come first (G18), then blocking and shields (G28).
+
+- They sit in the creative inventory beside the blocks, and in the hot bar (G21). A click with one never breaks a block (G20).
+- A weapon that was just selected starts on its cooldown (G23).
+- Light hits in a row change direction and nothing else (G25).
+- Strikes take real health in survival, those of bare hands too (G27). Speed and a weak spot multiply up to four times, without a limit (G26).
+
+First numbers, for a strike at the body from standing. The heavy one is at full charge. They get tuned by playing:
+
+| | Style | Harm | Reach | Light | Heavy | Cooldown of the light one |
+| --- | --- | --- | --- | --- | --- | --- |
+| Short sword | blade | cut | 2.75 blocks | 25% | 50% | 0.5 s |
+| Spear | polearm | pierce | 3.75 blocks | 20% | 45% | 0.6 s |
+| Battle hammer | heavy weapon | blunt | 2.75 blocks | 35% | 70% | 1.1 s |
+
+The heavy attacks of the spear hold the shaft level above the head and stab down (G29). The point goes in and out along the shaft, because a point that swings looks like a blow with a bat.
+
+The spear strikes along a thin line and misses whoever stands beside it, out of every movement.
+
+Both hands hold the hammer, except on the rope, where one arm swings it just as hard (G24). Its pushes are the strongest: a light swing pushes harder than a full slash or stab. Tuned while building: a full charge takes 1 second and the heavy attack 1.4 seconds of cooldown, the smash into the ground harms the most with 80%, and the jab with its head harms little and pushes far.
 
 ### Base weapons
 
@@ -114,11 +138,10 @@ The whole set of controls may be redesigned for ergonomics (G1).
 - Whether creatures show aggression, and how much of it is pose or particles (G15).
 - Which key blocks, and the controls redesign.
 - What a right tap means for placing blocks. Default: it places, as in H2.
-- Whether a dwarf can drink from aimed water with a weapon in the hand (H4).
+- Whether a dwarf can drink from aimed water with a weapon in the hand (H4). Until then only an empty hand drinks.
 - What wears out (tools, armor and shields as well as weapons), how fast, and how it is mended.
 - Whether the pack needs a limit on different stacks.
 - At how much health each step of being hurt begins, and what the middle step costs.
-- How far a charged hit, speed and a weak spot may multiply together.
 
 ### What this changes further down
 
