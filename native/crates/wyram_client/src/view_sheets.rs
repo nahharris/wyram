@@ -819,6 +819,7 @@ fn film_the_moves_with_a_weapon() {
                 other[part] = Value::Null;
             }
             other["shown"] = json!([]);
+            other["worn"] = json!([]);
             other["yaw"] = json!(std::f32::consts::PI);
             other["velocity"] = json!([0., 0., 0.]);
             other["feet"] = json!(target.to_array());
@@ -827,7 +828,8 @@ fn film_the_moves_with_a_weapon() {
             if let Some(hit) = hit.get(at) {
                 other = hit.clone();
             }
-            if ["walk", "load"].iter().any(|word| name.ends_with(word)) {
+            let alone = name.contains("block") && !name.ends_with("slash") && hit.is_empty();
+            if alone || ["walk", "load"].iter().any(|word| name.ends_with(word)) {
                 // Nobody is struck.
                 other["feet"] = json!([0., -90., 0.]);
                 other["y"] = json!(-89.);
@@ -846,7 +848,13 @@ fn film_the_moves_with_a_weapon() {
 
             player.game.camera.mode = camera::Mode::Third;
             let (_, feel, (characters, seen)) = player.game.look(0.);
-            let (to, from) = if shot {
+            let shielded = ["buckler", "round", "tower"]
+                .iter()
+                .any(|kind| name.starts_with(kind));
+            let (to, from) = if shielded {
+                // The shield is on the left arm, and its front is what others see.
+                (Vec3::new(0., 0.75, -0.4), Vec3::new(-1.7, 0.35, -1.6))
+            } else if shot {
                 (Vec3::new(0., 0.8, -1.7), Vec3::new(3., 0.5, 0.6))
             } else {
                 (Vec3::new(0., 0.75, -0.9), Vec3::new(2., 0.45, 0.5))

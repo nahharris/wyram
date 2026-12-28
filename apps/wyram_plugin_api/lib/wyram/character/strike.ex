@@ -11,6 +11,7 @@ defmodule Wyram.Character.Strike do
   - `kind`: `:cut`, `:pierce` or `:blunt`.
   - `harm`: a fraction of full health, before weak spots and speed.
   - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
+  - `heavy`: whether it knocks open a block that it meets; see `Wyram.Ability.Block`.
 
   At the end of the step the engine finds everyone the strike touches with a clear line through terrain,
   and gives each a `Wyram.Character.Hit`. The part is the one that its line aims at. Harm and push grow
@@ -39,7 +40,8 @@ defmodule Wyram.Character.Strike do
             kind: :blunt,
             harm: 0.0,
             push: 0.0,
-            lift: 0.0
+            lift: 0.0,
+            heavy: false
 
   @type t :: %__MODULE__{
           reach: number(),
@@ -49,7 +51,8 @@ defmodule Wyram.Character.Strike do
           kind: Hit.kind(),
           harm: number(),
           push: number(),
-          lift: number()
+          lift: number(),
+          heavy: boolean()
         }
 
   @spec valid?(term()) :: boolean()
@@ -57,7 +60,7 @@ defmodule Wyram.Character.Strike do
     Plain.number?(strike.reach, 0, @farthest) and Plain.number?(strike.width, 0, 2) and
       Plain.number?(strike.arc, 0, 360) and strike.aim in @aims and strike.kind in Hit.kinds() and
       Plain.number?(strike.harm, 0, 10) and Plain.number?(strike.push, 0, 100) and
-      Plain.number?(strike.lift, -100, 100)
+      Plain.number?(strike.lift, -100, 100) and is_boolean(strike.heavy)
   end
 
   def valid?(_), do: false
@@ -171,7 +174,9 @@ defmodule Wyram.Character.Strike do
       kind: strike.kind,
       harm: strike.harm * weak * gain,
       speed: gain,
-      push: {x, strike.lift * gain, z}
+      push: {x, strike.lift * gain, z},
+      way: way,
+      heavy: strike.heavy
     }
   end
 end

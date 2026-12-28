@@ -1,0 +1,308 @@
+defmodule Wyram.CharacterBlockTest do
+  use ExUnit.Case, async: true
+
+  alias Wyram.Ability.{Block, Hook, Jump, Kick, Punch, Roll, Slide, Sneak, Vector, Walk}
+
+  alias Wyram.Character.{
+    Body,
+    Definition,
+    Gadget,
+    Hit,
+    Input,
+    Runner,
+    State,
+    Step,
+    Style,
+    Weapon
+  }
+
+  alias Wyram.TestTerrain
+
+  # Remembers what was left of every hit.
+  defmodule Tally do
+    use Wyram.Ability, settings: [], state: []
+    @impl true
+    def settle(%{hits: hits, state: taken} = turn), do: %{turn | state: taken ++ hits}
+  end
+
+  @box %{center: [0.0, 0.0, 0.0], size: [0.1, 0.1, 0.1], color: [1, 2, 3]}
+  @idle Input.idle()
+  @up %{@idle | gadget_1: true}
+  @names ~w(block block_run block_air block_slide block_rope block_open)
+  @poses Map.new(for name <- @names, side <- ["", "_left"], do: {name <> side, name <> side})
+
+  defp shield(settings \\ []) do
+    %Gadget{
+      id: "test:shield",
+      abilities: [struct!(Block, settings)],
+      poses: @poses,
+      boxes: [@box],
+      place: :arm
+    }
+  end
+
+  # Building it is most of the work of a test.
+  defp ground do
+    with nil <- Process.get(:ground) do
+      ground = TestTerrain.solid(fn {_, y, _} -> y < 0 end)
+      Process.put(:ground, ground)
+      ground
+    end
+  end
+
+  # It strikes with a style, as in the game, whose abilities run before those of gadgets.
+  defp fighter(options \\ []) do
+    %Definition{
+      body: %Body{},
+      style: %Style{id: "test:fists", abilities: [%Punch{}, %Kick{}]},
+      abilities: [%Roll{}, %Jump{}, %Sneak{}, %Walk{}, %Slide{}, %Tally{}],
+      position: Keyword.get(options, :position, {0.5, 0.0, 0.5}),
+      pitch: 0.0
+    }
+    |> State.new()
+    |> Map.put(:grounded, true)
+    |> State.wear([Keyword.get(options, :shield, shield()), nil, nil])
+  end
+
+  defp step(body, input, terrain \\ ground()) do
+    {:ok, %{me: next}} = Step.advance([{:me, body, input}], terrain)
+    next
+  end
+
+  defp steps(body, input, count),
+    do: Enum.reduce(1..count//1, body, fn _, body -> step(body, input) end)
+
+  defp raised(options \\ []), do: options |> fighter() |> steps(@up, 12)
+
+  defp memory(body, ability), do: Enum.find(body.abilities, &(&1.ability == ability)).state
+  defp left(body), do: List.last(memory(body, Tally))
+  defp pose(body), do: with({name, _, _, _} <- Runner.pose(body), do: name)
+
+  # A hit from this many degrees to the right of a look ahead, and this many above it.
+  defp from(aside, above \\ 0.0, changes \\ []) do
+    [yaw, pitch] = Enum.map([aside, above], &(&1 * :math.pi() / 180))
+    way = Vector.scale(Vector.look(yaw, pitch), -1.0)
+    struct!(%Hit{harm: 0.4, push: Vector.scale(way, 8.0), way: way}, changes)
+  end
+
+  defp struck(body, hit, input \\ @up), do: body |> State.hit(hit) |> step(input)
+
+  test "a raised shield stops its share of the harm and the push from the front" do
+    hit = from(0.0)
+    assert left(struck(raised(), hit)).harm == 0.4 * 0.25
+    assert left(struck(raised(), hit)).push == Vector.scale(hit.push, 0.25)
+    assert left(struck(fighter(), hit, @idle)) == hit
+    assert left(struck(raised(shield: shield(share: 0.5)), hit)).harm == 0.2
+    # Nobody knows where it comes from.
+    assert left(struck(raised(), %{hit | way: nil})).harm == 0.4
+  end
+
+  test "each shield covers its own width around the look, and nothing else" do
+    for width <- [80.0, 120.0, 170.0], aside <- -180..180//5, above <- [-80, -30, 0, 30, 80] do
+      body = raised(shield: shield(width: width))
+      hit = from(aside * 1.0, above * 1.0)
+      ahead = Vector.dot(Vector.look(0.0, 0.0), Vector.scale(hit.way, -1.0))
+      angle = :math.acos(ahead |> min(1.0) |> max(-1.0)) * 180 / :math.pi()
+
+      if abs(angle - width / 2) > 0.01 do
+        harm = if angle < width / 2, do: 0.1, else: 0.4
+        assert_in_delta left(struck(body, hit)).harm, harm, 1.0e-9, "#{width} #{aside} #{above}"
+      end
+    end
+  end
+
+  test "the cover turns with the look" do
+    behind = %{@up | yaw: :math.pi()}
+    assert_in_delta left(struck(raised(), from(180.0), behind)).harm, 0.1, 1.0e-9
+    assert left(struck(raised(), from(0.0), behind)).harm == 0.4
+    above = %{@up | pitch: 1.2}
+    assert_in_delta left(struck(raised(), from(0.0, 80.0), above)).harm, 0.1, 1.0e-9
+  end
+
+  test "a block never adds to a hit and never turns it around" do
+    for share <- [0.0, 0.3, 0.75, 1.0], width <- [0.0, 1.0, 90.0, 360.0] do
+      body = raised(shield: shield(share: share, width: width))
+
+      for aside <- -180..180//45, above <- [-90, -20, 0, 90], harm <- [0.0, 0.1, 3.0] do
+        hit = from(aside * 1.0, above * 1.0, harm: harm)
+        now = left(struck(body, hit))
+        assert Hit.lowered?([hit], [now])
+        assert now.harm >= harm * (1.0 - share) - 1.0e-12
+      end
+    end
+  end
+
+  test "it takes its time to come up and goes down at once" do
+    body = fighter()
+    # Ten steps are 0.2 seconds.
+    for count <- 0..14 do
+      harm = left(body |> steps(@up, count) |> struck(from(0.0))).harm
+      assert_in_delta harm, if(count >= 9, do: 0.1, else: 0.4), 1.0e-9, "after #{count} steps"
+    end
+
+    assert left(struck(raised(), from(0.0), @idle)).harm == 0.4
+    {:block, nil, _, part} = Runner.pose(steps(body, @up, 5))
+    assert_in_delta part, 0.5, 1.0e-9
+  end
+
+  test "a heavy hit knocks it open for a second, and a light one never does" do
+    lights = Enum.reduce(1..20, raised(), fn _, body -> struck(body, from(0.0)) end)
+    assert_in_delta left(lights).harm, 0.1, 1.0e-9
+
+    open = struck(raised(), from(0.0, 0.0, heavy: true))
+    assert_in_delta left(open).harm, 0.1, 1.0e-9
+    assert pose(open) == :block_open
+
+    # It stays down for 50 steps and needs 10 more to come up, with the key still down or pressed again.
+    for keys <- [fn _ -> @up end, &if(rem(&1, 2) == 0, do: @up, else: @idle)] do
+      body = Enum.reduce(1..49, open, fn at, body -> step(body, keys.(at)) end)
+      assert memory(body, Block).up == 0.0
+      assert left(struck(body, from(0.0))).harm == 0.4
+    end
+
+    assert_in_delta left(open |> steps(@up, 60) |> struck(from(0.0))).harm, 0.1, 1.0e-9
+  end
+
+  test "a heavy hit from the side leaves it up" do
+    body = struck(raised(), from(120.0, 0.0, heavy: true))
+    assert left(body).harm == 0.4
+    assert pose(body) == :block
+  end
+
+  test "only a full charge is heavy" do
+    for {charge, stomps} <- [{39, false}, {40, true}, {60, true}] do
+      charged = steps(fighter(), %{@idle | kicking: true}, charge + 1)
+      {:ok, bodies} = Step.advance([{:me, charged, @idle}, {:you, target(), @up}], ground())
+      {:ok, %{you: you}} = Step.advance(for({id, b} <- bodies, do: {id, b, @up}), ground())
+      assert (pose(you) == :block_open_left or pose(you) == :block_open) == stomps, "#{charge}"
+      # It meets the head, which takes twice as much.
+      assert left(you).part == :head
+      harm = 2 * 0.2 * (0.4 + 0.6 * min(charge / 40, 1.0))
+      assert_in_delta left(you).harm, harm * 0.25, 1.0e-6
+    end
+
+    punched = step(fighter(), %{@idle | punching: true})
+    refute Enum.any?(punched.combat.strikes, fn {_, strike} -> strike.heavy end)
+  end
+
+  # Stands ahead of the other one, looks back at it and blocks.
+  defp target do
+    body = %{fighter(position: {0.5, 0.0, -1.0}) | yaw: :math.pi()}
+    body = steps(body, %{@up | yaw: :math.pi()}, 12)
+    # The next steps have a look of their own.
+    %{body | abilities: Enum.map(body.abilities, &wide/1)}
+  end
+
+  defp wide(%{ability: Block} = entry), do: put_in(entry.settings.width, 360.0)
+  defp wide(entry), do: entry
+
+  test "it works in every movement that leaves the arms free" do
+    walk = %{@up | forward: 1.0}
+    assert pose(raised()) == :block
+    assert pose(steps(fighter(), %{walk | jump: true}, 8)) == :block_air
+
+    running = steps(fighter(), %{@idle | forward: 1.0, running: true}, 60)
+    assert pose(step(running, %{walk | running: true})) == :block_run
+    slide = %{walk | running: true, sneaking: true}
+    sliding = steps(running, %{slide | gadget_1: false}, 3)
+    assert %{kind: :slide} = sliding.action
+    sliding = steps(sliding, slide, 12)
+    assert pose(sliding) == :block_slide
+    assert_in_delta left(struck(sliding, from(0.0), slide)).harm, 0.1, 1.0e-9
+
+    # A roll has no use for it.
+    rolling = steps(running, %{walk | rolling: true}, 12)
+    assert %{kind: :roll} = rolling.action
+    assert memory(rolling, Block).up == 0.0
+    assert left(struck(rolling, from(0.0), walk)).harm == 0.4
+  end
+
+  test "it blocks on a rope, whose hook is a gadget of its own" do
+    hook = %Gadget{id: "test:hook", abilities: [%Hook{}], boxes: [@box]}
+    beam = TestTerrain.solid(fn {_, y, z} -> y == 9 and z in -2..0 end)
+
+    hanging = fighter(position: {0.5, 2.0, 5.5})
+    body = %{State.wear(hanging, [shield(), hook, nil]) | grounded: false}
+    # The order in which they were put on makes no difference.
+    order = &Enum.map(&1.abilities, fn entry -> entry.ability end)
+    other = hanging |> State.wear([nil, hook, nil]) |> State.wear([shield(), hook, nil])
+    assert order.(other) == order.(body)
+
+    # Presses from before it was put on aren't for it.
+    body = step(body, @idle, beam)
+    shot = %{@idle | gadget_2_request: 1, pitch: 0.85}
+    body = Enum.reduce(1..16, body, fn _, body -> step(body, shot, beam) end)
+    hanging = %{shot | gadget_1: true, pitch: 0.0}
+    body = Enum.reduce(1..16, body, fn _, body -> step(body, hanging, beam) end)
+    assert body.carried
+    assert pose(body) == :block_rope
+    assert_in_delta left(body |> State.hit(from(0.0)) |> step(hanging, beam)).harm, 0.1, 1.0e-9
+  end
+
+  test "whoever blocks walks at the pace of the shield, and sneaks no faster" do
+    walk = %{@up | forward: 1.0}
+
+    for {pace, input, speed} <- [
+          {2.0, walk, 2.0},
+          {1.2, %{walk | running: true}, 1.2},
+          {3.0, %{walk | sneaking: true}, 2.0}
+        ] do
+      body = steps(fighter(shield: shield(pace: pace)), input, 60)
+      assert_in_delta Vector.size(body.velocity), speed, 1.0e-6
+    end
+  end
+
+  test "a strike and a block wait for each other" do
+    slash = %{@up | punching: true}
+    # Behind the shield nothing strikes.
+    body = step(raised(), slash)
+    assert body.combat.strikes == [] and memory(body, Punch).since > 1
+    assert pose(body) == :block
+    assert step(raised(), %{@up | kicking: true}) |> memory(Kick) |> Map.fetch!(:charged) == nil
+
+    # A strike goes on to its end, and then the shield comes up.
+    body = fighter() |> step(%{@idle | punching: true}) |> step(@up)
+    assert pose(body) == :punch
+    assert memory(steps(body, @up, 10), Block).up == 0.0
+    assert pose(steps(body, @up, 30)) == :block
+
+    # Both keys in one step give the strike.
+    body = fighter() |> step(slash) |> step(@up)
+    assert {pose(body), memory(body, Block).up} == {:punch, 0.0}
+  end
+
+  test "nobody raises it with something for both hands" do
+    weapon = fn changes ->
+      style = %Style{id: "test:style", abilities: [%Punch{}, %Kick{}]}
+      struct!(%Weapon{id: "test:weapon", style: style, boxes: [@box]}, changes)
+    end
+
+    bow = %{ends: [[0, 1, 0], [0, -1, 0]], rest: [0, 0, 0], drawn: [0, 0, 1], color: [1, 2, 3]}
+
+    for {weapon, up} <- [
+          {weapon.([]), true},
+          {weapon.(second_grip: [0.0, 0.2, 0.0]), false},
+          {weapon.(string: bow), false}
+        ] do
+      body = fighter() |> State.hold(weapon) |> steps(@up, 12)
+      assert memory(body, Block).up > 0 == up
+    end
+  end
+
+  test "a menu lowers it" do
+    menu = %{@up | cancel_actions: true}
+    assert left(struck(raised(), from(0.0), menu)).harm == 0.4
+  end
+
+  test "any creature can wear one, and the client learns of it" do
+    definition = %Definition{body: %Body{}, abilities: [%Walk{}, %Tally{}], gadget: shield()}
+    assert Definition.validate(definition) == :ok
+    body = State.new(definition)
+    assert State.snapshot(body).worn == ["test:shield", nil, nil]
+    assert [%Gadget{}, nil, nil] = body.combat.worn
+
+    assert {:error, message} = Definition.validate(%{definition | gadget: %{shield() | place: 3}})
+    assert message =~ "place"
+    assert {:error, _} = Definition.validate(%{definition | gadget: %{shield() | abilities: []}})
+  end
+end

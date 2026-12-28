@@ -157,6 +157,7 @@ fn snapshot(velocity: [f32; 3], action: Option<Action>) -> Snapshot {
         id: String::new(),
         model: String::new(),
         weapon: None,
+        worn: vec![],
         mode: String::new(),
         // Prediction and camera effects do not read the survival HUD fields.
         play_mode: String::new(),

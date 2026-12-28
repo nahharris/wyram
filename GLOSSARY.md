@@ -281,6 +281,10 @@ _Avoid_: Free, dropped
 To hold a shield, a weapon or the arms against a strike. Some harm always gets through.
 _Avoid_: Guard, parry
 
+**Shield**:
+A **Gadget** on the arm without the weapon that a creature holds up to **Block**. A **Heavy attack** with a full charge knocks it open, so it stays down for a moment.
+_Avoid_: Guard, parry
+
 **Weak spot**:
 A part of a body where a strike harms more, such as the head of a **Dwarf**.
 _Avoid_: Critical hit, headshot

@@ -340,7 +340,8 @@ defmodule Wyram.Engine.PluginCatalog do
       creature
       | abilities: Enum.reject(abilities, &plugin_ability?(&1, modules)),
         style: without_plugin_abilities(creature.style, modules),
-        weapon: without_plugin_abilities(creature.weapon, modules)
+        weapon: without_plugin_abilities(creature.weapon, modules),
+        gadget: without_plugin_abilities(creature.gadget, modules)
     }
   end
 

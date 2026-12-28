@@ -33,6 +33,7 @@ import Hits
 import Strikes
 import Flights
 import Loads
+import Blocks
 import Archers
 import Harm
 import Moves
@@ -102,6 +103,7 @@ run_cmd do
                ``Harm.harm, ``Harm.left,
                ``Flights.force, ``Flights.rubbed, ``Flights.leaving, ``Flights.grown, ``Flights.survives,
                ``Loads.next, ``Loads.waits, ``Archers.next,
+               ``Blocks.next, ``Blocks.opens, ``Blocks.up, ``Blocks.left, ``Blocks.covered, ``Blocks.unknown,
                ``Moves.which, ``Moves.always, ``Moves.places, ``Moves.first, ``Moves.each,
                ``Runner.strangers, ``Runner.failed, ``Runner.alone, ``Runner.act, ``Runner.visit,
                ``Runner.action, ``Runner.react, ``Runner.kept, ``Runner.arrives,

@@ -94,6 +94,11 @@ defmodule Wyram.Character.Weapon do
   defp string(_),
     do: {:error, "the string of a weapon needs two ends, a rest and a drawn place, and a color"}
 
+  @doc "Whether a weapon needs both hands, for a second grip or for its string."
+  @spec both_hands?(t() | nil) :: boolean()
+  def both_hands?(nil), do: false
+  def both_hands?(weapon), do: weapon.second_grip != nil or weapon.string != nil
+
   @doc false
   # What the client draws of it.
   def to_wire(weapon) do

@@ -248,6 +248,14 @@ impl Motion {
     pub fn is_part(&self) -> bool {
         self.others == Others::Move
     }
+    /// Whether it says where this joint goes.
+    pub fn moves(&self, joint: &str) -> bool {
+        !self.is_part()
+            || self
+                .tracks
+                .iter()
+                .any(|track| JOINTS[track.joint].0 == joint)
+    }
     /// This pose on top of the standard one.
     pub fn over(&self, rig: &Rig, pose: &Pose, mut standard: Pose) -> Pose {
         for track in &self.tracks {

@@ -343,7 +343,9 @@ defmodule Wyram.Styles do
           harm: 0.3,
           push: 3.0,
           cooldown: 0.5,
-          thrown: true
+          thrown: true,
+          # The arm of every throw is ahead at 0.12 of its pose of half a second.
+          swing: 0.06
         }
       ],
       poses: %{

@@ -83,7 +83,7 @@ end
 defmodule TestPlayground.Characters do
   @moduledoc false
   use Wyram.Plugin.Catalog, kind: :character
-  alias TestPlayground.{Archer, Dummy, Models, Plates, Poses}
+  alias TestPlayground.{Archer, Dummy, Models, Plates, Poses, Sparrer}
   alias Wyram.Character.Body
   alias Wyram.Units
 
@@ -129,6 +129,37 @@ defmodule TestPlayground.Characters do
       },
       dies: false,
       abilities: [%Archer{}, %Dummy{}]
+    }
+  end
+
+  # Keeps a round shield up while somebody is near.
+  defcharacter BlockerDummy do
+    %{
+      model: Wyram.Models.Companion,
+      weapon: Wyram.Weapons.ShortSword,
+      gadget: Wyram.Gadgets.RoundShield,
+      body: %Body{
+        radius: Units.pixels(3),
+        weight: 2.0,
+        postures: %{stand: {Units.blocks(1, 3), Units.blocks(1, 1)}}
+      },
+      dies: false,
+      abilities: [%Sparrer{blocks: true}, %Dummy{}]
+    }
+  end
+
+  # Strikes with a sword whoever comes near.
+  defcharacter StrikerDummy do
+    %{
+      model: Wyram.Models.Companion,
+      weapon: Wyram.Weapons.ShortSword,
+      body: %Body{
+        radius: Units.pixels(3),
+        weight: 2.0,
+        postures: %{stand: {Units.blocks(1, 3), Units.blocks(1, 1)}}
+      },
+      dies: false,
+      abilities: [%Sparrer{strikes: true}, %Dummy{}]
     }
   end
 end

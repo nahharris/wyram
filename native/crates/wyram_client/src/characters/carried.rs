@@ -1,27 +1,7 @@
 use super::*;
-use crate::posed::OwnView;
 
 pub(super) const MAX_VERTICES: usize = 6 * 6 * paint::PIXELS;
 pub(super) const MAX_WEAPON_VERTICES: usize = 16 * 36;
-
-/// Rope poses are authored right-handed. Reflect only the two arm chains
-/// across the sagittal plane, leaving facing, feet and camera unchanged.
-pub(super) fn mirror_arms(model: &Rig, pose: &mut rig::Pose) {
-    for (left, right) in [
-        ("left_arm", "right_arm"),
-        ("left_lower_arm", "right_lower_arm"),
-    ] {
-        if let (Some(a), Some(b)) = (model.role(left), model.role(right)) {
-            pose.bones.swap(a, b);
-            for index in [a, b] {
-                let bone = &mut pose.bones[index];
-                bone.offset.x = -bone.offset.x;
-                bone.rotation.y = -bone.rotation.y;
-                bone.rotation.z = -bone.rotation.z;
-            }
-        }
-    }
-}
 
 pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
     // Bring the carried piece outside the body's silhouette in the rear view.
@@ -69,6 +49,8 @@ pub(super) enum Use {
     Free,
     /// Holds it ahead of the chest.
     Carry,
+    /// Holds a bow in its fist, across the arm.
+    Across,
     Strike,
 }
 impl Hands {
@@ -88,7 +70,8 @@ impl Hands {
         }
         self.fading = (self.fading - dt / 0.12).max(0.);
         let step = dt / 0.12;
-        let step = if using == Use::Free { -step } else { step };
+        let one = matches!(using, Use::Free | Use::Across);
+        let step = if one { -step } else { step };
         self.holding = (self.holding + step).clamp(0., 1.);
         let carried = carry(left, carried);
         for (at, bone) in main_arm(model, left).into_iter().enumerate() {
@@ -96,6 +79,9 @@ impl Hands {
             let turn = &mut pose.bones[bone].rotation;
             if using == Use::Carry {
                 *turn = carried[at];
+            }
+            if using == Use::Across && at == 2 {
+                *turn = across(left);
             }
             *turn = turn.slerp(self.from[at], self.fading).normalize();
             self.drawn[at] = *turn;
@@ -111,6 +97,17 @@ pub(super) const CARRIED: rig::Carried = rig::Carried {
     arm: [[48., -10., -50.], [58., 0., 0.], [-82., 75., 76.]],
     raise: 6.,
 };
+/// The hand with a bow that isn't used. Along the arm, as a blade, half of the bow would be inside the arm.
+/// It is turned a little inward, so that the string is at the palm instead of in the wrist, and
+/// tips ahead, so that its end isn't in the eyes of its player.
+fn across(left: bool) -> Quat {
+    const INWARD: f32 = 35.;
+    const AHEAD: f32 = 25.;
+    let inward = if left { INWARD } else { -INWARD };
+    Quat::from_rotation_x(-(90. + AHEAD).to_radians())
+        * Quat::from_rotation_y(inward.to_radians())
+        * Quat::from_rotation_x(rig::Rig::LEAN.to_radians())
+}
 fn main_arm(model: &Rig, left: bool) -> [Option<usize>; 3] {
     let side = if left { "left" } else { "right" };
     ["arm", "lower_arm", "hand"].map(|part| model.role(&format!("{side}_{part}")))
@@ -147,7 +144,8 @@ pub(super) fn rest_of_both(
 
 /// The player's own arm between two strikes, with the weapon beside the aiming point. A strike with a
 /// blade ends in this pose too, so the arm goes on without a jump.
-pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
+/// `hand` is how the hand is turned.
+pub(super) fn rest(model: &Rig, left: bool, hand: Quat) -> (OwnView, rig::Pose) {
     let (side, out) = if left { ("left", -1.) } else { ("right", 1.) };
     let mut pose = rig::Pose::resting(model);
     let mut turn = |role: String, forward: f32, aside: f32| {
@@ -158,11 +156,99 @@ pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
     };
     turn(format!("{side}_arm"), 44., 16.);
     turn(format!("{side}_lower_arm"), 55., 0.);
+    if let Some(bone) = model.role(&format!("{side}_hand")) {
+        pose.bones[bone].rotation = hand;
+    }
     let view = OwnView {
         parts: vec![format!("{side}_arm")],
         raise: 14.,
     };
     (view, pose)
+}
+
+/// The arm with a shield. It carries the shield upright at its side until it has something to do, and goes
+/// from one to the other from where it is.
+#[derive(Default)]
+pub(super) struct ShieldArm {
+    /// How much it only carries the shield, as others see it.
+    carries: f32,
+    /// The same for the eyes of its player, and how far they see it raised.
+    rests: f32,
+    raise: Option<f32>,
+}
+impl ShieldArm {
+    const CARRIED: [[f32; 2]; 2] = [[14., 12.], [78., 0.]];
+    const RAISE: f32 = 14.;
+
+    fn bones(model: &Rig, left: bool) -> [Option<usize>; 2] {
+        let side = if left { "left" } else { "right" };
+        ["arm", "lower_arm"].map(|part| model.role(&format!("{side}_{part}")))
+    }
+    fn turns(left: bool) -> [Quat; 2] {
+        let out = if left { -1. } else { 1. };
+        Self::CARRIED.map(|[forward, aside]| {
+            Quat::from_rotation_x(forward.to_radians())
+                * Quat::from_rotation_z((out * aside).to_radians())
+        })
+    }
+    /// `left` is the side of the shield.
+    pub(super) fn pose(
+        &mut self,
+        model: &Rig,
+        pose: &mut rig::Pose,
+        left: bool,
+        free: bool,
+        dt: f32,
+    ) {
+        self.carries = toward(self.carries, free, dt);
+        // The arm still swings a little with the steps.
+        let amount = self.carries * 0.85;
+        for (bone, turn) in Self::bones(model, left).into_iter().zip(Self::turns(left)) {
+            if let Some(bone) = bone {
+                pose.bones[bone].rotation = pose[bone].rotation.slerp(turn, amount).normalize();
+            }
+        }
+    }
+    /// What its own player sees of it: the arm as the pose `raised` this much has it, or else at rest.
+    pub(super) fn own(
+        &mut self,
+        model: &Rig,
+        pose: &rig::Pose,
+        left: bool,
+        raised: Option<f32>,
+        dt: f32,
+    ) -> (OwnView, rig::Pose) {
+        let to = raised.unwrap_or(Self::RAISE);
+        let raise = self.raise.map_or(to, |from| {
+            self.rests = toward(self.rests, raised.is_none(), dt);
+            to + (from - to) * (-dt / 0.05).exp()
+        });
+        if self.raise.is_none() {
+            self.rests = f32::from(raised.is_none());
+        }
+        self.raise = Some(raise);
+        let mut seen = pose.clone();
+        for bone in &mut seen.bones {
+            bone.rotation = bone.rotation.slerp(Quat::IDENTITY, self.rests);
+            bone.offset *= 1. - self.rests;
+        }
+        for (bone, turn) in Self::bones(model, left).into_iter().zip(Self::turns(left)) {
+            if let Some(bone) = bone {
+                let from = pose[bone].rotation;
+                seen.bones[bone].rotation = from.slerp(turn, self.rests).normalize();
+            }
+        }
+        let side = if left { "left" } else { "right" };
+        let view = OwnView {
+            parts: vec![format!("{side}_arm")],
+            raise,
+        };
+        (view, seen)
+    }
+}
+fn toward(amount: f32, up: bool, dt: f32) -> f32 {
+    let step = dt / 0.12;
+    (amount + if up { step } else { -step }).clamp(0., 1.)
 }
 
 /// Project a small 3D scene into the lower corner. The world FOV scales the
@@ -248,7 +334,103 @@ mod tests {
                     Use::Free => assert!(arms.iter().all(|&arm| turn(arm) < 1e-3)),
                     Use::Strike => assert!(turn(main) < 1e-3),
                     Use::Carry => assert!(turn(main) > 0.5),
+                    Use::Across => unreachable!(),
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bow_that_is_not_used_is_in_the_fist_and_not_in_the_arm() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        for left in [false, true] {
+            let mut pose = rig::Pose::resting(&model);
+            ready(&model, &mut pose, left);
+            let [_, lower, _] = main_arm(&model, left).map(Option::unwrap);
+            // The grip as the arm sees it, whose elbow is up.
+            let grip = |pose: &rig::Pose| {
+                let transforms = model.transforms(pose);
+                transforms[lower].inverse() * model.grip(&transforms, left).unwrap()
+            };
+            let along = |pose: &rig::Pose| grip(pose).y_axis.y.abs();
+            assert!(along(&pose) > 0.8, "as a blade");
+            let mut hands = Hands::default();
+            for _ in 0..60 {
+                let carried = (left, Vec3::ZERO, CARRIED);
+                hands.pose(&model, &mut pose, carried, Use::Across, 0.005);
+            }
+            assert!(along(&pose) < 0.5);
+            // Its string is on the side of the archer, and towards the body.
+            let string = grip(&pose).z_axis;
+            assert!(string.y > 0.7 && string.x * if left { 1. } else { -1. } > 0.5);
+            // The fist closes around it, and it isn't in the sleeve.
+            let string = grip(&pose).transform_point3(Vec3::Z * 1.15 / 16.);
+            let [_, fist] = &model.source.bones[lower].boxes[..] else {
+                panic!("a lower arm has a sleeve and a fist");
+            };
+            let far = (string - Vec3::from_array(fist.center)).abs();
+            assert!(far.cmplt(Vec3::from_array(fist.size) * 0.5).all(), "{far}");
+        }
+    }
+
+    #[test]
+    fn a_shield_follows_its_arm_without_a_jump_and_never_covers_the_aim() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        let tall = [rig::Cuboid {
+            center: [0.14, 0., 0.07],
+            size: [0.06, 0.675, 1.075],
+            color: [7; 3],
+        }];
+        let sizes = [1.375, 1.125];
+        for left in [false, true] {
+            // The weapon is in the other hand.
+            let held = rig::Held {
+                left: !left,
+                strapped: &tall,
+                ..rig::Held::default()
+            };
+            let mut raised = rig::Pose::resting(&model);
+            for (bone, turn) in ShieldArm::bones(&model, left).into_iter().zip([1.8, 1.2]) {
+                raised.bones[bone.unwrap()].rotation = Quat::from_rotation_x(turn);
+            }
+            let mut arm = ShieldArm::default();
+            let mut before: Option<[Vec3; 2]> = None;
+            for step in 0..200 {
+                let up = (step / 40) % 2 == 1;
+                let mut pose = if up {
+                    raised.clone()
+                } else {
+                    rig::Pose::resting(&model)
+                };
+                arm.pose(&model, &mut pose, left, !up, 0.005);
+                let shown = model.vertices_of_shield(&pose, &held);
+                let (view, own) = arm.own(&model, &pose, left, up.then_some(20.), 0.005);
+                let seen = model.own(&view, Mat4::IDENTITY, sizes, &own, Some(&held));
+                let seen: Vec<_> = seen.iter().filter(|v| v.paint == shown[0].paint).collect();
+                assert_eq!(seen.len(), 36, "its player sees it all the time");
+                for vertex in &seen {
+                    let [_, y, z] = vertex.position;
+                    assert!(y <= 0.1 * z + 1e-4, "it covers the aim at {step}: {y} {z}");
+                }
+                let middle = |all: &[&Vertex]| {
+                    let sum: Vec3 = all.iter().map(|v| Vec3::from_array(v.position)).sum();
+                    sum / all.len() as f32
+                };
+                let at = middle(&shown.iter().collect::<Vec<_>>());
+                assert!(
+                    at.x * if left { -1. } else { 1. } > 0.,
+                    "it is on the wrong side"
+                );
+                let now = [at, middle(&seen)];
+                if let Some(before) = before.filter(|_| step % 40 > 0) {
+                    let far = before[0].distance(now[0]).max(before[1].distance(now[1]));
+                    assert!(far < 0.1, "{far} blocks in one step at {step}");
+                }
+                before = Some(now);
             }
         }
     }
