@@ -582,3 +582,5 @@ G58. **The gadget bar.** Typed: "The gadgets slots should appear in a second "ho
 G59. **Only a shield blocks.** Picked "Only a shield blocks": bare arms and weapons don't, and without a shield a dwarf evades. This replaces G5 and G12 for arms and weapons, their 25% and 50% in G47, and the blow out of a block without a shield in G52. A two-handed weapon doesn't block either. The shield on the back stays (G55).
 
 G60. **Other keys.** Typed: "Let Q roll, E crawl, B open the inventory and G will be for dropping items". Dropping items is not built yet, so G stays free for it.
+
+G61. **Attacks while crawling.** Hannah saw a heavy attack lift her off the ground. Picked "Own attacks (Recommended)": each weapon gets a light and a heavy one made for lying on the ground. Spear and hammer: "Low thrusts only (Recommended)". Bow and crossbow: "Both, held flat (Recommended)". The heavy one with bare hands: "Strong punch", which pushes up from the ground, against the recommendation (a leg sweep).

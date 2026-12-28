@@ -17,7 +17,7 @@ defmodule Wyram.Ability.Punch do
 
   It names these poses, and shows them also during the action of another ability. Each has a mirrored one
   with `_left` at the end: `:punch`, `:shoulder` while running, `:air_kick`, `:leg_sweep` in a slide,
-  `:uppercut` out of a roll and `:rope_kick`. A strike that swings back is a `:punch_back`.
+  `:uppercut` out of a roll, `:crawl_punch` while crawling and `:rope_kick`. A strike that swings back is a `:punch_back`.
   """
   alias Wyram.Ability.Blow
   alias Wyram.Character.Strike
@@ -38,6 +38,7 @@ defmodule Wyram.Ability.Punch do
            run: %{reach: 1.5, width: 0.35, push: 6.0, lift: 1.5},
            air: %{reach: 2.0, width: 0.25, harm: 0.06, push: 4.0, lift: 0.5},
            slide: %{reach: 2.0, width: 0.5, aim: :low, harm: 0.04, push: 1.5, lift: 5.0},
+           crawl: %{reach: 1.6, harm: 0.04, push: 2.0, lift: 0.5},
            roll: %{reach: 1.6, width: 0.25, harm: 0.08, push: 1.0, lift: 7.0},
            rope: %{reach: 2.0, width: 0.25, harm: 0.06, push: 5.0}
          }, Blow.moves()},
@@ -68,6 +69,7 @@ defmodule Wyram.Ability.Punch do
     run: {:shoulder, :shoulder_left, 0.42},
     air: {:air_kick, :air_kick_left, 0.4},
     slide: {:leg_sweep, :leg_sweep_left, 0.45},
+    crawl: {:crawl_punch, :crawl_punch_left, 0.4},
     roll: {:uppercut, :uppercut_left, 0.45},
     rope: {:rope_kick, :rope_kick_left, 0.4}
   }

@@ -82,7 +82,7 @@ defmodule Wyram.Poses.Shield do
       own_view: %{parts: [:left_arm], raise: 8},
       others: :move,
       frames: [
-        {0.0, %{torso: 0, head: 0, left_arm: {80, 10}, left_lower_arm: 40}},
+        {0.0, %{torso: 0, head: {-80, 0}, left_arm: {80, 10}, left_lower_arm: 40}},
         {1.0,
          %{
            torso: {-38, 20, 42},

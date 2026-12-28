@@ -19,8 +19,8 @@ defmodule Wyram.Ability.Draw do
   Letting go of the controls, as for a menu, or grabbing an edge drops the draw without a shot. A roll drops it
   too, and with the key still held a new one begins at its end.
 
-  The movement changes only the pose. It names `:draw`, `:draw_run`, `:draw_air`, `:draw_slide`, `:draw_roll`
-  and `:draw_rope` for a draw, and the same with `release` for the shot. Each has a mirrored one with `_left`
+  The movement changes only the pose. It names `:draw`, `:draw_run`, `:draw_air`, `:draw_slide`, `:draw_crawl`,
+  `:draw_roll` and `:draw_rope` for a draw, and the same with `release` for the shot. Each has a mirrored one with `_left`
   at the end, for a main hand on the left. They show also during the action of another ability.
 
   It shows `:draw` with `part`, how much of a full draw that is, `away`, whether the hand is empty, and `pulls`,
@@ -66,6 +66,7 @@ defmodule Wyram.Ability.Draw do
     run: {:draw_run, :draw_run_left},
     air: {:draw_air, :draw_air_left},
     slide: {:draw_slide, :draw_slide_left},
+    crawl: {:draw_crawl, :draw_crawl_left},
     roll: {:draw_roll, :draw_roll_left},
     rope: {:draw_rope, :draw_rope_left}
   }
@@ -74,6 +75,7 @@ defmodule Wyram.Ability.Draw do
     run: {:release_run, :release_run_left, 0.5},
     air: {:release_air, :release_air_left, 0.5},
     slide: {:release_slide, :release_slide_left, 0.5},
+    crawl: {:release_crawl, :release_crawl_left, 0.5},
     roll: {:release_roll, :release_roll_left, 0.5},
     rope: {:release_rope, :release_rope_left, 0.5}
   }
