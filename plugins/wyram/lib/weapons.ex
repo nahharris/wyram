@@ -590,4 +590,63 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # A thick branch with a wrapped grip and a few knots.
+  defweapon Club do
+    %{
+      style: Styles.Club,
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-1.6), 0.0],
+          size: [Units.pixels(0.62), Units.pixels(0.45), Units.pixels(0.62)],
+          color: [96, 66, 42]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.1), 0.0],
+          size: [Units.pixels(0.46), Units.pixels(2.8), Units.pixels(0.46)],
+          color: [74, 52, 38]
+        },
+        %{
+          center: [0.0, Units.pixels(1.9), 0.0],
+          size: [Units.pixels(0.6), Units.pixels(1.6), Units.pixels(0.6)],
+          color: [122, 86, 54]
+        },
+        %{
+          center: [0.0, Units.pixels(3.4), 0.0],
+          size: [Units.pixels(0.95), Units.pixels(1.8), Units.pixels(0.95)],
+          color: [122, 86, 54]
+        },
+        %{
+          center: [0.0, Units.pixels(5.0), 0.0],
+          size: [Units.pixels(1.3), Units.pixels(1.9), Units.pixels(1.3)],
+          color: [122, 86, 54]
+        },
+        %{
+          center: [0.0, Units.pixels(6.1), 0.0],
+          size: [Units.pixels(1.0), Units.pixels(0.5), Units.pixels(1.0)],
+          color: [96, 66, 42]
+        },
+        %{
+          center: [Units.pixels(0.62), Units.pixels(4.7), Units.pixels(0.1)],
+          size: [Units.pixels(0.3), Units.pixels(0.5), Units.pixels(0.5)],
+          color: [142, 104, 68]
+        },
+        %{
+          center: [Units.pixels(-0.1), Units.pixels(5.3), Units.pixels(-0.66)],
+          size: [Units.pixels(0.5), Units.pixels(0.5), Units.pixels(0.3)],
+          color: [142, 104, 68]
+        },
+        %{
+          center: [Units.pixels(-0.6), Units.pixels(4.2), Units.pixels(-0.2)],
+          size: [Units.pixels(0.3), Units.pixels(0.45), Units.pixels(0.45)],
+          color: [142, 104, 68]
+        },
+        %{
+          center: [Units.pixels(0.15), Units.pixels(3.9), Units.pixels(0.6)],
+          size: [Units.pixels(0.45), Units.pixels(0.45), Units.pixels(0.3)],
+          color: [142, 104, 68]
+        }
+      ]
+    }
+  end
 end

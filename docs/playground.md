@@ -126,6 +126,20 @@ The two-blade axe takes both hands. Its full charge is a spin that kills every d
 
 It needs a second between two chops, and a second for a full charge.
 
+The club is plain and quick, and leaves a hand free for a shield. It hits blunt, without a rule of its own:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | knock from the side | blow from over the head |
+| run | knock in passing | the same blow out of a leap |
+| are in the air | knock down ahead | blow at whoever is below |
+| slide | knock at the shins | knock upwards |
+| crawl | short knock | knock up from the ground |
+| come out of a roll | knock at the knee | blow that rises |
+| swing on the hook | knock ahead | blow all around the rope |
+
+It needs 0.6 seconds between two knocks, and 0.8 seconds for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

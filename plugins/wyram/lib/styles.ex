@@ -1009,4 +1009,96 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Plain knocks and blows, without a rule of their own.
+  defstyle Club do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.25,
+          width: 0.2,
+          arc: 70.0,
+          harm: 0.22,
+          push: 4.5,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 90.0, harm: 0.24, push: 6.0, lift: 1.5},
+            air: %{arc: 40.0, harm: 0.25, push: 3.5, lift: -1.5},
+            slide: %{arc: 80.0, aim: :low, harm: 0.19, push: 2.5, lift: 4.0},
+            crawl: %{reach: 2.1, arc: 50.0, harm: 0.18, push: 3.0, lift: 0.0},
+            roll: %{aim: :low, harm: 0.22, push: 3.0, lift: 2.5},
+            rope: %{width: 0.3, arc: 110.0, harm: 0.24, push: 6.0}
+          },
+          cooldown: 0.6,
+          chain: 1.2
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.25,
+          width: 0.25,
+          arc: 20.0,
+          harm: 0.45,
+          push: 8.0,
+          lift: 2.0,
+          moves: %{
+            run: %{reach: 2.5, harm: 0.49, push: 10.0, leap: 5.0},
+            air: %{reach: 1.8, width: 0.4, arc: 0.0, aim: :down, harm: 0.52, push: 4.0, lift: 0.0},
+            slide: %{harm: 0.42, push: 4.0, lift: 8.0},
+            crawl: %{arc: 60.0, harm: 0.38, push: 4.0, lift: 5.0},
+            roll: %{harm: 0.46, push: 5.0, lift: 8.5},
+            rope: %{reach: 2.5, width: 0.35, arc: 360.0, harm: 0.49, push: 12.0}
+          },
+          charge: 0.8,
+          cooldown: 0.9
+        }
+      ],
+      poses: %{
+        punch: Poses.ClubKnock,
+        punch_left: Poses.ClubKnockLeft,
+        punch_back: Poses.ClubKnockBack,
+        punch_back_left: Poses.ClubKnockBackLeft,
+        kick_charge: Poses.BigBlowCharge,
+        kick_charge_left: Poses.BigBlowChargeLeft,
+        kick: Poses.BigBlow,
+        kick_left: Poses.BigBlowLeft,
+        shoulder: Poses.PassingKnock,
+        shoulder_left: Poses.PassingKnockLeft,
+        flying_kick_charge: Poses.BigBlowCharge,
+        flying_kick_charge_left: Poses.BigBlowChargeLeft,
+        flying_kick: Poses.LeapingBlow,
+        flying_kick_left: Poses.LeapingBlowLeft,
+        air_kick: Poses.FallingKnock,
+        air_kick_left: Poses.FallingKnockLeft,
+        stomp_charge: Poses.DropBlowCharge,
+        stomp_charge_left: Poses.DropBlowChargeLeft,
+        stomp: Poses.DropBlow,
+        stomp_left: Poses.DropBlowLeft,
+        leg_sweep: Poses.ShinKnock,
+        leg_sweep_left: Poses.ShinKnockLeft,
+        two_foot_kick_charge: Poses.UpwardKnockCharge,
+        two_foot_kick_charge_left: Poses.UpwardKnockChargeLeft,
+        two_foot_kick: Poses.UpwardKnock,
+        two_foot_kick_left: Poses.UpwardKnockLeft,
+        uppercut: Poses.KneeKnock,
+        uppercut_left: Poses.KneeKnockLeft,
+        rising_kick_charge: Poses.RisingBlowCharge,
+        rising_kick_charge_left: Poses.RisingBlowChargeLeft,
+        rising_kick: Poses.RisingBlow,
+        rising_kick_left: Poses.RisingBlowLeft,
+        rope_kick: Poses.RopeKnock,
+        rope_kick_left: Poses.RopeKnockLeft,
+        swing_kick_charge: Poses.RoundBlowCharge,
+        swing_kick_charge_left: Poses.RoundBlowChargeLeft,
+        swing_kick: Poses.RoundBlow,
+        swing_kick_left: Poses.RoundBlowLeft,
+        crawl_punch: Poses.ShortKnock,
+        crawl_punch_left: Poses.ShortKnockLeft,
+        crawl_kick_charge: Poses.GroundKnockCharge,
+        crawl_kick_charge_left: Poses.GroundKnockChargeLeft,
+        crawl_kick: Poses.GroundKnock,
+        crawl_kick_left: Poses.GroundKnockLeft
+      }
+    }
+  end
 end
