@@ -170,13 +170,13 @@ fn it_stays_in_the_shield_that_it_meets() {
             let (bone, _, outside) = all.shown[&7].bone.unwrap();
             assert_eq!(outside, met);
             if met {
-                assert_eq!(bone, arm);
+                assert_eq!(bone, model.source.bones.len());
                 let (_, boxes) = strapped.unwrap();
                 let front = boxes[0].center[0] - boxes[0].size[0] * 0.5;
                 let deepest = vertices
                     .iter()
                     .map(|v| {
-                        bones[arm]
+                        bones[bone]
                             .inverse()
                             .transform_point3(Vec3::from_array(v.position))
                             .x
@@ -189,5 +189,51 @@ fn it_stays_in_the_shield_that_it_meets() {
         let mut vertices = Vec::new();
         all.stuck(&mut vertices, "you", &model, &bones, (Vec3::ZERO, 0.), None);
         assert_eq!(vertices.is_empty(), met, "the shield was taken off");
+    }
+}
+
+/// Whoever takes a weapon for both hands has the shield on the back, with whatever is stuck in it.
+#[test]
+fn it_goes_with_the_shield_from_the_arm_to_the_back() {
+    let text = include_str!("fixtures/dwarves.json");
+    let mut catalog: Catalog = serde_json::from_str(text).unwrap();
+    let model = Rig::import(catalog.models.remove(0)).unwrap();
+    let height = model.source.base_height;
+    let shield = [crate::rig::Cuboid {
+        center: [0.15, 0., 0.],
+        size: [0.05, 0.8, 0.8],
+        color: [1; 3],
+    }];
+    let pose = crate::rig::Pose::resting(&model);
+    let mut held = crate::rig::Held {
+        strapped: &shield,
+        back: 1.,
+        ..Default::default()
+    };
+    // From behind, and from ahead through the body.
+    for (way, met) in [([0., 0., -1.], true), ([0., 0., 1.], false)] {
+        let at = [0., height * 0.55, -0.375 * way[2]];
+        let mut all = shown(told("in_creature", at, way));
+        let mut before: Option<Vec3> = None;
+        for step in (0..=30).rev() {
+            held.back = step as f32 / 30.;
+            let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+            let strapped = model.strapped(&held);
+            let mut vertices = Vec::new();
+            let feet = (Vec3::ZERO, 0.);
+            all.stuck(
+                &mut vertices,
+                "you",
+                &model,
+                &bones,
+                feet,
+                strapped.as_ref(),
+            );
+            assert_eq!(all.shown[&7].bone.unwrap().2, met);
+            let now = Vec3::from_array(vertices[0].position);
+            let far = before.map_or(0., |before| before.distance(now));
+            assert!(far < 0.12, "{far} blocks in one step at {step}");
+            before = Some(now);
+        }
     }
 }

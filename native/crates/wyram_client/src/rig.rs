@@ -122,6 +122,8 @@ pub struct Held<'a> {
     pub beside: bool,
     /// Strapped to the lower arm of the other side.
     pub strapped: &'a [Cuboid],
+    /// How far that is on its way from the arm to the back: 0 is on the arm, and 1 on the back.
+    pub back: f32,
 }
 #[derive(Clone, Copy)]
 pub struct BonePose {
@@ -504,28 +506,98 @@ impl Rig {
                 crate::jointed::turn(from, crate::jointed::toward(from, turn), amount);
         }
     }
-    /// The lower arm that something is strapped to, and its boxes as seen from that bone.
-    pub fn strapped(&self, held: &Held) -> Option<(usize, Vec<Cuboid>)> {
+    /// The lower arm that something is strapped to, and which side that is: 1 for the right one.
+    fn strap_arm(&self, held: &Held) -> Option<(usize, f32)> {
         let (role, out) = if held.left {
             ("right_lower_arm", 1.)
         } else {
             ("left_lower_arm", -1.)
         };
         let bone = self.role(role).filter(|_| !held.strapped.is_empty())?;
-        let middle = self.depth(bone) * 0.5;
+        Some((bone, out))
+    }
+    /// What is strapped on. Its place is the one after those of the bones, and its boxes are seen from there.
+    pub fn strapped(&self, held: &Held) -> Option<(usize, Vec<Cuboid>)> {
+        let (_, out) = self.strap_arm(held)?;
         let boxes = held.strapped.iter().map(|part| {
             let [x, y, z] = part.center;
             Cuboid {
-                center: [out * x, y - middle, z],
+                center: [out * x, y, z],
                 ..part.clone()
             }
         });
-        Some((bone, boxes.collect()))
+        Some((self.source.bones.len(), boxes.collect()))
+    }
+    /// Where what is strapped on is: at the middle of the lower arm, on the back, or on its way around the
+    /// side of the body from one to the other.
+    fn strap_place(&self, transforms: &[Mat4], held: &Held) -> Option<Mat4> {
+        let (bone, out) = self.strap_arm(held)?;
+        let on_arm = Mat4::from_translation(Vec3::NEG_Y * self.depth(bone) * 0.5);
+        let on_arm = transforms[bone] * on_arm;
+        let Some(torso) = self.role("torso").filter(|_| held.back > 0.) else {
+            return Some(on_arm);
+        };
+        let body = transforms[torso];
+        let on_arm = body.inverse() * on_arm;
+        let on_back = self.on_back(torso, bone, out, held.strapped);
+        let part = held.back.clamp(0., 1.);
+        let part = part * part * (3. - 2. * part);
+        // Around the axis of the body, so that it never goes through it.
+        let around = |place: &Mat4| {
+            let at = place.w_axis;
+            let mut angle = (out * at.x).atan2(at.z);
+            if angle < -std::f32::consts::FRAC_PI_4 {
+                angle += std::f32::consts::TAU;
+            }
+            (angle, at.x.hypot(at.z), at.y)
+        };
+        let (from, to) = (around(&on_arm), around(&on_back));
+        let mix = |a: f32, b: f32| a + (b - a) * part;
+        let bulge = self.source.base_height * 0.1 * (part * std::f32::consts::PI).sin();
+        let (angle, far) = (mix(from.0, to.0), mix(from.1, to.1) + bulge);
+        let at = Vec3::new(
+            out * angle.sin() * far,
+            mix(from.2, to.2),
+            angle.cos() * far,
+        );
+        let turn = turn_of(&on_arm).slerp(turn_of(&on_back), part);
+        Some(body * Mat4::from_rotation_translation(turn.normalize(), at))
+    }
+    /// Flat against the back, as the torso sees it: its outer side is behind, and what is up on a raised
+    /// arm is up here too. It is as far from the back as it was from the arm.
+    fn on_back(&self, torso: usize, arm: usize, out: f32, boxes: &[Cuboid]) -> Mat4 {
+        let parts = |bone: usize| self.source.bones[bone].boxes.iter();
+        // The head is there too when its owner looks ahead.
+        let head = self.role("head").into_iter().flat_map(parts);
+        let back = parts(torso)
+            .chain(head)
+            .map(|b| b.center[2] + b.size[2] * 0.5)
+            .fold(0., f32::max);
+        let arm = parts(arm)
+            .map(|b| b.center[0].abs() + b.size[0] * 0.5)
+            .fold(0., f32::max);
+        let middle = parts(torso).map(|b| b.center[1]).sum::<f32>();
+        let middle = middle / parts(torso).count().max(1) as f32;
+        let ends = |b: &Cuboid, side: f32| b.center[2] + side * b.size[2] * 0.5;
+        let low = boxes
+            .iter()
+            .map(|b| ends(b, -1.))
+            .fold(f32::INFINITY, f32::min);
+        let high = boxes
+            .iter()
+            .map(|b| ends(b, 1.))
+            .fold(f32::NEG_INFINITY, f32::max);
+        let turn = glam::Mat3::from_cols(Vec3::Z * out, Vec3::X * -out, Vec3::NEG_Y);
+        Mat4::from_rotation_translation(
+            Quat::from_mat3(&turn),
+            Vec3::new(0., middle + (low + high) * 0.5, back - arm),
+        )
     }
     fn strap(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
-        if let Some((bone, boxes)) = self.strapped(held) {
+        let place = self.strap_place(transforms, held);
+        if let (Some(place), Some((_, boxes))) = (place, self.strapped(held)) {
             for part in &boxes {
-                cuboid(to, part, transforms[bone]);
+                cuboid(to, part, place);
             }
         }
     }
@@ -541,7 +613,7 @@ impl Rig {
             cuboid(to, part, grip * *place);
         }
     }
-    /// What is strapped to an arm, as seen from the feet.
+    /// What is strapped on, as seen from the feet.
     #[cfg(test)]
     pub fn vertices_of_shield(&self, pose: &Pose, held: &Held) -> Vec<Vertex> {
         let mut vertices = Vec::new();
@@ -571,8 +643,8 @@ impl Rig {
             let boxes = held.boxes.iter();
             all.extend(boxes.map(|part| ("weapon".into(), solid(part, grip))));
         }
-        if let Some((bone, boxes)) = self.strapped(held) {
-            let place = transforms[bone];
+        let place = self.strap_place(&transforms, held);
+        if let (Some(place), Some((_, boxes))) = (place, self.strapped(held)) {
             all.extend(boxes.iter().map(|b| ("shield".into(), solid(b, place))));
         }
         all
@@ -628,11 +700,17 @@ impl Rig {
             * Mat4::from_translation(Vec3::NEG_Y * eye_height)
             * Mat4::from_scale(Vec3::splat(scale))
             * Mat4::from_translation(lower + aside);
-        let strapped = held.and_then(|held| self.strapped(held));
-        let strapped = strapped.filter(|(bone, _)| shown(*bone));
-        let below = strapped.map_or(Vec3::ZERO, |(bone, boxes)| {
-            below_aim(&boxes, place * transforms[bone], standing_height)
+        // Nobody sees the own back.
+        let strapped = held.filter(|held| {
+            let arm = self.strap_arm(held);
+            held.back <= 0. && arm.is_some_and(|(bone, _)| shown(bone))
         });
+        let below = strapped.and_then(|held| {
+            let (_, boxes) = self.strapped(held)?;
+            let on = self.strap_place(&transforms, held)?;
+            Some(below_aim(&boxes, place * on, standing_height))
+        });
+        let below = below.unwrap_or_default();
         let place = eyes * Mat4::from_translation(below) * place;
         let mut vertices = Vec::new();
         for index in (0..transforms.len()).filter(|&index| shown(index)) {
@@ -659,7 +737,7 @@ impl Rig {
             if self.hand_bone(held.left).is_some_and(shown) {
                 self.held(&mut vertices, &transforms, held);
             }
-            if self.strapped(held).is_some_and(|(bone, _)| shown(bone)) {
+            if strapped.is_some() {
                 self.strap(&mut vertices, &transforms, held);
             }
             for vertex in &mut vertices[start..] {
@@ -707,7 +785,7 @@ impl Rig {
         Vec3::new(at.x, low, 0.1 * standing_height)
     }
     /// The vertices of the body with what it holds, where its left and its right hand are, and where
-    /// each bone is.
+    /// each bone is, with what is strapped on last.
     pub fn drawn(
         &self,
         feet: Vec3,
@@ -749,7 +827,9 @@ impl Rig {
         }
         let hands = [true, false].map(|left| place(self.hand(&transforms, left)));
         let scaled = world * Mat4::from_scale(Vec3::splat(scale)) * Mat4::from_translation(shift);
-        let bones = transforms.iter().map(|bone| scaled * *bone).collect();
+        let strap = self.strap_place(&transforms, held);
+        let bones = transforms.iter().chain(&strap).map(|bone| scaled * *bone);
+        let bones = bones.collect();
         (local, hands, bones)
     }
 }

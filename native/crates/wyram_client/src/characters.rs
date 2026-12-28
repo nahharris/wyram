@@ -189,14 +189,20 @@ impl Scene {
                     moving.extend(self.projectiles.nocked(shot, string.middle(part)));
                 }
             }
-            // Nobody has an arm for a shield next to a weapon for both.
             let shield = state.worn.iter().flatten().find_map(|id| {
                 let gadget = self.gadgets.get(id)?;
                 (gadget.place == Some(rig::Place::Arm)).then_some(&gadget.boxes[..])
             });
-            let shield = shield.filter(|_| second.is_none() && string.is_none());
-            let held = Held {
+            // Nobody has an arm for a shield next to a weapon for both. It is on the back then.
+            let on_back = second.is_some() || string.is_some();
+            let back = shield.map(|_| {
+                let shields = self.shields.entry(state.id.clone());
+                let arm = shields.or_insert_with(|| carried::ShieldArm::new(on_back));
+                arm.stow(on_back, dt)
+            });
+            let mut held = Held {
                 strapped: shield.unwrap_or_default(),
+                back: back.unwrap_or_default(),
                 moving,
                 boxes: weapon
                     .filter(|_| !away)
@@ -231,7 +237,8 @@ impl Scene {
             }
             let other = if left { "right_arm" } else { "left_arm" };
             if shield.is_some() {
-                let free = !motion.is_some_and(|motion| motion.moves(other))
+                let free = !on_back
+                    && !motion.is_some_and(|motion| motion.moves(other))
                     && !(using_rope && roped_left != left)
                     && !state.unavailable
                     && state.action.is_none()
@@ -259,6 +266,9 @@ impl Scene {
                 let hands = self.hands.entry(state.id.clone()).or_default();
                 hands.pose(model, &mut poses, (left, grip, carried), using, dt);
                 holds = Some((grip, hands.holding()));
+            }
+            if let Some(arm) = self.shields.get_mut(&state.id) {
+                arm.leave(model, &mut poses, !left, on_back, dt);
             }
             // The player sees its own arms where the pose has them.
             let clearance = self.clearances.entry(state.id.clone()).or_default();
@@ -301,12 +311,16 @@ impl Scene {
                 let sizes = [height, state.eye_height];
                 let sway = Vec3::new(self.bob[1], -self.bob[0], 0.) * 0.3 * height;
                 let swayed = eyes * Mat4::from_translation(sway);
+                // Its player sees a shield on the arm at once, and none on the back.
+                held.back = f32::from(on_back);
+                let shield = shield.filter(|_| !on_back);
                 // The arm with a shield is always there too, and goes its own way.
                 let shows = own.and_then(|own| {
                     let there = own.parts.iter().any(|part| part == other);
                     there.then_some(own.raise)
                 });
-                if let Some(arm) = self.shields.get_mut(&state.id) {
+                let arm = self.shields.get_mut(&state.id);
+                if let Some(arm) = arm.filter(|_| shield.is_some()) {
                     let (view, pose) = arm.own(model, &poses, !left, shows, dt);
                     vertices.extend(model.own(&view, swayed, sizes, &pose, Some(&held)));
                 }

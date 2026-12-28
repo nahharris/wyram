@@ -175,10 +175,62 @@ pub(super) struct ShieldArm {
     /// The same for the eyes of its player, and how far they see it raised.
     rests: f32,
     raise: Option<f32>,
+    /// How far the shield is on its way to the back.
+    back: f32,
+    /// Both hands have something else to hold.
+    busy: bool,
+    /// The arm as it was drawn last, as it was when it let go of that, and how much is left of the way from
+    /// there.
+    drawn: [Quat; 3],
+    from: [Quat; 3],
+    fading: f32,
 }
 impl ShieldArm {
     const CARRIED: [[f32; 2]; 2] = [[14., 12.], [78., 0.]];
     const RAISE: f32 = 14.;
+    /// Where its player sees it come from, out of the view.
+    const BELOW: f32 = -40.;
+    /// How long the shield takes from the arm to the back, in seconds.
+    const STOWS: f32 = 0.3;
+
+    /// The one of somebody who is seen for the first time.
+    pub(super) fn new(on_back: bool) -> Self {
+        Self {
+            back: f32::from(on_back),
+            busy: on_back,
+            ..Self::default()
+        }
+    }
+    /// How far the shield is on its way to the back now.
+    pub(super) fn stow(&mut self, on_back: bool, dt: f32) -> f32 {
+        let step = dt / Self::STOWS;
+        self.back = (self.back + if on_back { step } else { -step }).clamp(0., 1.);
+        if on_back {
+            (self.raise, self.rests) = (Some(Self::BELOW), 1.);
+        }
+        self.back
+    }
+    /// The arm goes on from where it held a weapon for both hands.
+    pub(super) fn leave(
+        &mut self,
+        model: &Rig,
+        pose: &mut rig::Pose,
+        left: bool,
+        busy: bool,
+        dt: f32,
+    ) {
+        if self.busy && !busy {
+            (self.from, self.fading) = (self.drawn, 1.);
+        }
+        self.busy = busy;
+        self.fading = (self.fading - dt / 0.12).max(0.);
+        for (at, bone) in main_arm(model, left).into_iter().enumerate() {
+            let Some(bone) = bone else { continue };
+            let turn = &mut pose.bones[bone].rotation;
+            *turn = turn.slerp(self.from[at], self.fading).normalize();
+            self.drawn[at] = *turn;
+        }
+    }
 
     fn bones(model: &Rig, left: bool) -> [Option<usize>; 2] {
         let side = if left { "left" } else { "right" };
@@ -431,6 +483,71 @@ mod tests {
                     assert!(far < 0.1, "{far} blocks in one step at {step}");
                 }
                 before = Some(now);
+            }
+        }
+    }
+
+    /// Takes a hammer and puts it away again, as others see it: the shield goes around the body in small
+    /// steps, never through it, and ends flat on the back with its outer side behind.
+    #[test]
+    fn a_shield_goes_around_the_body_to_the_back_and_returns() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        // The handle at the arm, and a board whose upper end sticks out further, as on a tower shield.
+        let tall = [rig::Cuboid {
+            center: [0.15, 0., 0.15],
+            size: [0.06, 0.675, 1.],
+            color: [7; 3],
+        }];
+        let torso = model.role("torso").unwrap();
+        let body = &model.source.bones[torso].boxes[0];
+        let half = Vec3::from_array(body.size) * 0.5;
+        for left in [false, true] {
+            let mut held = rig::Held {
+                left,
+                strapped: &tall,
+                ..rig::Held::default()
+            };
+            let mut arm = ShieldArm::new(false);
+            let mut hands = Hands::default();
+            let mut before: Option<Vec<Vec3>> = None;
+            for step in 0..400 {
+                let on_back = (step / 100) % 2 == 0;
+                let mut pose = rig::Pose::resting(&model);
+                held.back = arm.stow(on_back, 0.005);
+                arm.pose(&model, &mut pose, !left, !on_back, 0.005);
+                if on_back {
+                    let grip = Vec3::new(0., -0.1625, 0.);
+                    let hold = (left, grip, CARRIED);
+                    hands.pose(&model, &mut pose, hold, Use::Carry, 0.005);
+                } else {
+                    hands = Hands::default();
+                }
+                arm.leave(&model, &mut pose, !left, on_back, 0.005);
+                let shown = model.vertices_of_shield(&pose, &held);
+                let shown: Vec<_> = shown.iter().map(|v| Vec3::from_array(v.position)).collect();
+                let chest = model.transforms(&pose)[torso].inverse();
+                let middle = shown.iter().sum::<Vec3>() / shown.len() as f32;
+                let seen = chest.transform_point3(middle) - Vec3::from_array(body.center);
+                assert!(
+                    seen.x.abs() > half.x || seen.z > half.z,
+                    "in the body at {step}: {seen}"
+                );
+                if on_back && step % 100 == 99 {
+                    assert!(seen.x.abs() < 1e-3 && seen.y.abs() < 1e-3, "{seen}");
+                    let seen = shown.iter().map(|at| chest.transform_point3(*at));
+                    let (near, far) = seen.fold((f32::MAX, f32::MIN), |(near, far), at| {
+                        (near.min(at.z), far.max(at.z))
+                    });
+                    assert!(near > half.z && far < half.z + 0.15, "{near} to {far}");
+                }
+                if let Some(before) = before {
+                    let far = before.iter().zip(&shown).map(|(a, b)| a.distance(*b));
+                    let far = far.fold(0., f32::max);
+                    assert!(far < 0.1, "{far} blocks in one step at {step}");
+                }
+                before = Some(shown);
             }
         }
     }

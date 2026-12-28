@@ -829,7 +829,9 @@ fn film_the_moves_with_a_weapon() {
             if let Some(hit) = hit.get(at) {
                 other = hit.clone();
             }
-            let alone = name.contains("block") && !name.ends_with("slash") && hit.is_empty();
+            let alone =
+                name.contains("block") && !name.ends_with("slash") || name.contains("-back-");
+            let alone = alone && hit.is_empty();
             if alone || ["walk", "load"].iter().any(|word| name.ends_with(word)) {
                 // Nobody is struck.
                 other["feet"] = json!([0., -90., 0.]);
@@ -852,7 +854,12 @@ fn film_the_moves_with_a_weapon() {
             let shielded = ["buckler", "round", "tower"]
                 .iter()
                 .any(|kind| name.starts_with(kind));
-            let (to, from) = if shielded {
+            let (to, from) = if name.ends_with("-struck") {
+                (Vec3::new(0., 0.75, 0.9), Vec3::new(-2.4, 0.6, 0.9))
+            } else if name.contains("-back") && shielded {
+                // From behind, at the side that the shield goes around.
+                (Vec3::new(0., 0.75, 0.1), Vec3::new(-1.5, 0.45, 1.8))
+            } else if shielded {
                 // The shield is on the left arm, and its front is what others see.
                 (Vec3::new(0., 0.75, -0.4), Vec3::new(-1.7, 0.35, -1.6))
             } else if shot {

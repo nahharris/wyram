@@ -74,7 +74,7 @@ struct Shown {
     hand: Option<Vec3>,
     turned: f32,
     /// The bone that it is stuck in, and where on it. The last one says whether it is in what is strapped to
-    /// that bone, and gone with that.
+    /// the body instead, and gone with that.
     bone: Option<(usize, Mat4, bool)>,
 }
 
@@ -166,7 +166,8 @@ impl Projectiles {
         kind.boxes.iter().map(|b| (b.clone(), place)).collect()
     }
 
-    /// Those in this body and in what is strapped to it. `bones` says where each of its bones is.
+    /// Those in this body and in what is strapped to it. `bones` says where each of its bones
+    /// is, and what is strapped on.
     pub fn stuck(
         &mut self,
         to: &mut Vec<Vertex>,
