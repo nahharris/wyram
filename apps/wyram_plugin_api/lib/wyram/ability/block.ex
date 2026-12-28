@@ -8,8 +8,9 @@ defmodule Wyram.Ability.Block do
   - `raise` is how long it takes to come up, in seconds. It stops nothing before that, and goes down at once.
   - `pace` is how fast the creature walks behind it, in blocks per second. It counts on the ground only, as in
     `Wyram.Ability.Walk`.
-  - A `heavy` hit on it is stopped like any other and knocks it open. Then it stays down for `opened` seconds.
-    With the key still held it comes up again after that.
+  - A `heavy` hit on it is stopped like any other and knocks it open. Then it stays down for `opened` seconds,
+    or longer if the hit says so with `opens`. With the key still held it comes up again after that. The time belongs
+    to the creature, so taking the shield off and on again doesn't help; see `Wyram.Character.Turn.knock/2`.
   - `back` is the part that it stops while it hangs on the back, from 0 to 1. See below.
   - `run_speed` tells a run from a walk, as in `Wyram.Ability.Punch`.
   - `bash` has the shape of the strike with the shield for `:stand`, and what differs for other movements; see
@@ -66,10 +67,9 @@ defmodule Wyram.Ability.Block do
       cooldown: {0.7, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}}
     ],
-    # `up` is for how long it has been coming up, and `down` how long it still has to stay down. `since` is how long
-    # ago the last bash was, `held` whether that key was down in the last step, and `waits` a press that waits for
-    # the shield.
-    state: %{up: 0.0, down: 0.0, since: 60.0, held: false, waits: false},
+    # `up` is for how long it has been coming up. `since` is how long ago the last bash was, `held` whether that key
+    # was down in the last step, and `waits` a press that waits for the shield.
+    state: %{up: 0.0, since: 60.0, held: false, waits: false},
     # A key that is down when the shield is put on has to come up first.
     drawn: %{held: true}
 
@@ -100,23 +100,27 @@ defmodule Wyram.Ability.Block do
   def update(%{state: before, settings: settings, input: input} = turn) do
     both = both_hands?(turn)
     free = Blow.free?(turn, :weapon) and not both
-    {up, down} = next(input.gadget and free, before.up, before.down, turn.dt, settings.raise)
+
+    {up, down} =
+      next(input.gadget and free, before.up, turn.creature.combat.down, turn.dt, settings.raise)
+
     since = min(before.since + turn.dt, 60.0)
     asked = before.waits or press?(turn)
-    turn = %{turn | state: %{before | up: up, down: down, since: since, held: input.punching}}
+    turn = %{turn | state: %{before | up: up, since: since, held: input.punching}}
 
     raised = up?(up, settings.raise)
     turn = turn |> guard(guards(both, raised)) |> show()
     # The shield can go down in the step of a press.
-    answer(turn, asked, raised or (free and up?(before.up, settings.raise)))
+    ready = down == 0 and turn.knocked == 0
+    answer(turn, asked, ready and (raised or (free and up?(before.up, settings.raise))))
   end
 
   # The weapon takes a press unless a gadget used the arms in the last step; see `Wyram.Ability.Blow.free?/2`.
   defp press?(%{state: state, input: input, creature: creature}),
     do: input.punching and not state.held and creature.combat.arms == :gadget
 
-  defp answer(%{state: %{up: up, down: down} = state} = turn, asked, ready) do
-    {bash, waits} = bash(asked, ready and down == 0, up > 0)
+  defp answer(%{state: %{up: up} = state} = turn, asked, ready) do
+    {bash, waits} = bash(asked, ready, up > 0)
     turn = %{turn | state: %{state | waits: waits}}
     if bash, do: strike(turn), else: turn
   end
@@ -163,6 +167,13 @@ defmodule Wyram.Ability.Block do
   def behind(least), do: max(least, 0.0)
 
   @doc false
+  # For how long the hits so far knock it open, with one more. A covered heavy one does so for as long as it says or
+  # as the shield says, whichever is longer, and no hit makes it shorter. `verification/lean/Blocks.lean` proves it.
+  def knocked(longest, covered, heavy, opens, opened) do
+    if covered and heavy, do: max(longest, max(opens, opened)), else: longest
+  end
+
+  @doc false
   def up?(up, raise), do: up >= raise - @moment
 
   @doc false
@@ -185,9 +196,14 @@ defmodule Wyram.Ability.Block do
     {turn, covered} =
       stop(turn, Vector.look(input.yaw, input.pitch), edge(settings), settings.share)
 
-    if Enum.any?(Enum.zip(turn.hits, covered), fn {hit, covered} -> covered and hit.heavy end),
-      do: knock_open(turn),
-      else: turn
+    knocked =
+      turn.hits
+      |> Enum.zip(covered)
+      |> Enum.reduce(-1.0, fn {hit, covered}, longest ->
+        knocked(longest, covered, hit.heavy, hit.opens, settings.opened)
+      end)
+
+    if knocked < 0, do: turn, else: knock_open(turn, knocked)
   end
 
   defp edge(settings), do: :math.cos(settings.width * :math.pi() / 360)
@@ -214,10 +230,11 @@ defmodule Wyram.Ability.Block do
   @doc false
   def covered?(ahead, least), do: ahead >= least
 
-  defp knock_open(turn) do
+  defp knock_open(turn, seconds) do
     {right, left} = {:block_open, :block_open_left}
 
-    %{turn | state: %{turn.state | up: 0.0, down: turn.settings.opened}}
+    %{turn | state: %{turn.state | up: 0.0}}
+    |> Turn.knock(seconds)
     |> Turn.pose(side(turn, right, left), seconds: @open)
   end
 

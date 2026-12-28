@@ -30,6 +30,17 @@ defmodule Wyram.Character.ModelTest do
              Catalog.validate([Model.fallback()], [lost], [pose])
   end
 
+  test "a game has at most 1024 poses, which is also what the client takes" do
+    many =
+      for n <- 1..1024,
+          do: %Pose{id: "test:p#{n}", frames: [%{at: 0.0, joints: %{"head" => [9, 0, 0]}}]}
+
+    check = &Catalog.validate([Model.fallback()], [Definition.player()], &1)
+    assert :ok = check.(many)
+    one = %{hd(many) | id: "test:one"}
+    assert {:error, :invalid_character_catalog} = check.([one | many])
+  end
+
   test "catalog rejects invalid roster and model substitution" do
     catalog = %{models: [Model.fallback()], definitions: [Definition.player()]}
     assert [%Definition{id: "player", model: "default"}] = catalog.definitions

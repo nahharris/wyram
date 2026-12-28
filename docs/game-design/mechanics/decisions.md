@@ -588,3 +588,25 @@ G61. **Attacks while crawling.** Hannah saw a heavy attack lift her off the grou
 G62. **When a bash comes.** Settled while building G52, not asked: a click while the shield comes up waits for it, one in the step in which the key is let go still bashes, and the shield covers its holder during the bash. One click never gives both a bash and a strike of the weapon. A bash is never heavy, so it knocks no shield open. The smaller the shield, the sooner the next full bash.
 
 G63. **How the back is covered.** Settled while building G55, not asked: a shield covers as wide a part behind the body as it does in front, and never anything ahead. It works in every movement, also in a roll, and without its key. A heavy hit is stopped like any other and doesn't knock it off. It counts from the moment the weapon is in both hands, so a shield never guards the front and the back at once.
+
+G64. **How the remaining melee weapons hit.** Picked "Two-handed ones hit harder": rapier 18% light and 45% heavy, greatsword 42% and 90%, one-blade axe 32% and 60%, two-blade axe 42% and twice 50%, club 22% and 45%, staff 22% and 45%. G71 changes two of them. They are built in the order rapier, greatsword, axes, club, staff. She approved the list of their attacks as a start.
+
+G65. **The heavy attack of the rapier.** Picked "Long lunge (Recommended)": a deep step with a thin point. A lunge that hits nobody costs time: "Longer wait after a miss (Recommended)", about half a second in which she can still walk, roll and block.
+
+G66. **The heavy attack of the greatsword.** Picked "Overhead cleave", with a full charge of "1 second". Against the recommendations (a spin, and 1.2 seconds).
+
+G67. **The one-blade axe.** Picked "Shield down for longer (Recommended)": a fully charged hit keeps a shield down for two seconds instead of one.
+
+G68. **The heavy attack of the two-blade axe.** Typed: "I wish the heavy attack for the two head axe to be a spin like clash royale valkyrie". It replaces "Heavy cuts there and back (Recommended)", which she had picked before, so no attack hits twice.
+
+G69. **The club.** Picked "Plain and cheap": it has no rule of its own. Against the recommendation (a hit that cancels a charge).
+
+G70. **The heavy attack of the staff.** Picked "Spin that hits all around (Recommended)": little harm and a push away. The battle hammer keeps its numbers: "Leave it".
+
+G71. **Killing in one hit.** Typed: "Remember that we are considering hits of a weapon against a unarmored dwarf. So it’s reasonable for the stronger hits to be insta kill". Settled from that, not asked: a full charge of the greatsword and of the two-blade axe harms 100% at the body, instead of 90% and twice 50%. Armor is what will let somebody live through one.
+
+G72. **What a missed lunge costs.** Settled while building G65, not asked: for half a second every light and heavy attack is at its weakest and doesn't recover, whatever weapon is in the hand. Otherwise putting the rapier away and drawing it again would end the wait. A wall in the way counts as a miss, and somebody who blocks it as a hit. The dive from the air is free of it, and a shield can still bash.
+
+G73. **A shield that was knocked open.** Settled while building G67, not asked: the time belongs to the fighter and not to the shield. Before, taking the shield off and on again brought it up at once. Of several hits the longest time counts, and a later one never makes it shorter.
+
+G74. **What a spin hits.** Settled while building G68, not asked: it goes level from the middle of the body, also while the fighter looks up or down, so it reaches everybody around and never the weak spot of the head. It pushes each of them away from the fighter. Somebody one block higher or lower is still hit, and nobody behind a wall.

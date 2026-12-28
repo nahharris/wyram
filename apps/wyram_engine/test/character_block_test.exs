@@ -171,6 +171,73 @@ defmodule Wyram.CharacterBlockTest do
     assert_in_delta left(open |> steps(@up, 60) |> struck(from(0.0))).harm, 0.1, 1.0e-9
   end
 
+  # The steps with the key down until it is all the way up again, without a hit.
+  defp closed(body), do: closed(step(body, @up), 1)
+  defp closed(_body, count) when count > 700, do: :never
+
+  defp closed(body, count),
+    do: if(memory(body, Block).up > 0.199, do: count, else: closed(step(body, @up), count + 1))
+
+  test "a hit that says so keeps it down for longer, and none makes that shorter" do
+    heavy = &from(0.0, 0.0, heavy: true, opens: &1)
+    # A second of its own and 0.2 seconds to come up are 60 steps, give or take one for rounding.
+    for {opens, count} <- [{0.0, 60}, {0.5, 60}, {1.0, 60}, {2.0, 110}, {10.0, 510}],
+        do: assert_in_delta(closed(struck(raised(), heavy.(opens))), count, 1)
+
+    whole = closed(struck(raised(), heavy.(2.0)))
+
+    # Of a weak hit it is only a number.
+    assert pose(struck(raised(), from(0.0, 0.0, opens: 2.0))) == :block
+    assert pose(struck(raised(), from(120.0, 0.0, heavy: true, opens: 2.0))) == :block
+
+    # Both in one step, in either order.
+    for hits <- [[2.0, 0.0], [0.0, 2.0]] do
+      body = Enum.reduce(hits, raised(), &State.hit(&2, heavy.(&1)))
+      assert closed(step(body, @up)) == whole
+    end
+
+    # Others that follow while it is down.
+    for hit <- [heavy.(0.0), from(0.0), heavy.(2.0)], at <- [1, 30, 90] do
+      body = raised() |> struck(heavy.(2.0)) |> steps(@up, at - 1) |> struck(hit)
+      assert_in_delta closed(body), whole - at, 1
+    end
+
+    assert_in_delta closed(struck(raised(shield: shield(opened: 3.0)), heavy.(2.0))), 160, 1
+  end
+
+  test "taking it off and on again brings it up no sooner" do
+    worn = shield()
+    open = struck(raised(shield: worn), from(0.0, 0.0, heavy: true, opens: 2.0))
+    whole = closed(open)
+    bare = open |> State.wear([nil, nil, nil]) |> steps(@idle, 10)
+
+    for slots <- [[worn, nil, nil], [%{worn | id: "test:other"}, nil, nil]] do
+      body = bare |> State.wear(slots) |> step(@idle)
+      assert_in_delta closed(body), whole - 11, 1
+    end
+
+    # Somebody who is put elsewhere begins anew.
+    moved = State.teleport(open, {0.5, 0.0, 0.5}, {0.0, 0.0}, 1)
+    assert closed(%{moved | grounded: true}) == 10
+  end
+
+  test "a full charge opens it for as long as its weapon says, and no lighter one opens it" do
+    for {charge, count} <- [{41, 110}, {39, nil}] do
+      kick = %Kick{opens: 2.0}
+      me = %{fighter() | abilities: put_kick(fighter().abilities, kick)}
+      charged = steps(me, %{@idle | kicking: true}, charge)
+      {:ok, bodies} = Step.advance([{:me, charged, @idle}, {:you, target(), @up}], ground())
+      you = step(bodies.you, @up)
+
+      if count,
+        do: assert_in_delta(closed(you), count, 1),
+        else: refute(match?(%{combat: %{down: down}} when down > 0, you))
+    end
+  end
+
+  defp put_kick(abilities, kick),
+    do: Enum.map(abilities, &if(&1.ability == Kick, do: %{&1 | settings: kick}, else: &1))
+
   test "a heavy hit from the side leaves it up" do
     body = struck(raised(), from(120.0, 0.0, heavy: true))
     assert left(body).harm == 0.4
@@ -426,7 +493,7 @@ defmodule Wyram.CharacterBlockTest do
       body ->
         body = struck(body, from(180.0, 0.0, heavy: true))
         assert_in_delta left(body).harm, 0.24, 1.0e-9
-        assert memory(body, Block).down == 0
+        assert body.combat.down == 0
         assert pose(body) == nil
         body
     end

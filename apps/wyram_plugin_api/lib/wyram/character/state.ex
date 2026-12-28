@@ -44,7 +44,9 @@ defmodule Wyram.Character.State do
             # The hits that wait for the next step, what the abilities struck with and shot in this one, and those
             # whose strikes landed in the last one. `style` is that of empty hands, and `worn` the gadgets.
             # `arms` says whether a gesture of the weapon or of a gadget uses the arms, and `front` where an
-            # ability turned the body in the last step, or nil when it followed the look.
+            # ability turned the body in the last step, or nil when it followed the look. A missed strike leaves
+            # the creature `open` for that many more seconds, whatever it takes in its hands, and no block comes up
+            # for `down` more seconds after one was knocked open.
             combat: %{
               hits: [],
               strikes: [],
@@ -54,7 +56,9 @@ defmodule Wyram.Character.State do
               weapon: nil,
               worn: [nil, nil, nil],
               arms: nil,
-              front: nil
+              front: nil,
+              open: 0.0,
+              down: 0.0
             },
             start: {0.5, 71.38, 0.5},
             carried: false,
@@ -103,7 +107,9 @@ defmodule Wyram.Character.State do
             weapon: Weapon.t() | nil,
             worn: [Gadget.t() | nil],
             arms: :weapon | :gadget | nil,
-            front: number() | nil
+            front: number() | nil,
+            open: number(),
+            down: number()
           },
           start: vector(),
           carried: boolean(),
@@ -279,7 +285,9 @@ defmodule Wyram.Character.State do
             shots: [],
             landed: [],
             arms: nil,
-            front: nil
+            front: nil,
+            open: 0.0,
+            down: 0.0
         },
         abilities: Runner.anew(state.abilities),
         mode: :walk,

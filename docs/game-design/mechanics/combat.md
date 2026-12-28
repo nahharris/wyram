@@ -12,7 +12,7 @@ The meeting is closed. Both rounds of this team are answered. What is still open
 
 ## The design now
 
-From the combat session of 2026-12-26 (G1 to G40 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
+From the combat session of 2026-12-26 (G1 to G72 in [decisions](decisions.md)). **This section holds wherever a later section of this page differs.** The older sections keep the reasoning behind F1 to F13. Lines marked *proposed* are not Hannah's decisions.
 
 ### One set of rules for everyone
 
@@ -68,6 +68,45 @@ The spear strikes along a thin line and misses whoever stands beside it, out of 
 
 Both hands hold the hammer, except on the rope, where one arm swings it just as hard (G24). Its pushes are the strongest: a light swing pushes harder than a full slash or stab. Tuned while building: a full charge takes 1 second and the heavy attack 1.4 seconds of cooldown, the smash into the ground harms the most with 80%, and the jab with its head harms little and pushes far.
 
+### The other melee weapons
+
+Each has its own attacks (G45), and all of them are numbers against somebody without armor. First numbers, at the body from standing, with the heavy one at full charge. They get tuned by playing:
+
+| | Hands | Harm | Reach | Light | Heavy | Cooldown of the light one | Full charge |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Rapier | one | pierce | 3.25 blocks, the lunge 3.75 | 18% | 45% | 0.4 s | 0.8 s |
+| Greatsword | both | cut | 3.5 blocks | 42% | 100% | 1.0 s | 1.0 s |
+| Axe, one blade | one | cut | 2.5 blocks | 32% | 60% | 0.75 s | 0.8 s |
+| Axe, two blades | both | cut | 3.0 blocks | 42% | 100% all around | 1.0 s | 1.0 s |
+| Club | one | blunt | 2.25 blocks | 22% | 45% | 0.6 s | 0.8 s |
+| Staff | both | blunt | 3.5 blocks | 22% | 45% all around | 0.5 s | 0.8 s |
+
+A fully charged hit with the greatsword or the two-blade axe kills an unarmored dwarf (G71).
+
+Light / heavy:
+
+| Body is | Rapier | Axe, one blade | Club |
+| --- | --- | --- | --- |
+| Standing | quick thrust / long lunge | chop from the shoulder / full chop from over the head | sideways knock / blow from over the head |
+| Running | thrust in passing / running lunge | chop in passing / leaping chop | knock in passing / leaping blow |
+| In the air | thrust down ahead / dive with the point down | steep chop / chop at whoever is below | knock down ahead / blow at whoever is below |
+| Sliding | low thrust / rising thrust | chop at the shins / upward hook with the blade | knock at the shins / upward knock |
+| Crawling | short thrust / long thrust | short flat chop / chop from the elbow | short knock / knock up from the ground |
+| Out of a roll | thrust from one knee / rising lunge | upward chop / chop while rising | knock at the knee / rising blow |
+| On the rope | thrust / long thrust with the whole swing | chop / big round chop | knock / full round blow |
+
+| Body is | Greatsword | Axe, two blades | Staff |
+| --- | --- | --- | --- |
+| Standing | wide slash / overhead cleave | wide chop / spin all around | sweep, alternating ends / spin all around |
+| Running | wide slash in passing / leaping cleave | chop in passing / leaping spin | sweep in passing / leap over the planted staff |
+| In the air | slash down ahead / plunge with the point down | chop down ahead / heavy chop at whoever is below | strike down ahead / slam at whoever is below |
+| Sliding | low sweep / rising slash | low chop / upward chop | low sweep / upward flick |
+| Crawling | flat slash / long stab | flat chop / long flat chop | poke / long poke |
+| Out of a roll | short stab / rising slash | short chop / rising chop | poke with the end / rising strike |
+| On the rope | wide slash / full round cut | wide chop / spin on the rope | sweep / full round spin |
+
+A lunge of the rapier that hits nobody leaves its fighter open: for half a second every attack is at its weakest and doesn't recover (G65, G72). Walking, rolling and blocking still work.
+
 ### Base weapons
 
 One default of each form is enough (G1). All of them are to be built, after blocking and shields (G43, G44), and each new one gets its own animation for all 12 attacks (G45). The traits are *proposed*. The dagger is the throwing knife (G44):
@@ -80,8 +119,8 @@ One default of each form is enough (G1). All of them are to be built, after bloc
 | Greatsword, two-handed | long | wide arc | slow | groups |
 | Rapier | long | thin line | fast | precision |
 | Spear | longest | thin line | medium | distance |
-| Axe, one blade | medium | short arc | medium | harm in one hit |
-| Axe, two blades, two-handed | medium | arc both ways | slow | swinging back at once |
+| Axe, one blade | medium | short arc | medium | shields |
+| Axe, two blades, two-handed | medium | arc, all around | slow | being surrounded |
 | Battle hammer, two-handed | medium | small | slowest | plates, pushing |
 | Club | short | arc | medium | cheap |
 | Staff, two-handed | long | arc | fast | sweeping |
@@ -127,7 +166,7 @@ The pebble, the sling and the dart come after the melee weapons (G44). The other
 - Some harm always gets through a block (G5).
 - Only a shield blocks (G59). It is a gadget, and protects while the key of its slot is down (G57). It cannot be raised with a two-handed weapon (G9). Without a shield a dwarf evades.
 - A raised shield stops 75% of the harm from the front, around the look (G47, G53). A hit from the side or behind lands whole.
-- A fully charged heavy hit knocks a block open for about a second. Light hits never do (G48).
+- A fully charged heavy hit knocks a block open for about a second, and one with the one-blade axe for two (G67). Light hits never do (G48). Nobody gets out of that by taking the shield off and on again (G73).
 - Every movement except the roll can block, each with its own pose. On the ground a blocker walks at sneaking speed (G49). On the rope the shield is strapped to the arm that holds on, and protects fully (G54).
 - A left click behind a raised shield is a bash: a push with little harm (G52), one in each movement that can block (G62).
 - Three shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield (G50). *Proposed:* they differ in what they cover, how fast they go up and how slowly their bearer walks, and all stop the same share.

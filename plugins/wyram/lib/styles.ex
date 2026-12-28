@@ -600,4 +600,615 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Quick thrusts along a thin line. A lunge reaches half a block further, and one that hits nobody leaves its fighter
+  # open for half a second.
+  defstyle Fencing do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.25,
+          width: 0.1,
+          kind: :pierce,
+          harm: 0.18,
+          push: 1.5,
+          lift: 0.2,
+          moves: %{
+            run: %{harm: 0.21, push: 3.0, lift: 0.4},
+            air: %{harm: 0.2, push: 2.0, lift: -1.0},
+            slide: %{aim: :low, harm: 0.16, push: 1.0, lift: 2.0},
+            crawl: %{reach: 3.0, harm: 0.16, push: 1.5},
+            roll: %{harm: 0.2, push: 2.0},
+            rope: %{width: 0.2, harm: 0.21, push: 3.0}
+          },
+          cooldown: 0.4,
+          chain: 1.1
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.75,
+          width: 0.1,
+          kind: :pierce,
+          harm: 0.45,
+          push: 4.0,
+          lift: 0.5,
+          moves: %{
+            run: %{reach: 4.0, harm: 0.5, push: 6.0, leap: 3.0},
+            air: %{reach: 2.2, width: 0.3, aim: :down, harm: 0.55, push: 2.0, lift: 0.0},
+            slide: %{reach: 3.25, harm: 0.42, push: 3.0, lift: 5.0},
+            crawl: %{harm: 0.42, push: 3.5},
+            roll: %{reach: 3.5, harm: 0.48, push: 4.0, lift: 4.0, leap: 3.0},
+            rope: %{reach: 4.0, width: 0.25, harm: 0.5, push: 7.0}
+          },
+          cooldown: 0.8,
+          miss: 0.5
+        }
+      ],
+      poses: %{
+        punch: Poses.RapierThrust,
+        punch_left: Poses.RapierThrustLeft,
+        punch_back: Poses.RapierCross,
+        punch_back_left: Poses.RapierCrossLeft,
+        kick_charge: Poses.LongLungeCharge,
+        kick_charge_left: Poses.LongLungeChargeLeft,
+        kick: Poses.LongLunge,
+        kick_left: Poses.LongLungeLeft,
+        shoulder: Poses.RapierPass,
+        shoulder_left: Poses.RapierPassLeft,
+        flying_kick_charge: Poses.LongLungeCharge,
+        flying_kick_charge_left: Poses.LongLungeChargeLeft,
+        flying_kick: Poses.RunningLunge,
+        flying_kick_left: Poses.RunningLungeLeft,
+        air_kick: Poses.FallingThrust,
+        air_kick_left: Poses.FallingThrustLeft,
+        stomp_charge: Poses.PointDiveCharge,
+        stomp_charge_left: Poses.PointDiveChargeLeft,
+        stomp: Poses.PointDive,
+        stomp_left: Poses.PointDiveLeft,
+        leg_sweep: Poses.RapierLowThrust,
+        leg_sweep_left: Poses.RapierLowThrustLeft,
+        two_foot_kick_charge: Poses.RisingThrustCharge,
+        two_foot_kick_charge_left: Poses.RisingThrustChargeLeft,
+        two_foot_kick: Poses.RisingThrust,
+        two_foot_kick_left: Poses.RisingThrustLeft,
+        uppercut: Poses.KneelingThrust,
+        uppercut_left: Poses.KneelingThrustLeft,
+        rising_kick_charge: Poses.LongLungeCharge,
+        rising_kick_charge_left: Poses.LongLungeChargeLeft,
+        rising_kick: Poses.RisingLunge,
+        rising_kick_left: Poses.RisingLungeLeft,
+        rope_kick: Poses.RapierRopeThrust,
+        rope_kick_left: Poses.RapierRopeThrustLeft,
+        swing_kick_charge: Poses.SwingingLungeCharge,
+        swing_kick_charge_left: Poses.SwingingLungeChargeLeft,
+        swing_kick: Poses.SwingingLunge,
+        swing_kick_left: Poses.SwingingLungeLeft,
+        crawl_punch: Poses.CrawlingPoint,
+        crawl_punch_left: Poses.CrawlingPointLeft,
+        crawl_kick_charge: Poses.CrawlingLongPointCharge,
+        crawl_kick_charge_left: Poses.CrawlingLongPointChargeLeft,
+        crawl_kick: Poses.CrawlingLongPoint,
+        crawl_kick_left: Poses.CrawlingLongPointLeft
+      }
+    }
+  end
+
+  # Wide cuts that take their time. A full charge of the cleave is worth all of the health of a dwarf without armor.
+  defstyle Greatsword do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.5,
+          width: 0.2,
+          arc: 120.0,
+          kind: :cut,
+          harm: 0.42,
+          push: 5.0,
+          lift: 1.0,
+          moves: %{
+            run: %{arc: 160.0, harm: 0.44, push: 6.5},
+            air: %{arc: 60.0, harm: 0.46, push: 4.0, lift: -1.5},
+            slide: %{arc: 150.0, aim: :low, harm: 0.36, push: 3.0, lift: 5.0},
+            crawl: %{reach: 3.0, arc: 100.0, harm: 0.34, push: 3.0, lift: 0.0},
+            roll: %{reach: 3.25, width: 0.15, arc: 0.0, kind: :pierce, harm: 0.38, push: 3.0},
+            rope: %{width: 0.3, arc: 170.0, harm: 0.44, push: 7.0}
+          },
+          cooldown: 1.0,
+          chain: 1.8
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.5,
+          width: 0.25,
+          arc: 30.0,
+          kind: :cut,
+          harm: 1.0,
+          push: 7.0,
+          lift: 1.5,
+          moves: %{
+            run: %{reach: 3.75, push: 9.0, leap: 5.0},
+            air: %{
+              reach: 2.6,
+              width: 0.4,
+              arc: 0.0,
+              aim: :down,
+              kind: :pierce,
+              push: 3.0,
+              lift: 0.0
+            },
+            slide: %{arc: 90.0, harm: 0.85, push: 5.0, lift: 7.0},
+            crawl: %{width: 0.15, arc: 0.0, kind: :pierce, harm: 0.8, push: 5.0},
+            roll: %{arc: 80.0, harm: 0.9, push: 4.0, lift: 8.0},
+            rope: %{width: 0.35, arc: 360.0, harm: 0.9, push: 10.0}
+          },
+          charge: 1.0,
+          cooldown: 1.3
+        }
+      ],
+      poses: %{
+        punch: Poses.GreatSlash,
+        punch_left: Poses.GreatSlashLeft,
+        punch_back: Poses.GreatSlashBack,
+        punch_back_left: Poses.GreatSlashBackLeft,
+        kick_charge: Poses.CleaveCharge,
+        kick_charge_left: Poses.CleaveChargeLeft,
+        kick: Poses.OverheadCleave,
+        kick_left: Poses.OverheadCleaveLeft,
+        shoulder: Poses.GreatPassingSlash,
+        shoulder_left: Poses.GreatPassingSlashLeft,
+        flying_kick_charge: Poses.CleaveCharge,
+        flying_kick_charge_left: Poses.CleaveChargeLeft,
+        flying_kick: Poses.LeapingCleave,
+        flying_kick_left: Poses.LeapingCleaveLeft,
+        air_kick: Poses.FallingGreatSlash,
+        air_kick_left: Poses.FallingGreatSlashLeft,
+        stomp_charge: Poses.GreatPlungeCharge,
+        stomp_charge_left: Poses.GreatPlungeChargeLeft,
+        stomp: Poses.GreatPlunge,
+        stomp_left: Poses.GreatPlungeLeft,
+        leg_sweep: Poses.GreatLowSweep,
+        leg_sweep_left: Poses.GreatLowSweepLeft,
+        two_foot_kick_charge: Poses.GreatRiseSlideCharge,
+        two_foot_kick_charge_left: Poses.GreatRiseSlideChargeLeft,
+        two_foot_kick: Poses.SlidingGreatRise,
+        two_foot_kick_left: Poses.SlidingGreatRiseLeft,
+        uppercut: Poses.GreatShortStab,
+        uppercut_left: Poses.GreatShortStabLeft,
+        rising_kick_charge: Poses.GreatRiseCharge,
+        rising_kick_charge_left: Poses.GreatRiseChargeLeft,
+        rising_kick: Poses.GreatRise,
+        rising_kick_left: Poses.GreatRiseLeft,
+        rope_kick: Poses.RopeGreatSlash,
+        rope_kick_left: Poses.RopeGreatSlashLeft,
+        swing_kick_charge: Poses.RoundCutCharge,
+        swing_kick_charge_left: Poses.RoundCutChargeLeft,
+        swing_kick: Poses.RoundCut,
+        swing_kick_left: Poses.RoundCutLeft,
+        crawl_punch: Poses.CrawlingGreatSlash,
+        crawl_punch_left: Poses.CrawlingGreatSlashLeft,
+        crawl_kick_charge: Poses.CrawlingGreatStabCharge,
+        crawl_kick_charge_left: Poses.CrawlingGreatStabChargeLeft,
+        crawl_kick: Poses.CrawlingGreatStab,
+        crawl_kick_left: Poses.CrawlingGreatStabLeft
+      }
+    }
+  end
+
+  # Short steep chops. A full charge keeps a shield down for twice as long as any other weapon does.
+  defstyle Axe do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.5,
+          width: 0.15,
+          arc: 40.0,
+          kind: :cut,
+          harm: 0.32,
+          push: 3.0,
+          lift: -0.5,
+          moves: %{
+            run: %{arc: 100.0, harm: 0.35, push: 4.5, lift: 0.5},
+            air: %{harm: 0.36, push: 2.0, lift: -2.5},
+            slide: %{arc: 90.0, aim: :low, harm: 0.27, push: 2.0, lift: 3.5},
+            crawl: %{reach: 2.25, arc: 80.0, harm: 0.26, push: 2.0, lift: 0.0},
+            roll: %{harm: 0.33, push: 2.0, lift: 4.5},
+            rope: %{width: 0.3, arc: 60.0, harm: 0.35, push: 4.0}
+          },
+          cooldown: 0.75,
+          chain: 1.45
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.5,
+          width: 0.2,
+          arc: 20.0,
+          kind: :cut,
+          harm: 0.6,
+          push: 6.0,
+          lift: 1.0,
+          opens: 2.0,
+          moves: %{
+            run: %{reach: 2.75, harm: 0.66, push: 8.0, leap: 5.0},
+            air: %{reach: 1.9, width: 0.35, arc: 0.0, aim: :down, harm: 0.7, push: 3.0, lift: 0.0},
+            slide: %{harm: 0.54, push: 3.0, lift: 7.5},
+            crawl: %{reach: 2.4, harm: 0.5, push: 4.0, lift: 0.0},
+            roll: %{harm: 0.62, push: 6.5, leap: 3.0},
+            rope: %{reach: 2.75, width: 0.35, arc: 200.0, harm: 0.66, push: 9.0}
+          },
+          charge: 0.8,
+          cooldown: 1.0
+        }
+      ],
+      poses: %{
+        punch: Poses.AxeChop,
+        punch_left: Poses.AxeChopLeft,
+        punch_back: Poses.AxeChopBack,
+        punch_back_left: Poses.AxeChopBackLeft,
+        kick_charge: Poses.BigChopCharge,
+        kick_charge_left: Poses.BigChopChargeLeft,
+        kick: Poses.BigChop,
+        kick_left: Poses.BigChopLeft,
+        shoulder: Poses.AxePassingChop,
+        shoulder_left: Poses.AxePassingChopLeft,
+        flying_kick_charge: Poses.BigChopCharge,
+        flying_kick_charge_left: Poses.BigChopChargeLeft,
+        flying_kick: Poses.LeapingChop,
+        flying_kick_left: Poses.LeapingChopLeft,
+        air_kick: Poses.SteepChop,
+        air_kick_left: Poses.SteepChopLeft,
+        stomp_charge: Poses.DropChopCharge,
+        stomp_charge_left: Poses.DropChopChargeLeft,
+        stomp: Poses.DropChop,
+        stomp_left: Poses.DropChopLeft,
+        leg_sweep: Poses.LowChop,
+        leg_sweep_left: Poses.LowChopLeft,
+        two_foot_kick_charge: Poses.AxeHookCharge,
+        two_foot_kick_charge_left: Poses.AxeHookChargeLeft,
+        two_foot_kick: Poses.AxeHook,
+        two_foot_kick_left: Poses.AxeHookLeft,
+        uppercut: Poses.AxeUpChop,
+        uppercut_left: Poses.AxeUpChopLeft,
+        rising_kick_charge: Poses.AxeRiseCharge,
+        rising_kick_charge_left: Poses.AxeRiseChargeLeft,
+        rising_kick: Poses.AxeRise,
+        rising_kick_left: Poses.AxeRiseLeft,
+        rope_kick: Poses.RopeChop,
+        rope_kick_left: Poses.RopeChopLeft,
+        swing_kick_charge: Poses.RoundChopCharge,
+        swing_kick_charge_left: Poses.RoundChopChargeLeft,
+        swing_kick: Poses.RoundChop,
+        swing_kick_left: Poses.RoundChopLeft,
+        crawl_punch: Poses.FlatChop,
+        crawl_punch_left: Poses.FlatChopLeft,
+        crawl_kick_charge: Poses.ElbowChopCharge,
+        crawl_kick_charge_left: Poses.ElbowChopChargeLeft,
+        crawl_kick: Poses.ElbowChop,
+        crawl_kick_left: Poses.ElbowChopLeft
+      }
+    }
+  end
+
+  # Wide chops, and a spin that hits everybody around. A full charge of it is worth all of the health of a dwarf without armor.
+  defstyle TwinAxe do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.0,
+          width: 0.2,
+          arc: 110.0,
+          kind: :cut,
+          harm: 0.42,
+          push: 5.5,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 150.0, harm: 0.44, push: 7.0},
+            air: %{arc: 30.0, harm: 0.48, push: 4.0, lift: -2.5},
+            slide: %{arc: 130.0, aim: :low, harm: 0.36, push: 3.0, lift: 5.0},
+            crawl: %{reach: 2.75, arc: 100.0, harm: 0.34, push: 3.0, lift: 0.0},
+            roll: %{arc: 20.0, harm: 0.4, push: 3.0, lift: -0.5},
+            rope: %{width: 0.3, arc: 160.0, harm: 0.44, push: 7.0}
+          },
+          cooldown: 1.0,
+          chain: 1.8
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.75,
+          width: 0.45,
+          arc: 360.0,
+          aim: :level,
+          kind: :cut,
+          harm: 1.0,
+          push: 8.0,
+          lift: 2.0,
+          moves: %{
+            run: %{push: 10.0, leap: 5.0},
+            air: %{reach: 2.3, width: 0.4, arc: 0.0, aim: :down, push: 4.0, lift: 0.0},
+            slide: %{
+              reach: 3.0,
+              width: 0.25,
+              arc: 60.0,
+              aim: :look,
+              harm: 0.85,
+              push: 5.0,
+              lift: 8.0
+            },
+            crawl: %{
+              reach: 3.0,
+              width: 0.2,
+              arc: 160.0,
+              aim: :look,
+              harm: 0.75,
+              push: 5.0,
+              lift: 0.0
+            },
+            roll: %{
+              reach: 3.0,
+              width: 0.25,
+              arc: 50.0,
+              aim: :look,
+              harm: 0.9,
+              push: 5.0,
+              lift: 8.5
+            },
+            rope: %{reach: 3.0, width: 0.35, aim: :look, harm: 0.9, push: 11.0}
+          },
+          charge: 1.0,
+          cooldown: 1.4
+        }
+      ],
+      poses: %{
+        punch: Poses.TwinChop,
+        punch_left: Poses.TwinChopLeft,
+        punch_back: Poses.TwinChopBack,
+        punch_back_left: Poses.TwinChopBackLeft,
+        kick_charge: Poses.SpinCharge,
+        kick_charge_left: Poses.SpinChargeLeft,
+        kick: Poses.TwinSpin,
+        kick_left: Poses.TwinSpinLeft,
+        shoulder: Poses.TwinPassingChop,
+        shoulder_left: Poses.TwinPassingChopLeft,
+        flying_kick_charge: Poses.SpinCharge,
+        flying_kick_charge_left: Poses.SpinChargeLeft,
+        flying_kick: Poses.LeapSpin,
+        flying_kick_left: Poses.LeapSpinLeft,
+        air_kick: Poses.FallingTwinChop,
+        air_kick_left: Poses.FallingTwinChopLeft,
+        stomp_charge: Poses.TwinDropCharge,
+        stomp_charge_left: Poses.TwinDropChargeLeft,
+        stomp: Poses.TwinDrop,
+        stomp_left: Poses.TwinDropLeft,
+        leg_sweep: Poses.LowTwinChop,
+        leg_sweep_left: Poses.LowTwinChopLeft,
+        two_foot_kick_charge: Poses.TwinRiseSlideCharge,
+        two_foot_kick_charge_left: Poses.TwinRiseSlideChargeLeft,
+        two_foot_kick: Poses.SlidingTwinRise,
+        two_foot_kick_left: Poses.SlidingTwinRiseLeft,
+        uppercut: Poses.ShortTwinChop,
+        uppercut_left: Poses.ShortTwinChopLeft,
+        rising_kick_charge: Poses.TwinRiseCharge,
+        rising_kick_charge_left: Poses.TwinRiseChargeLeft,
+        rising_kick: Poses.TwinRise,
+        rising_kick_left: Poses.TwinRiseLeft,
+        rope_kick: Poses.RopeTwinChop,
+        rope_kick_left: Poses.RopeTwinChopLeft,
+        swing_kick_charge: Poses.RopeSpinCharge,
+        swing_kick_charge_left: Poses.RopeSpinChargeLeft,
+        swing_kick: Poses.RopeSpin,
+        swing_kick_left: Poses.RopeSpinLeft,
+        crawl_punch: Poses.FlatTwinChop,
+        crawl_punch_left: Poses.FlatTwinChopLeft,
+        crawl_kick_charge: Poses.LongTwinChopCharge,
+        crawl_kick_charge_left: Poses.LongTwinChopChargeLeft,
+        crawl_kick: Poses.LongTwinChop,
+        crawl_kick_left: Poses.LongTwinChopLeft
+      }
+    }
+  end
+
+  # Plain knocks and blows, without a rule of their own.
+  defstyle Club do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.25,
+          width: 0.2,
+          arc: 70.0,
+          harm: 0.22,
+          push: 4.5,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 90.0, harm: 0.24, push: 6.0, lift: 1.5},
+            air: %{arc: 40.0, harm: 0.25, push: 3.5, lift: -1.5},
+            slide: %{arc: 80.0, aim: :low, harm: 0.19, push: 2.5, lift: 4.0},
+            crawl: %{reach: 2.1, arc: 50.0, harm: 0.18, push: 3.0, lift: 0.0},
+            roll: %{aim: :low, harm: 0.22, push: 3.0, lift: 2.5},
+            rope: %{width: 0.3, arc: 110.0, harm: 0.24, push: 6.0}
+          },
+          cooldown: 0.6,
+          chain: 1.2
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.25,
+          width: 0.25,
+          arc: 20.0,
+          harm: 0.45,
+          push: 8.0,
+          lift: 2.0,
+          moves: %{
+            run: %{reach: 2.5, harm: 0.49, push: 10.0, leap: 5.0},
+            air: %{reach: 1.8, width: 0.4, arc: 0.0, aim: :down, harm: 0.52, push: 4.0, lift: 0.0},
+            slide: %{harm: 0.42, push: 4.0, lift: 8.0},
+            crawl: %{arc: 60.0, harm: 0.38, push: 4.0, lift: 5.0},
+            roll: %{harm: 0.46, push: 5.0, lift: 8.5},
+            rope: %{reach: 2.5, width: 0.35, arc: 360.0, harm: 0.49, push: 12.0}
+          },
+          charge: 0.8,
+          cooldown: 0.9
+        }
+      ],
+      poses: %{
+        punch: Poses.ClubKnock,
+        punch_left: Poses.ClubKnockLeft,
+        punch_back: Poses.ClubKnockBack,
+        punch_back_left: Poses.ClubKnockBackLeft,
+        kick_charge: Poses.BigBlowCharge,
+        kick_charge_left: Poses.BigBlowChargeLeft,
+        kick: Poses.BigBlow,
+        kick_left: Poses.BigBlowLeft,
+        shoulder: Poses.PassingKnock,
+        shoulder_left: Poses.PassingKnockLeft,
+        flying_kick_charge: Poses.BigBlowCharge,
+        flying_kick_charge_left: Poses.BigBlowChargeLeft,
+        flying_kick: Poses.LeapingBlow,
+        flying_kick_left: Poses.LeapingBlowLeft,
+        air_kick: Poses.FallingKnock,
+        air_kick_left: Poses.FallingKnockLeft,
+        stomp_charge: Poses.DropBlowCharge,
+        stomp_charge_left: Poses.DropBlowChargeLeft,
+        stomp: Poses.DropBlow,
+        stomp_left: Poses.DropBlowLeft,
+        leg_sweep: Poses.ShinKnock,
+        leg_sweep_left: Poses.ShinKnockLeft,
+        two_foot_kick_charge: Poses.UpwardKnockCharge,
+        two_foot_kick_charge_left: Poses.UpwardKnockChargeLeft,
+        two_foot_kick: Poses.UpwardKnock,
+        two_foot_kick_left: Poses.UpwardKnockLeft,
+        uppercut: Poses.KneeKnock,
+        uppercut_left: Poses.KneeKnockLeft,
+        rising_kick_charge: Poses.RisingBlowCharge,
+        rising_kick_charge_left: Poses.RisingBlowChargeLeft,
+        rising_kick: Poses.RisingBlow,
+        rising_kick_left: Poses.RisingBlowLeft,
+        rope_kick: Poses.RopeKnock,
+        rope_kick_left: Poses.RopeKnockLeft,
+        swing_kick_charge: Poses.RoundBlowCharge,
+        swing_kick_charge_left: Poses.RoundBlowChargeLeft,
+        swing_kick: Poses.RoundBlow,
+        swing_kick_left: Poses.RoundBlowLeft,
+        crawl_punch: Poses.ShortKnock,
+        crawl_punch_left: Poses.ShortKnockLeft,
+        crawl_kick_charge: Poses.GroundKnockCharge,
+        crawl_kick_charge_left: Poses.GroundKnockChargeLeft,
+        crawl_kick: Poses.GroundKnock,
+        crawl_kick_left: Poses.GroundKnockLeft
+      }
+    }
+  end
+
+  # Quick sweeps with either end, and a spin that pushes everybody around away. It harms little.
+  defstyle Staff do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.5,
+          width: 0.2,
+          arc: 110.0,
+          harm: 0.22,
+          push: 6.0,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 150.0, harm: 0.24, push: 8.0, lift: 1.0},
+            air: %{arc: 30.0, harm: 0.25, push: 4.0, lift: -1.5},
+            slide: %{arc: 140.0, aim: :low, harm: 0.19, push: 3.0, lift: 5.0},
+            crawl: %{reach: 3.25, width: 0.15, arc: 0.0, harm: 0.18, push: 4.0, lift: 0.0},
+            roll: %{width: 0.15, arc: 0.0, harm: 0.2, push: 7.0},
+            rope: %{width: 0.3, arc: 160.0, harm: 0.24, push: 8.0}
+          },
+          cooldown: 0.5,
+          chain: 1.2
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.5,
+          width: 0.4,
+          arc: 360.0,
+          aim: :level,
+          harm: 0.45,
+          push: 11.0,
+          lift: 2.0,
+          moves: %{
+            run: %{
+              reach: 2.75,
+              width: 0.45,
+              arc: 0.0,
+              aim: :look,
+              harm: 0.49,
+              push: 13.0,
+              lift: 2.5,
+              leap: 7.0
+            },
+            air: %{reach: 2.6, width: 0.4, arc: 0.0, aim: :down, harm: 0.52, push: 5.0, lift: 0.0},
+            slide: %{width: 0.25, arc: 60.0, aim: :look, harm: 0.42, push: 5.0, lift: 8.0},
+            crawl: %{
+              reach: 3.75,
+              width: 0.2,
+              arc: 0.0,
+              aim: :look,
+              harm: 0.38,
+              push: 8.0,
+              lift: 1.0
+            },
+            roll: %{width: 0.25, arc: 50.0, aim: :look, harm: 0.46, push: 6.0, lift: 8.0},
+            rope: %{width: 0.35, aim: :look, harm: 0.49, push: 13.0}
+          },
+          charge: 0.8,
+          cooldown: 0.9
+        }
+      ],
+      poses: %{
+        punch: Poses.StaffSweep,
+        punch_left: Poses.StaffSweepLeft,
+        punch_back: Poses.StaffSweepBack,
+        punch_back_left: Poses.StaffSweepBackLeft,
+        kick_charge: Poses.StaffSpinCharge,
+        kick_charge_left: Poses.StaffSpinChargeLeft,
+        kick: Poses.StaffSpin,
+        kick_left: Poses.StaffSpinLeft,
+        shoulder: Poses.StaffPassingSweep,
+        shoulder_left: Poses.StaffPassingSweepLeft,
+        flying_kick_charge: Poses.VaultCharge,
+        flying_kick_charge_left: Poses.VaultChargeLeft,
+        flying_kick: Poses.StaffVault,
+        flying_kick_left: Poses.StaffVaultLeft,
+        air_kick: Poses.FallingStaffStrike,
+        air_kick_left: Poses.FallingStaffStrikeLeft,
+        stomp_charge: Poses.StaffSlamCharge,
+        stomp_charge_left: Poses.StaffSlamChargeLeft,
+        stomp: Poses.StaffSlam,
+        stomp_left: Poses.StaffSlamLeft,
+        leg_sweep: Poses.LowStaffSweep,
+        leg_sweep_left: Poses.LowStaffSweepLeft,
+        two_foot_kick_charge: Poses.StaffFlickCharge,
+        two_foot_kick_charge_left: Poses.StaffFlickChargeLeft,
+        two_foot_kick: Poses.StaffFlick,
+        two_foot_kick_left: Poses.StaffFlickLeft,
+        uppercut: Poses.StaffPoke,
+        uppercut_left: Poses.StaffPokeLeft,
+        rising_kick_charge: Poses.StaffRiseCharge,
+        rising_kick_charge_left: Poses.StaffRiseChargeLeft,
+        rising_kick: Poses.StaffRise,
+        rising_kick_left: Poses.StaffRiseLeft,
+        rope_kick: Poses.RopeStaffSweep,
+        rope_kick_left: Poses.RopeStaffSweepLeft,
+        swing_kick_charge: Poses.RopeStaffSpinCharge,
+        swing_kick_charge_left: Poses.RopeStaffSpinChargeLeft,
+        swing_kick: Poses.RopeStaffSpin,
+        swing_kick_left: Poses.RopeStaffSpinLeft,
+        crawl_punch: Poses.LowStaffPoke,
+        crawl_punch_left: Poses.LowStaffPokeLeft,
+        crawl_kick_charge: Poses.LongStaffPokeCharge,
+        crawl_kick_charge_left: Poses.LongStaffPokeChargeLeft,
+        crawl_kick: Poses.LongStaffPoke,
+        crawl_kick_left: Poses.LongStaffPokeLeft
+      }
+    }
+  end
 end

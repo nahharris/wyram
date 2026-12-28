@@ -174,4 +174,96 @@ theorem within_arc {off half r : Term} {o a : Rat} (no : Num off o) (na : Num ha
   have nv := Num.ite (p := (if -a ≤ o then o else -a) ≤ a) nmost na
   refine ⟨_, nv, ?_, ?_, ?_, ?_⟩ <;> grind
 
+/-- `Strike.strength/4`: whoever a missed strike left open strikes with exactly the weakest part, however long the
+strike rested. By `strength` nothing is weaker. Everybody else strikes as `strength/3` says. -/
+theorem «open» {since cooldown weakest left : Term} {o : Rat} (no : Num left o) :
+    Elixir.Wyram.Character.Strike.«strength/4» since cooldown weakest left =
+      if 0 < o then .ok weakest else Elixir.Wyram.Character.Strike.«strength/3» since cooldown weakest := by
+  by_cases long : 0 < o <;>
+    simp [Elixir.Wyram.Character.Strike.«strength/4», gt_num no num_zero, long, Term.true, Term.false]
+
+theorem num_sixty : Num (.float ⟨false, 1028, 3940649673949184⟩) 60 := .inl ⟨_, rfl, by decide +kernel⟩
+
+set_option linter.unusedSimpArgs false in
+/-- `Strike.rest/3`: a rest stands exactly still while its creature is open. Otherwise it never shrinks, and grows by no
+more than the step, up to a minute. So a miss never makes a strike ready sooner. -/
+theorem rest {since dt left r : Term} {s d o : Rat} (ns : Num since s) (nd : Num dt d) (no : Num left o)
+    (ss : 0 ≤ s ∧ s ≤ 60) (sd : 0 ≤ d ∧ d ≤ 1)
+    (h : Elixir.Wyram.Character.Strike.«rest/3» since dt left = .ok r) :
+    ∃ v, Num r v ∧ s ≤ v ∧ v ≤ 60 ∧ v ≤ s + d + slack ∧ (0 < o → v = s) := by
+  by_cases long : 0 < o
+  · simp [Elixir.Wyram.Character.Strike.«rest/3», gt_num no num_zero, long, Term.true, Term.false] at h
+    subst h
+    refine ⟨s, ns, by grind, ss.2, ?_, fun _ => rfl⟩
+    unfold slack
+    grind
+  · simp only [Elixir.Wyram.Character.Strike.«rest/3», gt_num no num_zero, long, ite_false,
+      Except.bind_eq_ok, Except.ok_bind] at h
+    simp [Term.true, Term.false, Except.bind_eq_ok] at h
+    obtain ⟨sum, hsum, h⟩ := h
+    have sixty := num_sixty
+    generalize Term.float ⟨false, 1028, 3940649673949184⟩ = most at h sixty
+    obtain ⟨v, nv, rv⟩ := add_near ns nd hsum (by grind) (by grind)
+    have low := rv.ge ns (by grind)
+    have ev := rv.error 64 (by grind) (by grind) (by grind)
+    rw [min_num nv sixty] at h
+    cases h
+    refine ⟨_, Num.ite (p := v ≤ 60) nv sixty, ?_, ?_, ?_, ?_⟩ <;> (try unfold slack) <;> clear rv <;> grind
+
+/-- `Strike.close/2`: the time that a creature is still open never grows, never falls below 0, and is over after a step at
+least as long. Until then a step takes its whole time off, up to rounding. -/
+theorem close {left dt r : Term} {o d : Rat} (no : Num left o) (nd : Num dt d)
+    (so : 0 ≤ o ∧ o ≤ 10) (sd : 0 ≤ d ∧ d ≤ 1)
+    (h : Elixir.Wyram.Character.Strike.«close/2» left dt = .ok r) :
+    ∃ v, Num r v ∧ 0 ≤ v ∧ v ≤ o ∧ (o ≤ d → v = 0) ∧ (0 < v → v ≤ o - d + slack) := by
+  simp only [Elixir.Wyram.Character.Strike.«close/2», Except.bind_eq_ok] at h
+  obtain ⟨less, hless, h⟩ := h
+  have nought := num_nought
+  generalize Term.float ⟨false, 0, 0⟩ = zero at h nought
+  obtain ⟨v, nv, rv⟩ := sub_near no nd hless (by grind) (by grind)
+  have most := rv.le no (by grind)
+  have over : o ≤ d → v ≤ 0 := fun short => rv.nonpos (by grind)
+  have ev := rv.error 16 (by grind) (by grind) (by grind)
+  rw [max_num nv nought] at h
+  cases h
+  refine ⟨_, Num.ite (p := 0 ≤ v) nv nought, ?_, ?_, ?_, ?_⟩ <;> (try unfold slack) <;> clear rv <;> grind
+
+/-- `Strike.down/3`: the time that a block still stays down after a step. It is at least what the hits of the step ask
+for, and at least what was left before without the step. So a later hit never makes it shorter. And it is never longer
+than the longest of both. -/
+theorem down {before dt asked r : Term} {b d k : Rat} (nb : Num before b) (nd : Num dt d) (nk : Num asked k)
+    (sb : 0 ≤ b ∧ b ≤ 10) (sd : 0 ≤ d ∧ d ≤ 1) (sk : 0 ≤ k ∧ k ≤ 10)
+    (h : Elixir.Wyram.Character.Strike.«down/3» before dt asked = .ok r) :
+    ∃ v, Num r v ∧ k ≤ v ∧ b - d - slack ≤ v ∧ v ≤ 10 ∧ (v ≤ b ∨ v = k) ∧ (k = 0 → b ≤ d → v = 0) := by
+  simp only [Elixir.Wyram.Character.Strike.«down/3», Except.bind_eq_ok] at h
+  obtain ⟨rest, hrest, h⟩ := h
+  simp only [Elixir.Wyram.Character.Strike.«close/2», Except.bind_eq_ok] at hrest
+  obtain ⟨less, hless, hrest⟩ := hrest
+  have nought := num_nought
+  generalize Term.float ⟨false, 0, 0⟩ = zero at hrest nought
+  obtain ⟨w, nw, rw'⟩ := sub_near nb nd hless (by grind) (by grind)
+  have most := rw'.le nb (by grind)
+  have over : b ≤ d → w ≤ 0 := fun short => rw'.nonpos (by grind)
+  have ew := rw'.error 16 (by grind) (by grind) (by grind)
+  rw [max_num nw nought] at hrest
+  cases hrest
+  rw [max_num (Num.ite (p := 0 ≤ w) nw nought) nk] at h
+  cases h
+  refine ⟨_, .ite (Num.ite (p := 0 ≤ w) nw nought) nk, ?_, ?_, ?_, ?_, ?_⟩ <;> (try unfold slack) <;> clear rw' <;> grind
+
+/-- Nobody stays open forever. After `n` steps that all left some of it, no more is left than what those steps did not
+take, so it is over once their time is longer than the opening. -/
+theorem closes {o d : Rat} (left : Nat → Rat) (start : left 0 = o)
+    (step : ∀ n, 0 < left (n + 1) → left (n + 1) ≤ left n - d + slack)
+    (n : Nat) (still : ∀ m, m ≤ n → 0 < left m) : left n ≤ o - n * (d - slack) := by
+  induction n with
+  | zero => simp [start]; grind
+  | succ n ih =>
+    have before := ih (fun m small => still m (by omega))
+    have now := step n (still (n + 1) (by omega))
+    have one : ((n + 1 : Nat) : Rat) * (d - slack) = n * (d - slack) + (d - slack) := by
+      push_cast
+      grind
+    grind
+
 end Strikes

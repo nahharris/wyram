@@ -48,6 +48,37 @@ defmodule Wyram.Playground.Moves do
         ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust crawling_lunge downward_plunge long_plunge)
       ])
 
+      strikes([weapon: weapon("rapier"), left_handed: left], :pierce, [
+        ~w(rapier_thrust rapier_pass rapier_low_thrust kneeling_thrust crawling_point falling_thrust
+           rapier_rope_thrust),
+        ~w(long_lunge running_lunge rising_thrust rising_lunge crawling_long_point point_dive swinging_lunge)
+      ])
+
+      strikes([weapon: weapon("greatsword"), left_handed: left], :cut, [
+        ~w(great_slash great_passing_slash great_low_sweep great_short_stab crawling_great_slash falling_great_slash rope_great_slash),
+        ~w(overhead_cleave leaping_cleave sliding_great_rise great_rise crawling_great_stab great_plunge round_cut)
+      ])
+
+      strikes([weapon: weapon("axe"), left_handed: left], :cut, [
+        ~w(axe_chop axe_passing_chop low_chop axe_up_chop flat_chop steep_chop rope_chop),
+        ~w(big_chop leaping_chop axe_hook axe_rise elbow_chop drop_chop round_chop)
+      ])
+
+      strikes([weapon: weapon("twin_axe"), left_handed: left], :cut, [
+        ~w(twin_chop twin_passing_chop low_twin_chop short_twin_chop flat_twin_chop falling_twin_chop rope_twin_chop),
+        ~w(twin_spin leap_spin sliding_twin_rise twin_rise long_twin_chop twin_drop rope_spin)
+      ])
+
+      strikes([weapon: weapon("club"), left_handed: left], :blunt, [
+        ~w(club_knock passing_knock shin_knock knee_knock short_knock falling_knock rope_knock),
+        ~w(big_blow leaping_blow upward_knock rising_blow ground_knock drop_blow round_blow)
+      ])
+
+      strikes([weapon: weapon("staff"), left_handed: left], :blunt, [
+        ~w(staff_sweep staff_passing_sweep low_staff_sweep staff_poke low_staff_poke falling_staff_strike rope_staff_sweep),
+        ~w(staff_spin staff_vault staff_flick staff_rise long_staff_poke staff_slam rope_staff_spin)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -391,7 +422,9 @@ defmodule Wyram.Playground.Moves do
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, lie, air, rope] = names
-      down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
+
+      down? =
+        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop twin_drop drop_blow staff_slam)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -461,7 +494,8 @@ defmodule Wyram.Playground.Moves do
   end
 
   # A sword also stabs.
-  defp kind(name, :cut) when name in ["quick_stab", "crawling_stab", "downward_stab"], do: :pierce
+  @stabs ~w(quick_stab crawling_stab downward_stab great_short_stab crawling_great_stab great_plunge)
+  defp kind(name, :cut) when name in @stabs, do: :pierce
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
@@ -472,6 +506,16 @@ defmodule Wyram.Playground.Moves do
            {"big_slash", 0.2}},
           {weapon("spear"), "wyram:spear", :pierce, 3.9, {"thrust", 0.2},
            {"overhead_stab", 0.18}},
+          {weapon("rapier"), "wyram:rapier", :pierce, 3.4, {"rapier_thrust", 0.18},
+           {"long_lunge", 0.18}},
+          {weapon("greatsword"), "wyram:greatsword", :cut, 3.65, {"great_slash", 0.42},
+           {"overhead_cleave", 0.4}},
+          {weapon("axe"), "wyram:axe", :cut, 2.65, {"axe_chop", 0.32}, {"big_chop", 0.24}},
+          {weapon("twin_axe"), "wyram:twin_axe", :cut, 3.15, {"twin_chop", 0.42},
+           {"twin_spin", 0.4}},
+          {weapon("club"), "wyram:club", :blunt, 2.4, {"club_knock", 0.22}, {"big_blow", 0.18}},
+          {weapon("staff"), "wyram:staff", :blunt, 3.65, {"staff_sweep", 0.22},
+           {"staff_spin", 0.18}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},

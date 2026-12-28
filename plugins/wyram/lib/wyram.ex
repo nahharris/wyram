@@ -24,6 +24,12 @@ defmodule Wyram do
   catalog Wyram.Poses.Blade
   catalog Wyram.Poses.Polearm
   catalog Wyram.Poses.Heavy
+  catalog Wyram.Poses.Fencing
+  catalog Wyram.Poses.Greatsword
+  catalog Wyram.Poses.Axe
+  catalog Wyram.Poses.TwinAxe
+  catalog Wyram.Poses.Club
+  catalog Wyram.Poses.Staff
   catalog Wyram.Poses.Knife
   catalog Wyram.Poses.Shield
   catalog Wyram.Poses.Bashing

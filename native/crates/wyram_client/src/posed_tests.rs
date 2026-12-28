@@ -630,7 +630,7 @@ fn a_wrong_pose_is_left_out_with_a_reason_and_the_others_stay() {
             .contains("duplicate")
     );
     assert!(
-        validate(vec![good(); 513])
+        validate(vec![good(); MAX_POSES + 1])
             .unwrap_err()
             .contains("too many")
     );

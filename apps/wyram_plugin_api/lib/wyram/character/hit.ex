@@ -9,6 +9,7 @@ defmodule Wyram.Character.Hit do
   - `push`: which way it pushes and how hard. A body of weight 1 gets this velocity, in blocks per second.
   - `way`: the direction in which it travels, 1 long, or nil when it comes from nowhere. A shield needs it.
   - `heavy`: whether it knocks a block open, as a heavy strike with a full charge does.
+  - `opens`: for how many seconds a heavy one keeps that block down at least.
 
   `Wyram.Character.State.hit/2` gives a hit to a creature. It counts in the creature's next step, exactly
   once. The abilities of the creature see it there under `turn.hits`. In `update/1` they can lower it
@@ -29,7 +30,8 @@ defmodule Wyram.Character.Hit do
             speed: 1.0,
             push: {0.0, 0.0, 0.0},
             way: nil,
-            heavy: false
+            heavy: false,
+            opens: 0.0
 
   @type kind :: :cut | :pierce | :blunt
   @type vector :: {number(), number(), number()}
@@ -40,7 +42,8 @@ defmodule Wyram.Character.Hit do
           speed: number(),
           push: vector(),
           way: vector() | nil,
-          heavy: boolean()
+          heavy: boolean(),
+          opens: number()
         }
 
   @spec kinds() :: [kind()]
@@ -50,7 +53,7 @@ defmodule Wyram.Character.Hit do
   def valid?(%__MODULE__{part: part, kind: kind, harm: harm, speed: speed, push: push} = hit) do
     Plain.name?(part) and kind in @kinds and Plain.number?(harm, 0, @most_harm) and
       Plain.number?(speed, 1, 2) and push?(push) and
-      way?(hit.way) and is_boolean(hit.heavy)
+      way?(hit.way) and is_boolean(hit.heavy) and Plain.number?(hit.opens, 0, 10)
   end
 
   def valid?(_), do: false
