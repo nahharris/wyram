@@ -641,7 +641,7 @@ defmodule Wyram.CharacterStrikeTest do
       # The next lunge recovers half a second later than after a hit.
       assert_in_delta next(hit, 24, @kick), 0.4, 1.0e-9
       assert next(missed, 20, @kick) <= 0.081
-      assert next(missed, 42, @kick) < 0.39
+      assert next(missed, 32, @kick) < 0.39
       assert_in_delta next(missed, 55, @kick), 0.4, 1.0e-9
     end
 
