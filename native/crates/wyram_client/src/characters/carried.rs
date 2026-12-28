@@ -3,25 +3,6 @@ use super::*;
 pub(super) const MAX_VERTICES: usize = 6 * 6 * paint::PIXELS;
 pub(super) const MAX_WEAPON_VERTICES: usize = 16 * 36;
 
-/// Rope poses are authored right-handed. Reflect only the two arm chains
-/// across the sagittal plane, leaving facing, feet and camera unchanged.
-pub(super) fn mirror_arms(model: &Rig, pose: &mut rig::Pose) {
-    for (left, right) in [
-        ("left_arm", "right_arm"),
-        ("left_lower_arm", "right_lower_arm"),
-    ] {
-        if let (Some(a), Some(b)) = (model.role(left), model.role(right)) {
-            pose.bones.swap(a, b);
-            for index in [a, b] {
-                let bone = &mut pose.bones[index];
-                bone.offset.x = -bone.offset.x;
-                bone.rotation.y = -bone.rotation.y;
-                bone.rotation.z = -bone.rotation.z;
-            }
-        }
-    }
-}
-
 pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
     // Bring the carried piece outside the body's silhouette in the rear view.
     if let Some(arm) = model.role(if left { "left_arm" } else { "right_arm" }) {

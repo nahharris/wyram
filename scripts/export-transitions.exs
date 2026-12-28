@@ -1,6 +1,6 @@
 # Writes what the engine reports while a player attacks with every weapon and goes from each movement to
 # each other one meanwhile, one attack per line. The client checks its animations with it. See docs/testing.md.
-alias Wyram.Character.{Input, State, Step}
+alias Wyram.Character.{Input, State, Step, Weapon}
 alias Wyram.Engine.{BlockRegistry, Collision}
 [package, folder] = System.argv()
 {:ok, files} = :zip.extract(String.to_charlist(package), [:memory])
@@ -8,8 +8,10 @@ alias Wyram.Engine.{BlockRegistry, Collision}
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapons = for %{kind: :weapon, id: "wyram:" <> name, data: data} <- content, do: {name, data}
 
-hook_gadget =
-  Enum.find_value(content, &(&1.kind == :gadget and &1.id == "wyram:grappling_hook" and &1.data))
+gadget = fn id -> Enum.find_value(content, &(&1.kind == :gadget and &1.id == id and &1.data)) end
+hook_gadget = gadget.("wyram:grappling_hook")
+# The biggest shield, with every weapon that leaves an arm for it.
+shield = gadget.("wyram:tower_shield")
 
 descriptor = fn shape ->
   %{
@@ -89,6 +91,16 @@ attacks = %{
   "load" => {[{82, right}, {4, & &1}], [{12, & &1}, {2, left}, {40, & &1}]}
 }
 
+block = &Map.put(&1, :gadget_2, true)
+
+blocks = %{
+  "block" => {[{25, block}], [{40, block}, {25, & &1}]},
+  "short block" => {[{8, block}], [{4, block}, {25, & &1}]},
+  "block, then tap" => {[{30, block}, {2, left}], [{45, & &1}]},
+  "tap, then block" => {[{2, left}, {12, block}], [{45, block}, {10, & &1}]},
+  "charge, then block" => {[{45, right}, {6, block}], [{60, block}, {10, & &1}]}
+}
+
 places = [
   {plain, {0.5, 0.0, 40.5}, 40,
    for(from <- on_foot, to <- on_foot, do: {from, to, 0.0}) ++
@@ -97,14 +109,24 @@ places = [
   {sea, {0.5, 6.0, 30.5}, 30, for(from <- in_water, to <- in_water, do: {from, to, 0.0})}
 ]
 
-kept = ~w(model weapon mode posture grounded transition x y z feet velocity radius height
+kept = ~w(model weapon worn mode posture grounded transition x y z feet velocity radius height
   standing_height eye_height yaw pitch sequence epoch unavailable action pose facing shown)a
 
 File.mkdir_p!(folder)
 
-[{"bare_hands", nil} | weapons]
+armed = [{"bare_hands", nil} | weapons]
+
+shielded =
+  for {name, weapon} <- armed,
+      weapon == nil or not Weapon.both_hands?(weapon),
+      do: {"shield_and_" <> name, weapon}
+
+(armed ++ shielded)
 |> Task.async_stream(
   fn {name, weapon} ->
+    shield = if String.starts_with?(name, "shield"), do: shield
+    attacks = if shield, do: Map.merge(attacks, blocks), else: attacks
+
     lines =
       for {world, position, lead, pairs} <- places,
           {from, to, pitch} <- pairs,
@@ -114,9 +136,10 @@ File.mkdir_p!(folder)
           | grounded: world == plain
         }
 
-        start = State.wear(start, [hook_gadget, nil, nil])
+        start = State.wear(start, [hook_gadget, shield, nil])
         start = if weapon, do: State.hold(start, weapon), else: start
-        before = if from == "rope", do: List.duplicate(hook, 16), else: []
+        # The presses of a key count from the first step after a gadget was put on.
+        before = if from == "rope", do: [look | List.duplicate(hook, 16)], else: []
         spread = &Enum.flat_map(&1, fn {count, keys} -> List.duplicate(keys, count) end)
         [first, second] = Enum.map([[{lead, & &1} | first], second], spread)
 

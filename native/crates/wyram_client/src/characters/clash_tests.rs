@@ -24,13 +24,15 @@ fn depth(a: &Mat4, b: &Mat4) -> f32 {
     least / PIXEL
 }
 
-/// What touches what: an arm the head, an arm the chest, the weapon the head, chest or legs.
-fn clashes(solids: &[(String, Mat4)]) -> [f32; 5] {
-    let mut worst = [0.; 5];
+/// What touches what: an arm the head, an arm the chest, the weapon the head, chest or legs, the shield the
+/// same, and the weapon the shield.
+fn clashes(solids: &[(String, Mat4)]) -> [f32; 9] {
+    let mut worst = [0.; 9];
     let is = |name: &str, all: &[&str]| all.contains(&name);
     for (moving, a) in solids {
         let arm = is(moving, &["left_lower_arm", "right_lower_arm"]);
-        if !arm && moving != "weapon" {
+        let shield = moving == "shield";
+        if !arm && !shield && moving != "weapon" {
             continue;
         }
         for (still, b) in solids {
@@ -38,12 +40,18 @@ fn clashes(solids: &[(String, Mat4)]) -> [f32; 5] {
                 "head" => 0,
                 "torso" | "hips" => 1,
                 name if name.contains("leg") => 2,
+                "shield" if moving == "weapon" => 6,
                 _ => continue,
             };
             if arm && kind == 2 {
                 continue;
             }
-            let kind = if arm { kind } else { kind + 2 };
+            let kind = kind
+                + match (arm, shield) {
+                    (true, _) => 0,
+                    (_, true) => 5,
+                    _ => 2,
+                };
             worst[kind] = depth(a, b).max(worst[kind]);
         }
     }
@@ -59,12 +67,16 @@ fn hands(solids: &[(String, Mat4)]) -> [Vec3; 2] {
         chest.transform_point3(hand.1.w_axis.truncate())
     })
 }
-const NAMES: [&str; 5] = [
+const NAMES: [&str; 9] = [
     "arm in head",
     "arm in chest",
     "weapon in head",
     "weapon in chest",
     "weapon in legs",
+    "shield in head",
+    "shield in chest",
+    "shield in legs",
+    "weapon in shield",
 ];
 
 fn weapon(kind: &str) -> rig::Weapon {
@@ -204,6 +216,8 @@ fn list_every_clash() {
                 );
                 let weapons: Vec<rig::Weapon> = serde_json::from_value(part("weapons")).unwrap();
                 scene.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
+                let gadgets: Vec<rig::Gadget> = serde_json::from_value(part("gadgets")).unwrap();
+                scene.gadgets = gadgets.into_iter().map(|g| (g.id.clone(), g)).collect();
                 let world = VoxelWorld::default();
                 let mut out = String::new();
                 let (mut pictures, mut deep_in_head) = (0, 0);
@@ -212,6 +226,7 @@ fn list_every_clash() {
                     let name = shown["name"].as_str().unwrap();
                     scene.animators.clear();
                     scene.hands.clear();
+                    scene.shields.clear();
                     scene.clearances.clear();
                     let mut player = Replica::default();
                     let mut before: Option<[Vec3; 2]> = None;
@@ -226,7 +241,7 @@ fn list_every_clash() {
                         scene.vertices(&player, &world, &view, 70., 0.02);
                         let clash = clashes(&scene.solids);
                         pictures += 1;
-                        deep_in_head += usize::from(clash[0].max(clash[2]) > 1.);
+                        deep_in_head += usize::from(clash[0].max(clash[2]).max(clash[5]) > 1.);
                         for (kind, deep) in NAMES.iter().zip(clash) {
                             if deep > 0.3 {
                                 out +=

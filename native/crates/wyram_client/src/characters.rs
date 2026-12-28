@@ -145,7 +145,6 @@ impl Scene {
             };
             let feet = replica.sample(world) - Vec3::Y * state.eye_height;
             let animator = self.animators.entry(state.id.clone()).or_default();
-            let mut poses = animator.sample(model, &self.poses, state, dt, replica.age());
             let height = state.standing_height.unwrap_or(model.source.base_height);
             let local = std::ptr::eq(replica, player);
             let left = local && self.left_handed;
@@ -169,9 +168,8 @@ impl Scene {
                 );
             // A rope hangs from the main hand, or from the other one next to a weapon.
             let roped_left = left != weapon.is_some();
-            if using_rope && roped_left && own.is_none() {
-                carried::mirror_arms(model, &mut poses);
-            }
+            animator.mirrored = using_rope && roped_left && own.is_none();
+            let mut poses = animator.sample(model, &self.poses, state, dt, replica.age());
             let draw = state.draw();
             let away = draw.is_some_and(|draw| draw.away);
             let second = weapon.and_then(|weapon| weapon.second_grip);

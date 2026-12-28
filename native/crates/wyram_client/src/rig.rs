@@ -358,6 +358,24 @@ impl Rig {
             self.source.base_height * 0.2
         }
     }
+    /// Rope poses are authored right-handed. Reflect only the two arm chains
+    /// across the sagittal plane, leaving facing, feet and camera unchanged.
+    pub fn mirror_arms(&self, pose: &mut Pose) {
+        for (left, right) in [
+            ("left_arm", "right_arm"),
+            ("left_lower_arm", "right_lower_arm"),
+        ] {
+            if let (Some(a), Some(b)) = (self.role(left), self.role(right)) {
+                pose.bones.swap(a, b);
+                for index in [a, b] {
+                    let bone = &mut pose.bones[index];
+                    bone.offset.x = -bone.offset.x;
+                    bone.rotation.y = -bone.rotation.y;
+                    bone.rotation.z = -bone.rotation.z;
+                }
+            }
+        }
+    }
     /// Where every bone is in this pose.
     pub(crate) fn transforms(&self, pose: &Pose) -> Vec<Mat4> {
         let mut transforms: Vec<Mat4> = Vec::with_capacity(self.source.bones.len());

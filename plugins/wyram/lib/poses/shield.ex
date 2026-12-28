@@ -17,7 +17,7 @@ defmodule Wyram.Poses.Shield do
       frames: [
         {0.0, %{torso: 0, head: 0, left_arm: {14, 12}, left_lower_arm: 78}},
         {1.0,
-         %{torso: {10, 0, 26}, head: {-8, 0, -25}, left_arm: {55, -41, -42}, left_lower_arm: 41}}
+         %{torso: {8, 0, 36}, head: {-6, 0, -34}, left_arm: {35, -12, -44}, left_lower_arm: 63}}
       ]
     }
   end
@@ -32,7 +32,7 @@ defmodule Wyram.Poses.Shield do
       frames: [
         {0.0, %{torso: {8, 0, 0}, head: -6, left_arm: {14, 12}, left_lower_arm: 78}},
         {1.0,
-         %{torso: {20, 0, 32}, head: {-16, 0, -30}, left_arm: {107, -45, -7}, left_lower_arm: 0}}
+         %{torso: {18, 0, 38}, head: {-14, 0, -36}, left_arm: {66, -23, -34}, left_lower_arm: 37}}
       ]
     }
   end
