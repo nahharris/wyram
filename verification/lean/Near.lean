@@ -154,7 +154,7 @@ def Fewest (near : Int) (rings : Nat) : Prop :=
   1 ≤ rings ∧ rings ≤ 4 ∧ 22 ≤ near * 2 ^ rings ∧
     ∀ fewer, 1 ≤ fewer → fewer < rings → near * 2 ^ fewer < 22
 
-theorem rings (near : Int) (h : 2 ≤ near ∧ near ≤ 11) :
+theorem rings (near : Int) (h : 2 ≤ near ∧ near ≤ 44) :
     ∃ count, Fewest near count ∧
       Elixir.Wyram.Engine.DistantTerrain.«least_rings/1» (.integer near) =
         .ok (.integer (count : Int)) := by

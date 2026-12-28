@@ -39,6 +39,7 @@ pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
 
 /// Project a small 3D scene into the lower corner. The world FOV scales the
 /// image plane only. A fixed depth scale keeps perspective stable during zoom.
+/// It is relative to the eye, see `Scene::foreground`.
 pub(super) fn first(scene: &Scene, view: &View, fov: f32, height: f32) -> Mat4 {
     let side = if scene.left_handed { -1. } else { 1. };
     let (up, aspect, bob) = (scene.up, scene.aspect, scene.bob);
@@ -63,7 +64,7 @@ pub(super) fn first(scene: &Scene, view: &View, fov: f32, height: f32) -> Mat4 {
         (right * unit).extend(0.),
         (up * unit).extend(0.),
         (-ray * depth * 0.30).extend(0.),
-        (view.position + ray * depth).extend(1.),
+        (ray * depth).extend(1.),
     ) * Mat4::from_rotation_x(0.47)
         * Mat4::from_rotation_y(side * 0.62)
         // Keep the top of thin pieces in view.

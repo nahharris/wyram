@@ -29,6 +29,24 @@ defmodule Scenes do
     [cx, _, cz] = center = Enum.map([x, y + 1, z], &Integer.floor_div(floor(&1), 16))
     keys = ChunkStream.keys(List.to_tuple(center), bounds, near, :ball)
     {stream, []} = near |> DistantTerrain.new(scene["rings"]) |> DistantTerrain.move({cx, cz})
+
+    ways = String.split(System.get_env("WYRAM_PICTURE_WAYS", ""), ",")
+
+    for {way, detail} <- [{"full-detail", 22}, {"widest-detail", 44}], way in ways do
+      start = System.monotonic_time(:millisecond)
+
+      {fine, []} =
+        stream
+        |> DistantTerrain.resize(near, scene["rings"], detail)
+        |> DistantTerrain.move({cx, cz})
+
+      view = %{type: "view", distant: Map.put(hd(hello).distant, :detail, detail)}
+      packets = tiles(fine)
+      elapsed = System.monotonic_time(:millisecond) - start
+      IO.puts("#{name} at #{detail}: #{length(fine.pending)} tiles in #{elapsed} ms")
+      write(Path.join(folder, name <> ".detail-#{detail}.packets"), [view | packets])
+    end
+
     tiles = tiles(stream)
     write(Path.join(folder, name <> ".packets"), hello ++ chunks(keys) ++ tiles)
 

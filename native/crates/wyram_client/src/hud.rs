@@ -742,14 +742,36 @@ impl Hud {
     fn draw_settings(&mut self, ui: &mut Ui) {
         pixel::panel(ui, "settings", "Settings", SETTINGS_WIDTH, |ui| {
             let s = &mut self.settings;
-            let label = format!("Full detail: {} blocks", s.near * 16);
-            let (low, high) = settings::NEAR.into_inner();
-            let near = pixel::slider(ui, &label, s.near as f32, low as f32..=high as f32, 1.0);
-            s.near = near as i32;
+            ui.columns(2, |columns| {
+                let label = format!("Loaded: {} blocks", s.near * 16);
+                let (low, high) = settings::NEAR.into_inner();
+                let near = pixel::slider(
+                    &mut columns[0],
+                    &label,
+                    s.near as f32,
+                    low as f32..=high as f32,
+                    1.0,
+                );
+                s.near = near as i32;
 
+                let detail = s.detail();
+                let label = format!("Full detail: {} blocks", detail * 16);
+                let range = s.near as f32..=rings::MAX_DETAIL as f32;
+                let chosen =
+                    pixel::slider(&mut columns[1], &label, detail as f32, range, 1.0) as i32;
+                if chosen != detail {
+                    #[cfg(diagnostics)]
+                    {
+                        s.detail_override = None;
+                    }
+                    s.detail = Some(chosen);
+                }
+            });
             let shown = s.shown_rings();
-            let label = format!("Far terrain rings: {shown}");
-            let range = rings::least_rings(s.near).into()..=rings::most_rings(s.near).into();
+            let extra = s.reach() - s.detail() * 16;
+            let label = format!("Far terrain rings: {shown} (+{extra} blocks)");
+            let range =
+                rings::least_rings(s.detail()).into()..=rings::most_rings(s.detail()).into();
             let rings = pixel::slider(ui, &label, shown.into(), range, 1.0) as u8;
             // A small near radius may show more rings than wanted. Only the player changes that.
             if rings != shown {
