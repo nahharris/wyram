@@ -235,9 +235,10 @@ theorem down {before dt asked r : Term} {b d k : Rat} (nb : Num before b) (nd : 
     (sb : 0 ≤ b ∧ b ≤ 10) (sd : 0 ≤ d ∧ d ≤ 1) (sk : 0 ≤ k ∧ k ≤ 10)
     (h : Elixir.Wyram.Character.Strike.«down/3» before dt asked = .ok r) :
     ∃ v, Num r v ∧ k ≤ v ∧ b - d - slack ≤ v ∧ v ≤ 10 ∧ (v ≤ b ∨ v = k) ∧ (k = 0 → b ≤ d → v = 0) := by
-  simp only [Elixir.Wyram.Character.Strike.«down/3», Elixir.Wyram.Character.Strike.«close/2»,
-    Except.bind_eq_ok] at h
-  obtain ⟨rest, ⟨less, hless, hrest⟩, h⟩ := h
+  simp only [Elixir.Wyram.Character.Strike.«down/3», Except.bind_eq_ok] at h
+  obtain ⟨rest, hrest, h⟩ := h
+  simp only [Elixir.Wyram.Character.Strike.«close/2», Except.bind_eq_ok] at hrest
+  obtain ⟨less, hless, hrest⟩ := hrest
   have nought := num_nought
   generalize Term.float ⟨false, 0, 0⟩ = zero at hrest nought
   obtain ⟨w, nw, rw'⟩ := sub_near nb nd hless (by grind) (by grind)
