@@ -150,4 +150,32 @@ theorem once (asked ready rises : Bool) :
       (asked = Bool.true → ready = Bool.true → (bash asked ready rises).1 = Bool.true) := by
   cases asked <;> cases ready <;> cases rises <;> decide
 
+/-- `Block.guards/2`: with something in both hands the shield is on the back and nowhere else, whatever else it does.
+Otherwise it guards the front once it is up. So a hit never meets it twice. -/
+theorem guards (both raised : Bool) :
+    Elixir.Wyram.Ability.Block.«guards/2» (Shots.bool both) (Shots.bool raised) =
+      .ok (.atom (if both then "back" else if raised then "front" else "nil")) := by
+  cases both <;> cases raised <;>
+    simp [Elixir.Wyram.Ability.Block.«guards/2», Shots.bool, Term.true, Term.false]
+
+/-- `Block.behind/1`: on the back a shield covers as much as in front, but never more than the half behind the body. -/
+theorem behind {least r : Term} {l : Rat} (nl : Num least l)
+    (h : Elixir.Wyram.Ability.Block.«behind/1» least = .ok r) :
+    ∃ m, Num r m ∧ 0 ≤ m ∧ l ≤ m ∧ (0 ≤ l → m = l) := by
+  simp only [Elixir.Wyram.Ability.Block.«behind/1»] at h
+  rw [max_num nl num_nought] at h
+  cases h
+  exact ⟨_, .ite nl num_nought, by grind, by grind, by grind⟩
+
+/-- Whatever a shield on the back stops comes from behind or right from the side. `a` is how far the hit comes from
+behind, as a cosine, so it is `-a` ahead. A hit from ahead always lands whole, for every width of a shield. -/
+theorem back {ahead least m r : Term} {a l : Rat} (na : Num ahead a) (nl : Num least l)
+    (hm : Elixir.Wyram.Ability.Block.«behind/1» least = .ok m)
+    (h : Elixir.Wyram.Ability.Block.«covered?/2» ahead m = .ok r) :
+    (a < 0 → r = Shots.bool Bool.false) ∧ (a < l → r = Shots.bool Bool.false) := by
+  obtain ⟨e, ne, e0, el, -⟩ := behind nl hm
+  rw [covered na ne] at h
+  cases h
+  constructor <;> intro ahead <;> rw [decide_eq_false (by grind)]
+
 end Blocks

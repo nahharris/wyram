@@ -43,7 +43,8 @@ defmodule Wyram.Character.State do
             liquids: %{burn: nil, drink: nil},
             # The hits that wait for the next step, what the abilities struck with and shot in this one, and those
             # whose strikes landed in the last one. `style` is that of empty hands, and `worn` the gadgets.
-            # `arms` says whether a gesture of the weapon or of a gadget uses the arms.
+            # `arms` says whether a gesture of the weapon or of a gadget uses the arms, and `front` where an
+            # ability turned the body in the last step, or nil when it followed the look.
             combat: %{
               hits: [],
               strikes: [],
@@ -52,7 +53,8 @@ defmodule Wyram.Character.State do
               style: nil,
               weapon: nil,
               worn: [nil, nil, nil],
-              arms: nil
+              arms: nil,
+              front: nil
             },
             start: {0.5, 71.38, 0.5},
             carried: false,
@@ -100,7 +102,8 @@ defmodule Wyram.Character.State do
             style: Style.t() | nil,
             weapon: Weapon.t() | nil,
             worn: [Gadget.t() | nil],
-            arms: :weapon | :gadget | nil
+            arms: :weapon | :gadget | nil,
+            front: number() | nil
           },
           start: vector(),
           carried: boolean(),
@@ -200,7 +203,7 @@ defmodule Wyram.Character.State do
 
   def hold(%{combat: combat} = state, weapon) do
     before = Style.abilities(style(combat))
-    combat = %{combat | weapon: weapon, strikes: [], shots: [], landed: [], arms: nil}
+    combat = %{combat | weapon: weapon, strikes: [], shots: [], landed: [], arms: nil, front: nil}
     owners = Enum.map(before, & &1.__struct__)
 
     %{
@@ -269,7 +272,15 @@ defmodule Wyram.Character.State do
         grounded: false,
         unavailable: false,
         contact: nil,
-        combat: %{state.combat | hits: [], strikes: [], shots: [], landed: [], arms: nil},
+        combat: %{
+          state.combat
+          | hits: [],
+            strikes: [],
+            shots: [],
+            landed: [],
+            arms: nil,
+            front: nil
+        },
         abilities: Runner.anew(state.abilities),
         mode: :walk,
         carried: false,

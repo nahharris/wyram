@@ -25,6 +25,13 @@ defmodule Wyram.CharacterBlockTest do
     def settle(%{hits: hits, state: taken} = turn), do: %{turn | state: taken ++ hits}
   end
 
+  # Turns the body to where the look is at the start, as hanging from an edge does.
+  defmodule Pinned do
+    use Wyram.Ability, settings: []
+    @impl true
+    def settle(turn), do: Turn.face(turn, 0.0)
+  end
+
   @box %{center: [0.0, 0.0, 0.0], size: [0.1, 0.1, 0.1], color: [1, 2, 3]}
   @idle Input.idle()
   @up %{@idle | gadget_1: true}
@@ -379,18 +386,110 @@ defmodule Wyram.CharacterBlockTest do
     assert {:error, _} = Gadget.validate(shield(bash: %{stand: %{push: -1.0}}))
   end
 
-  test "nobody raises it with something for both hands" do
-    weapon = fn changes ->
-      style = %Style{id: "test:style", abilities: [%Punch{}, %Kick{}]}
-      struct!(%Weapon{id: "test:weapon", style: style, boxes: [@box]}, changes)
+  defp weapon(changes) do
+    style = %Style{id: "test:style", abilities: [%Punch{}, %Kick{}]}
+    struct!(%Weapon{id: "test:weapon", style: style, boxes: [@box]}, changes)
+  end
+
+  defp hammer, do: weapon(second_grip: [0.0, 0.2, 0.0])
+
+  test "on the back it stops a part of what comes from behind, and nothing else" do
+    for width <- [80.0, 120.0, 170.0, 360.0],
+        aside <- -180..180//5,
+        above <- [-80, -30, 0, 30, 80] do
+      body = [shield: shield(width: width)] |> fighter() |> State.hold(hammer())
+      hit = from(aside * 1.0, above * 1.0)
+      ahead = Vector.dot({0.0, 0.0, 1.0}, Vector.scale(hit.way, -1.0))
+      angle = :math.acos(ahead |> min(1.0) |> max(-1.0)) * 180 / :math.pi()
+
+      # Even the widest one leaves the front open.
+      if abs(angle - min(width / 2, 90.0)) > 0.01 do
+        part = if angle < min(width / 2, 90.0), do: 0.6, else: 1.0
+
+        # The key makes no difference.
+        for input <- [@idle, @up], now = left(struck(body, hit, input)) do
+          assert_in_delta now.harm, 0.4 * part, 1.0e-9, "#{width} #{aside} #{above}"
+          assert_in_delta Vector.size(now.push), 8.0 * part, 1.0e-9
+        end
+      end
     end
 
+    body = [shield: shield(back: 0.5)] |> fighter() |> State.hold(hammer())
+    assert_in_delta left(struck(body, from(180.0), @idle)).harm, 0.2, 1.0e-9
+    assert left(struck(body, %{from(180.0) | way: nil}, @idle)).harm == 0.4
+  end
+
+  test "a heavy hit never knocks it off the back" do
+    body = fighter() |> State.hold(hammer())
+
+    for _ <- 1..3, reduce: body do
+      body ->
+        body = struck(body, from(180.0, 0.0, heavy: true))
+        assert_in_delta left(body).harm, 0.24, 1.0e-9
+        assert memory(body, Block).down == 0
+        assert pose(body) == nil
+        body
+    end
+  end
+
+  test "it guards either the front or the back, from the step in which the weapon changes" do
+    [front, back] = [from(0.0), from(180.0)]
+    raised = raised()
+    assert left(struck(raised, back)).harm == 0.4
+    taken = State.hold(raised, hammer())
+    assert left(struck(taken, front)).harm == 0.4
+    assert_in_delta left(struck(taken, back)).harm, 0.24, 1.0e-9
+    # Back on the arm it has to come up again.
+    again = taken |> steps(@up, 5) |> State.hold(weapon([]))
+    assert left(struck(again, front)).harm == 0.4
+    assert left(struck(again, back)).harm == 0.4
+    assert_in_delta left(again |> steps(@up, 12) |> struck(front)).harm, 0.1, 1.0e-9
+    # Without a shield nothing is stopped.
+    bare = taken |> State.wear([nil, nil, nil])
+    assert left(struck(bare, back)).harm == 0.4
+  end
+
+  test "it follows the body, not where its owner looks up and down or away from a wall" do
+    body = fighter() |> State.hold(hammer())
+    down = %{@idle | pitch: -1.3}
+    assert_in_delta left(body |> steps(down, 3) |> struck(from(180.0), down)).harm, 0.24, 1.0e-9
+
+    around = %{@idle | yaw: :math.pi()}
+    turned = steps(body, around, 3)
+    assert_in_delta left(struck(turned, from(0.0), around)).harm, 0.24, 1.0e-9
+    assert left(struck(turned, from(180.0), around)).harm == 0.4
+
+    # An ability holds the body where it is, whatever the look.
+    held =
+      %Definition{
+        body: %Body{},
+        style: %Style{id: "test:fists", abilities: [%Punch{}, %Kick{}]},
+        abilities: [%Walk{}, %Tally{}, %Pinned{}],
+        position: {0.5, 0.0, 0.5}
+      }
+      |> State.new()
+      |> State.wear([shield(), nil, nil])
+      |> State.hold(hammer())
+      |> steps(around, 2)
+
+    assert_in_delta left(struck(held, from(180.0), around)).harm, 0.24, 1.0e-9
+    assert left(struck(held, from(0.0), around)).harm == 0.4
+  end
+
+  test "it guards the back in a roll too, where nobody can raise it" do
+    body = fighter() |> State.hold(hammer())
+    rolling = step(body, %{@idle | rolling: true, forward: 1.0})
+    assert rolling.action.owner == Roll
+    assert_in_delta left(struck(rolling, from(180.0), @idle)).harm, 0.24, 1.0e-9
+  end
+
+  test "nobody raises it with something for both hands" do
     bow = %{ends: [[0, 1, 0], [0, -1, 0]], rest: [0, 0, 0], drawn: [0, 0, 1], color: [1, 2, 3]}
 
     for {weapon, up} <- [
-          {weapon.([]), true},
-          {weapon.(second_grip: [0.0, 0.2, 0.0]), false},
-          {weapon.(string: bow), false}
+          {weapon([]), true},
+          {hammer(), false},
+          {weapon(string: bow), false}
         ] do
       body = fighter() |> State.hold(weapon) |> steps(@up, 12)
       assert memory(body, Block).up > 0 == up
