@@ -49,6 +49,8 @@ pub(super) enum Use {
     Free,
     /// Holds it ahead of the chest.
     Carry,
+    /// Holds a bow in its fist, across the arm.
+    Across,
     Strike,
 }
 impl Hands {
@@ -68,7 +70,8 @@ impl Hands {
         }
         self.fading = (self.fading - dt / 0.12).max(0.);
         let step = dt / 0.12;
-        let step = if using == Use::Free { -step } else { step };
+        let one = matches!(using, Use::Free | Use::Across);
+        let step = if one { -step } else { step };
         self.holding = (self.holding + step).clamp(0., 1.);
         let carried = carry(left, carried);
         for (at, bone) in main_arm(model, left).into_iter().enumerate() {
@@ -76,6 +79,9 @@ impl Hands {
             let turn = &mut pose.bones[bone].rotation;
             if using == Use::Carry {
                 *turn = carried[at];
+            }
+            if using == Use::Across && at == 2 {
+                *turn = across(left);
             }
             *turn = turn.slerp(self.from[at], self.fading).normalize();
             self.drawn[at] = *turn;
@@ -91,6 +97,17 @@ pub(super) const CARRIED: rig::Carried = rig::Carried {
     arm: [[48., -10., -50.], [58., 0., 0.], [-82., 75., 76.]],
     raise: 6.,
 };
+/// The hand with a bow that isn't used. Along the arm, as a blade, half of the bow would be inside the arm.
+/// It is turned a little inward, so that the string is at the palm instead of in the wrist, and
+/// tips ahead, so that its end isn't in the eyes of its player.
+fn across(left: bool) -> Quat {
+    const INWARD: f32 = 35.;
+    const AHEAD: f32 = 25.;
+    let inward = if left { INWARD } else { -INWARD };
+    Quat::from_rotation_x(-(90. + AHEAD).to_radians())
+        * Quat::from_rotation_y(inward.to_radians())
+        * Quat::from_rotation_x(rig::Rig::LEAN.to_radians())
+}
 fn main_arm(model: &Rig, left: bool) -> [Option<usize>; 3] {
     let side = if left { "left" } else { "right" };
     ["arm", "lower_arm", "hand"].map(|part| model.role(&format!("{side}_{part}")))
@@ -127,7 +144,8 @@ pub(super) fn rest_of_both(
 
 /// The player's own arm between two strikes, with the weapon beside the aiming point. A strike with a
 /// blade ends in this pose too, so the arm goes on without a jump.
-pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
+/// `hand` is how the hand is turned.
+pub(super) fn rest(model: &Rig, left: bool, hand: Quat) -> (OwnView, rig::Pose) {
     let (side, out) = if left { ("left", -1.) } else { ("right", 1.) };
     let mut pose = rig::Pose::resting(model);
     let mut turn = |role: String, forward: f32, aside: f32| {
@@ -138,6 +156,9 @@ pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
     };
     turn(format!("{side}_arm"), 44., 16.);
     turn(format!("{side}_lower_arm"), 55., 0.);
+    if let Some(bone) = model.role(&format!("{side}_hand")) {
+        pose.bones[bone].rotation = hand;
+    }
     let view = OwnView {
         parts: vec![format!("{side}_arm")],
         raise: 14.,
@@ -313,8 +334,44 @@ mod tests {
                     Use::Free => assert!(arms.iter().all(|&arm| turn(arm) < 1e-3)),
                     Use::Strike => assert!(turn(main) < 1e-3),
                     Use::Carry => assert!(turn(main) > 0.5),
+                    Use::Across => unreachable!(),
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_bow_that_is_not_used_is_in_the_fist_and_not_in_the_arm() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        for left in [false, true] {
+            let mut pose = rig::Pose::resting(&model);
+            ready(&model, &mut pose, left);
+            let [_, lower, _] = main_arm(&model, left).map(Option::unwrap);
+            // The grip as the arm sees it, whose elbow is up.
+            let grip = |pose: &rig::Pose| {
+                let transforms = model.transforms(pose);
+                transforms[lower].inverse() * model.grip(&transforms, left).unwrap()
+            };
+            let along = |pose: &rig::Pose| grip(pose).y_axis.y.abs();
+            assert!(along(&pose) > 0.8, "as a blade");
+            let mut hands = Hands::default();
+            for _ in 0..60 {
+                let carried = (left, Vec3::ZERO, CARRIED);
+                hands.pose(&model, &mut pose, carried, Use::Across, 0.005);
+            }
+            assert!(along(&pose) < 0.5);
+            // Its string is on the side of the archer, and towards the body.
+            let string = grip(&pose).z_axis;
+            assert!(string.y > 0.7 && string.x * if left { 1. } else { -1. } > 0.5);
+            // The fist closes around it, and it isn't in the sleeve.
+            let string = grip(&pose).transform_point3(Vec3::Z * 1.15 / 16.);
+            let [_, fist] = &model.source.bones[lower].boxes[..] else {
+                panic!("a lower arm has a sleeve and a fist");
+            };
+            let far = (string - Vec3::from_array(fist.center)).abs();
+            assert!(far.cmplt(Vec3::from_array(fist.size) * 0.5).all(), "{far}");
         }
     }
 

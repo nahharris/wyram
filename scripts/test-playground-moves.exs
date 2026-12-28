@@ -527,7 +527,10 @@ defmodule Wyram.Playground.Moves do
       aim = &(aim(player, "heavy").(&1) ++ armed)
       drawn = Enum.reduce(1..25, standing, fn _, p -> tick(p, &(aim.(&1) ++ [kicking: true])) end)
       %{part: 1.0, away: false} = draw(drawn.view)
-      thrown = tick(drawn, aim)
+      # The knife leaves the hand when the arm is ahead.
+      swinging = Enum.reduce(1..3, drawn, fn _, p -> tick(p, aim) end)
+      [] = entities(player)
+      thrown = tick(swinging, aim)
       %{away: true} = draw(thrown.view)
       [%{state: :flying, kind: "wyram:throwing_knife"}] = entities(player)
       landed = until(thrown, armed, fn _ -> hit?(player, "heavy") end, 40)

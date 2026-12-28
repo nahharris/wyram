@@ -247,6 +247,7 @@ impl Scene {
             {
                 let using = match (using_rope, busy) {
                     _ if pulls => carried::Use::Strike,
+                    _ if second.is_none() && !busy => carried::Use::Across,
                     _ if second.is_none() => carried::Use::Free,
                     (false, true) => carried::Use::Strike,
                     (false, false) if idle => carried::Use::Carry,
@@ -321,7 +322,12 @@ impl Scene {
                         Some(grip) if !using_rope => {
                             carried::rest_of_both(model, left, (Vec3::from_array(grip), carried))
                         }
-                        _ => carried::rest(model, left),
+                        _ => {
+                            let bone = model.role(&format!("{side}_hand"));
+                            let hand = bone.map(|bone| poses[bone].rotation);
+                            let hand = hand.filter(|_| string.is_some() && second.is_none());
+                            carried::rest(model, left, hand.unwrap_or_default())
+                        }
                     };
                     vertices.extend(model.own(&rest, swayed, sizes, &pose, Some(&held)));
                 }

@@ -413,15 +413,16 @@ impl Rig {
     pub(crate) fn palm(&self, bone: usize) -> Vec3 {
         Vec3::Y * (self.source.base_height * 0.045 - self.depth(bone))
     }
+    /// How far something in a hand leans from its arm, in degrees.
+    pub(crate) const LEAN: f32 = 145.;
     /// Where a hand holds something. It leans from the palm towards where the arm points, so an arm that
     /// hangs down carries it ahead and an arm that reaches out makes it reach further.
     pub(crate) fn grip(&self, transforms: &[Mat4], left: bool) -> Option<Mat4> {
-        const LEAN: f32 = 145.;
         let bone = self.hand_bone(left)?;
         Some(
             transforms[bone]
                 * Mat4::from_translation(self.palm(bone))
-                * Mat4::from_rotation_x(-LEAN.to_radians()),
+                * Mat4::from_rotation_x(-Self::LEAN.to_radians()),
         )
     }
     /// The palm of the main hand, a place on what it holds, and the palm of the other hand.

@@ -741,7 +741,7 @@ A second catalog of a kind can have any name. Its declarations are still in the 
 
 The boxes of a projectile point up, to positive Y, with the middle at the origin. In flight that end goes first, or the whole turns over `spin` times a second. `Wyram.Entity.Projectile` lists every number, such as `drag`, `bounce` and how long it `clings` to a creature.
 
-- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. Its documentation lists the names of the poses, one for each movement.
+- `Wyram.Ability.Draw` draws while the right button is held and shoots when it is let go. With `thrown: true` the weapon itself flies, and the hand is empty until the cooldown is over. `swing` is how long the arm comes forward before the weapon leaves it. Its documentation lists the names of the poses, one for each movement.
 - `Wyram.Ability.Load` is for a crossbow: the right button loads it, and one click on the left button shoots it. It stays loaded in every movement. Its `blow` is a `Punch` for a click without a load. Its poses are `:load` and `:release` with the same endings, and `:aim` while it is loaded.
 - Both slow a creature on the ground down to their `pace` while it aims: during a draw, and from the first pull until the shot.
 - Your own ability shoots with `Turn.shoot(turn, %Wyram.Entity.Shot{speed: 40.0, harm: 0.3})`. The shot leaves the eyes along the look at the end of that step. Without a `projectile` in the shot it is that of the weapon in the hand. Any creature can shoot this way.
