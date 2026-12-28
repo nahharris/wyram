@@ -290,7 +290,7 @@ moves = [
   {"round-block-rope", beam, [{hook, 16}, {swing, 20}],
    [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
   {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
-  {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {slash, 2}, {look, 26}]},
+  {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {look, 3}, {slash, 2}, {look, 26}]},
   {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
   {"buckler-block-open", [ground], [{block, 20}], [{block, 150}]},
   {"tower-block", [ground], [{look, 30}], [{block, 50}, {look, 20}]},
