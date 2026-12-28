@@ -11,6 +11,7 @@ namespace Blocks
 
 open Lynx Lynx.Term Numbers Limits
 
+set_option linter.unusedSimpArgs false in
 /-- One step of `Block.next/5`. `u` is how long the shield has been coming up, and `b` how long it still stays
 down after it was knocked open. While that is longer than a step the shield doesn't come up at all, and the time
 gets shorter by at most the step. After that it comes up while the key is held, by at most the step, and never
@@ -31,6 +32,7 @@ theorem next {up down dt raise r : Term} {u b d s : Rat} (wants : Bool)
         Except.bind_eq_ok] at h
       obtain ⟨k, hk, rfl⟩ := h
       exact ⟨k, rfl, hk⟩
+    clear h
     obtain ⟨k, rfl, hk⟩ := shut
     obtain ⟨c, nc, rc⟩ := sub_near nb nd hk (by grind) (by grind)
     have c0 := rc.nonneg (by grind)
@@ -51,6 +53,7 @@ theorem next {up down dt raise r : Term} {u b d s : Rat} (wants : Bool)
           Runner.differ_atoms, Runner.flag, Except.andAlso_eq, Except.bind_eq_ok] at h
         obtain ⟨sum, hsum, t, least, rfl⟩ := h
         exact ⟨t, rfl, sum, hsum, least⟩
+      clear h
       obtain ⟨t, rfl, sum, hsum, least⟩ := rises
       obtain ⟨v, nv, rv⟩ := add_near nu nd hsum (by grind) (by grind)
       have v0 := rv.nonneg (by grind)
@@ -58,7 +61,7 @@ theorem next {up down dt raise r : Term} {u b d s : Rat} (wants : Bool)
       rw [min_num nv ns] at least
       cases least
       refine ⟨_, _, _, 0, rfl, Num.ite (p := v ≤ s) nv ns, num_nought, ?_, ?_, by decide,
-        fun more => absurd more long, fun _ => rfl, fun other => by cases other, ?_⟩ <;>
+        fun more => absurd more long, fun _ => rfl, fun other => (by cases other), ?_⟩ <;>
         (try unfold slack) <;> clear rv some <;> grind
 
 /-- The steps after a shield was knocked open for `o` seconds. `sofar` holds at first, and `next` keeps it as
@@ -92,6 +95,7 @@ theorem up {up raise r : Term} {u s : Rat} (nu : Num up u) (ns : Num raise s) (s
   · rw [ite_eq_right (by grind)]
     rfl
 
+set_option linter.unusedSimpArgs false in
 /-- `Block.left/2`: what a covered hit keeps is its share, up to rounding, and never more than the hit or less
 than nothing. A hit that isn't covered lands whole. -/
 theorem left {share r : Term} {p : Rat} (covered : Bool) (np : Num share p) (sp : 0 ≤ p ∧ p ≤ 1)
