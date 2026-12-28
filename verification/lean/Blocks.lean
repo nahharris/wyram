@@ -145,9 +145,9 @@ theorem bashes (asked ready rises : Bool) :
 /-- Nothing bashes without a press or with the shield down. A press that gave a bash waits no longer, so it never gives
 a second one, and none waits for a shield that isn't coming up. A press behind a shield that is up always counts. -/
 theorem once (asked ready rises : Bool) :
-    ((bash asked ready rises).1 = true → asked = true ∧ ready = true ∧ (bash asked ready rises).2 = false) ∧
-      ((bash asked ready rises).2 = true → asked = true ∧ rises = true) ∧
-      (asked = true → ready = true → (bash asked ready rises).1 = true) := by
+    ((bash asked ready rises).1 = Bool.true → asked = Bool.true ∧ ready = Bool.true ∧ (bash asked ready rises).2 = Bool.false) ∧
+      ((bash asked ready rises).2 = Bool.true → asked = Bool.true ∧ rises = Bool.true) ∧
+      (asked = Bool.true → ready = Bool.true → (bash asked ready rises).1 = Bool.true) := by
   cases asked <;> cases ready <;> cases rises <;> decide
 
 end Blocks
