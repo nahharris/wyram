@@ -80,7 +80,7 @@ defmodule Wyram.Gadgets do
   defgadget Buckler do
     %{
       place: :arm,
-      abilities: [%Wyram.Ability.Block{width: 80.0, raise: 0.1, pace: 3.0}],
+      abilities: [%Wyram.Ability.Block{width: 80.0, raise: 0.1, pace: 3.0, cooldown: 0.5}],
       poses: %{
         block: Poses.Block,
         block_left: Poses.BlockLeft,
@@ -95,7 +95,19 @@ defmodule Wyram.Gadgets do
         block_rope: Poses.BlockRope,
         block_rope_left: Poses.BlockRopeLeft,
         block_open: Poses.BlockOpen,
-        block_open_left: Poses.BlockOpenLeft
+        block_open_left: Poses.BlockOpenLeft,
+        bash: Poses.Bash,
+        bash_left: Poses.BashLeft,
+        bash_run: Poses.BashRun,
+        bash_run_left: Poses.BashRunLeft,
+        bash_air: Poses.BashAir,
+        bash_air_left: Poses.BashAirLeft,
+        bash_slide: Poses.BashSlide,
+        bash_slide_left: Poses.BashSlideLeft,
+        bash_crawl: Poses.BashCrawl,
+        bash_crawl_left: Poses.BashCrawlLeft,
+        bash_rope: Poses.BashRope,
+        bash_rope_left: Poses.BashRopeLeft
       },
       boxes: [
         %{
@@ -161,7 +173,19 @@ defmodule Wyram.Gadgets do
         block_rope: Poses.BlockRope,
         block_rope_left: Poses.BlockRopeLeft,
         block_open: Poses.BlockOpen,
-        block_open_left: Poses.BlockOpenLeft
+        block_open_left: Poses.BlockOpenLeft,
+        bash: Poses.Bash,
+        bash_left: Poses.BashLeft,
+        bash_run: Poses.BashRun,
+        bash_run_left: Poses.BashRunLeft,
+        bash_air: Poses.BashAir,
+        bash_air_left: Poses.BashAirLeft,
+        bash_slide: Poses.BashSlide,
+        bash_slide_left: Poses.BashSlideLeft,
+        bash_crawl: Poses.BashCrawl,
+        bash_crawl_left: Poses.BashCrawlLeft,
+        bash_rope: Poses.BashRope,
+        bash_rope_left: Poses.BashRopeLeft
       },
       boxes: [
         %{
@@ -222,7 +246,7 @@ defmodule Wyram.Gadgets do
   defgadget TowerShield do
     %{
       place: :arm,
-      abilities: [%Wyram.Ability.Block{width: 170.0, raise: 0.35, pace: 1.2}],
+      abilities: [%Wyram.Ability.Block{width: 170.0, raise: 0.35, pace: 1.2, cooldown: 1.0}],
       poses: %{
         block: Poses.Block,
         block_left: Poses.BlockLeft,
@@ -237,7 +261,19 @@ defmodule Wyram.Gadgets do
         block_rope: Poses.BlockRope,
         block_rope_left: Poses.BlockRopeLeft,
         block_open: Poses.BlockOpen,
-        block_open_left: Poses.BlockOpenLeft
+        block_open_left: Poses.BlockOpenLeft,
+        bash: Poses.Bash,
+        bash_left: Poses.BashLeft,
+        bash_run: Poses.BashRun,
+        bash_run_left: Poses.BashRunLeft,
+        bash_air: Poses.BashAir,
+        bash_air_left: Poses.BashAirLeft,
+        bash_slide: Poses.BashSlide,
+        bash_slide_left: Poses.BashSlideLeft,
+        bash_crawl: Poses.BashCrawl,
+        bash_crawl_left: Poses.BashCrawlLeft,
+        bash_rope: Poses.BashRope,
+        bash_rope_left: Poses.BashRopeLeft
       },
       boxes: [
         %{

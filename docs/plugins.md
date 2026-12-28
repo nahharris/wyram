@@ -202,7 +202,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either`, or `:main` for something held in one hand, which swings back and forth instead, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either` or `:main`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
-| `Wyram.Ability.Block` | Holding a shield up against strikes and shots, for a [gadget](#gadgets) | `share` 0.75 of the harm and the push that it stops, `width` 120.0 degrees around the look, `raise` 0.2 seconds to come up, `pace` 2.0 on the ground behind it, `opened` 1.0 second down after a heavy hit |
+| `Wyram.Ability.Block` | Holding a shield up against strikes and shots, for a [gadget](#gadgets) | `share` 0.75 of the harm and the push that it stops, `width` 120.0 degrees around the look, `raise` 0.2 seconds to come up, `pace` 2.0 on the ground behind it, `opened` 1.0 second down after a heavy hit. A press of `punching` behind it is a bash: `bash` has its shape for `:stand`, by default `harm` 0.05 and `push` 9.0 at a `reach` of 2.0, and what differs for [other movements](#an-attack-for-every-movement), `cooldown` 0.7 seconds in which the next one is weaker, down to `weakest` 0.2 |
 
 #### Momentum
 
@@ -689,6 +689,7 @@ defgadget Plank do
 end
 ```
 
+- Its poses are `block`, `block_run`, `block_air`, `block_slide`, `block_crawl`, `block_rope` and `block_open`, and the same with `bash` in place of `block` for a bash, which has no `bash_open`. Each has one with `_left` at the end for a main hand on the left. For those that you leave out the client shows a standard pose.
 - Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
 - `place: :arm` straps it to the lower arm without the weapon, where everybody sees it. Its boxes then have their origin at the middle of that arm, X out of its outer side, Y towards the elbow and -Z up while the arm carries it. The arm holds it upright at the side by itself, and nobody sees it next to a weapon for both hands. Its player sees it just below the crosshair at most.
 - `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.

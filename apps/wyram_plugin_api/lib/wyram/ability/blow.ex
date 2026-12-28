@@ -126,9 +126,12 @@ defmodule Wyram.Ability.Blow do
   Strike with the settings for this movement, at a part of its strength. A `heavy` one knocks a block open.
   """
   @spec strike(Turn.t(), movement(), number(), boolean()) :: Turn.t()
-  def strike(turn, movement, strength, heavy \\ false) do
-    settings = settings(turn, movement)
+  def strike(turn, movement, strength, heavy \\ false),
+    do: shaped(turn, settings(turn, movement), strength, heavy)
 
+  @doc false
+  # Strike with this shape at a part of its strength.
+  def shaped(turn, settings, strength, heavy) do
     Turn.strike(turn, %Strike{
       reach: settings.reach,
       width: settings.width,

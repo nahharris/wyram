@@ -28,7 +28,8 @@ defmodule Wyram.CharacterBlockTest do
   @box %{center: [0.0, 0.0, 0.0], size: [0.1, 0.1, 0.1], color: [1, 2, 3]}
   @idle Input.idle()
   @up %{@idle | gadget_1: true}
-  @names ~w(block block_run block_air block_slide block_rope block_open)
+  @names ~w(block block_run block_air block_slide block_rope block_open
+           bash bash_run bash_air bash_slide bash_crawl bash_rope)
   @poses Map.new(for name <- @names, side <- ["", "_left"], do: {name <> side, name <> side})
 
   defp shield(settings \\ []) do
@@ -181,8 +182,7 @@ defmodule Wyram.CharacterBlockTest do
       assert_in_delta left(you).harm, harm * 0.25, 1.0e-6
     end
 
-    punched = step(fighter(), %{@idle | punching: true})
-    refute Enum.any?(punched.combat.strikes, fn {_, strike} -> strike.heavy end)
+    assert [%{heavy: false}] = strikes(fighter(), %{@idle | punching: true}, Punch)
   end
 
   # Stands ahead of the other one, looks back at it and blocks.
@@ -254,10 +254,9 @@ defmodule Wyram.CharacterBlockTest do
 
   test "a strike and a block wait for each other" do
     slash = %{@up | punching: true}
-    # Behind the shield nothing strikes.
+    # Behind the shield the weapon does nothing.
     body = step(raised(), slash)
-    assert body.combat.strikes == [] and memory(body, Punch).since > 1
-    assert pose(body) == :block
+    assert memory(body, Punch).since > 1
     assert step(raised(), %{@up | kicking: true}) |> memory(Kick) |> Map.fetch!(:charged) == nil
 
     # A strike goes on to its end, and then the shield comes up.
@@ -269,6 +268,115 @@ defmodule Wyram.CharacterBlockTest do
     # Both keys in one step give the strike.
     body = fighter() |> step(slash) |> step(@up)
     assert {pose(body), memory(body, Block).up} == {:punch, 0.0}
+  end
+
+  # What an ability strikes with in the next step. After a whole step the strikes are gone.
+  defp strikes(body, input, ability) do
+    {body, _posture} = Runner.update(body, input, [])
+    for {^ability, strike} <- body.combat.strikes, do: strike
+  end
+
+  # Whether the ability struck in the last step.
+  defp struck?(body, ability), do: memory(body, ability).since == 0.0
+  defp count(bodies, ability), do: Enum.count(bodies, &struck?(&1, ability))
+
+  test "a click behind it is a bash, which pushes hard and harms little" do
+    click = %{@up | punching: true}
+
+    assert [%{harm: 0.05, push: 9.0, kind: :blunt, heavy: false}] =
+             strikes(raised(), click, Block)
+
+    assert strikes(raised(), click, Punch) == []
+    body = step(raised(), click)
+    assert pose(body) == :bash
+    # The shield goes on stopping hits, and one press is one bash.
+    assert_in_delta left(struck(body, from(0.0), click)).harm, 0.1, 1.0e-9
+    held = Enum.scan(1..60, body, fn _, body -> step(body, click) end)
+    refute Enum.any?(held, &struck?(&1, Block))
+    assert pose(List.last(held)) == :block
+    # It is weaker soon after the last one.
+    assert [%{push: push}] = body |> step(@up) |> strikes(click, Block)
+    assert push < 2.0
+    assert [%{push: 9.0}] = body |> steps(@up, 40) |> strikes(click, Block)
+  end
+
+  test "a bash moves whoever it meets, and a shield stops its share" do
+    click = %{@up | punching: true}
+
+    pushed = fn target ->
+      {:ok, bodies} = Step.advance([{:me, raised(), click}, {:you, target, @idle}], ground())
+      {:ok, %{you: you}} = Step.advance(for({id, b} <- bodies, do: {id, b, @up}), ground())
+      {left(you).harm, abs(elem(left(you).push, 2))}
+    end
+
+    {harm, push} = pushed.(%{fighter(position: {0.5, 0.0, -1.0}) | yaw: :math.pi()})
+    assert_in_delta push, 9.0, 0.1
+    # The look meets the head.
+    assert_in_delta harm, 0.1, 1.0e-6
+    # That one stands with its shield up, which covers its back in this test.
+    {:ok, bodies} = Step.advance([{:me, raised(), click}, {:you, target(), @up}], ground())
+    {:ok, %{you: you}} = Step.advance(for({id, b} <- bodies, do: {id, b, @up}), ground())
+    assert_in_delta left(you).harm, 0.025, 1.0e-6
+    refute pose(you) == :block_open
+  end
+
+  test "each press gives one attack at most, whenever it comes" do
+    for raise <- 0..20, count <- 1..20, lift <- [0, 1, 3, 40] do
+      # The key of the shield goes down first, and the click comes `raise` steps later. The shield is let go
+      # `lift` steps after that.
+      keys =
+        List.duplicate(@up, raise) ++
+          for at <- 1..(count + 40),
+              do: %{@idle | gadget_1: at <= lift, punching: at <= count}
+
+      bodies = Enum.scan(keys, fighter(), fn input, body -> step(body, input) end)
+      {punches, bashes} = {count(bodies, Punch), count(bodies, Block)}
+
+      expected =
+        cond do
+          # The press came before a gadget used the arms.
+          raise == 0 -> {1, 0}
+          # It is up, or has the time to come up.
+          raise >= 10 or raise + lift >= 10 -> {0, 1}
+          true -> {0, 0}
+        end
+
+      assert {punches, bashes} == expected, "#{raise} #{count} #{lift}"
+    end
+  end
+
+  test "a shield that is knocked open bashes nobody" do
+    click = %{@up | punching: true}
+    open = raised() |> State.hit(from(0.0, 0.0, heavy: true)) |> step(click)
+    refute struck?(open, Block)
+    assert pose(open) == :block_open
+    bodies = Enum.scan(1..100, open, fn _, body -> step(body, click) end)
+    refute Enum.any?(bodies, &struck?(&1, Block))
+  end
+
+  test "each movement that can block has a bash of its own, and settings change one" do
+    click = &%{&1 | punching: true}
+
+    bash = fn body, input ->
+      [strike] = strikes(body, click.(input), Block)
+      {pose(step(body, click.(input))), strike.push, strike.aim}
+    end
+
+    jump = %{@up | forward: 1.0, jump: true}
+    assert bash.(steps(fighter(), jump, 11), %{jump | jump: false}) == {:bash_air, 8.0, :look}
+
+    run = %{@idle | forward: 1.0, running: true}
+    running = steps(fighter(shield: shield(raise: 0.02)), run, 60)
+    run = %{run | gadget_1: true}
+    assert bash.(step(running, run), run) == {:bash_run, 13.0, :look}
+
+    slide = %{run | sneaking: true}
+    sliding = running |> steps(%{slide | gadget_1: false}, 3) |> steps(slide, 12)
+    assert bash.(sliding, slide) == {:bash_slide, 6.0, :low}
+
+    own = shield(bash: %{stand: %{push: 3.0}})
+    assert [%{push: 3.0, reach: 2.0}] = strikes(raised(shield: own), click.(@up), Block)
+    assert {:error, _} = Gadget.validate(shield(bash: %{stand: %{push: -1.0}}))
   end
 
   test "nobody raises it with something for both hands" do

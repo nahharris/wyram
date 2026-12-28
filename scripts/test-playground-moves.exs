@@ -34,6 +34,7 @@ defmodule Wyram.Playground.Moves do
     under_fire()
     behind_a_shield()
     against_a_shield()
+    bash_with_a_shield()
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
@@ -727,6 +728,83 @@ defmodule Wyram.Playground.Moves do
           heavy
         end
       end)
+    end
+  end
+
+  # Every shield on a creature that stands ahead, in either hand and in every movement that the attacks have.
+  defp bash_with_a_shield do
+    for shield <- @shields, left <- [false, true] do
+      IO.puts("Bashing with #{shield}")
+      worn = [gadget_2_worn: gadget(shield), weapon: weapon("short_sword"), left_handed: left]
+      up = [gadget_2: true] ++ worn
+      slide = [sneaking: true] ++ @run
+      course = Playground.course("combat")
+      # Any of them is up after 25 steps.
+      ready = fn player, keys ->
+        Enum.reduce(1..25, player, fn _, p -> tick(p, keys ++ up) end)
+      end
+
+      bash = fn player, id, others, name ->
+        others = if is_function(others), do: &(others.(&1) ++ up), else: others ++ up
+        strike(player, id, [punching: true], others, name, 1.0)
+      end
+
+      row = &play(course, "row", &1, worn)
+
+      row.(fn player ->
+        near = until(player, @walk, &(&1.z < -2.0))
+        near |> ready.([]) |> bash.("heavy", [], "bash")
+      end)
+
+      row.(fn player ->
+        lying =
+          player
+          |> until(@walk, &(&1.z < -2.0))
+          |> until([crawling: true], &(&1.posture == :prone))
+
+        lying |> ready.(crawling: true) |> bash.("heavy", [crawling: true], "bash_crawl")
+      end)
+
+      row.(fn player ->
+        sliding =
+          player
+          |> until(@run, &(&1.z < 1.8))
+          |> until(slide ++ up, &(&1.z < -1.7 and match?(%{kind: :slide}, &1.action)))
+
+        bash.(sliding, "heavy", slide, "bash_slide")
+      end)
+
+      # Only the quick one is up before it has slowed the run down.
+      if shield == "buckler" do
+        row.(fn player ->
+          running = until(player, @run, &(&1.z < -1.0))
+          raised = Enum.reduce(1..5, running, fn _, player -> tick(player, @run ++ up) end)
+          bash.(raised, "heavy", @run, "bash_run")
+        end)
+      end
+
+      play(
+        course,
+        "platform",
+        fn player ->
+          edge = until(player, @walk, &(not &1.grounded and &1.z < -0.2))
+          steer = &[forward: min(1.0, max(-1.0, (&1.z + 2.2) * 2))]
+          falling = until(edge, &(steer.(&1) ++ up), &(height(&1) < 1.6))
+          bash.(falling, "below", steer, "bash_air")
+        end,
+        worn
+      )
+
+      play(
+        course,
+        "swing",
+        fn player ->
+          held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
+          swinging = until(held, @walk ++ up, &(&1.mode == :swing and &1.z < -1.2))
+          bash.(swinging, "swing", @walk, "bash_rope")
+        end,
+        worn
+      )
     end
   end
 

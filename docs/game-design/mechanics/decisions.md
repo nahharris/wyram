@@ -584,3 +584,5 @@ G59. **Only a shield blocks.** Picked "Only a shield blocks": bare arms and weap
 G60. **Other keys.** Typed: "Let Q roll, E crawl, B open the inventory and G will be for dropping items". Dropping items is not built yet, so G stays free for it.
 
 G61. **Attacks while crawling.** Hannah saw a heavy attack lift her off the ground. Picked "Own attacks (Recommended)": each weapon gets a light and a heavy one made for lying on the ground. Spear and hammer: "Low thrusts only (Recommended)". Bow and crossbow: "Both, held flat (Recommended)". The heavy one with bare hands: "Strong punch", which pushes up from the ground, against the recommendation (a leg sweep).
+
+G62. **When a bash comes.** Settled while building G52, not asked: a click while the shield comes up waits for it, one in the step in which the key is let go still bashes, and the shield covers its holder during the bash. One click never gives both a bash and a strike of the weapon. A bash is never heavy, so it knocks no shield open. The smaller the shield, the sooner the next full bash.
