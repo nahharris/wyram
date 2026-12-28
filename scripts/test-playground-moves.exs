@@ -430,13 +430,21 @@ defmodule Wyram.Playground.Moves do
       play.("platform", air, fn player ->
         edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
         # A kick ahead begins beside the dummy, and a stomp above it.
-        [place, height] = if down?, do: [-3.5, 3.2], else: [-2.2, 1.6]
+        # What is thrown leaves the hand only a moment later, so that begins higher.
+        [place, height] =
+          cond do
+            down? -> [-3.5, 3.2]
+            air == "falling_throw" -> [-2.2, 2.4]
+            true -> [-2.2, 1.6]
+          end
+
         steer = &[forward: min(1.0, max(-1.0, (&1.z - place) * 2)), running: true]
         falling = until(edge, steer, &(height(&1) < height))
         strike.(falling, "below", steer, air, 1.1)
       end)
 
       play.("swing", rope, fn player ->
+        early = if rope == "rope_throw", do: 1.6, else: early
         held = player |> until(@walk, &(&1.z < 6.8)) |> shoot_at(13.5, -2.0)
         swinging = until(held, @walk, &(&1.mode == :swing and &1.z < early - 1.2))
         strike.(swinging, "swing", @walk, rope, 1.1)
@@ -760,8 +768,11 @@ defmodule Wyram.Playground.Moves do
     "wyram:" <> shown = released.view.pose.id
     ^name = String.replace_suffix(shown, "_left", "")
 
+    # What is thrown leaves the hand a moment later, and goes where the player looks then.
+    after_it = if name =~ "throw", do: &(aim.(&1) ++ others.(&1)), else: others
+
     # A stomp lands on its way down.
-    struck = until(released, others, fn _ -> hits(player, id) >= count end, 15)
+    struck = until(released, after_it, fn _ -> hits(player, id) >= count end, 15)
     struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
     %{count: ^count, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
     IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
