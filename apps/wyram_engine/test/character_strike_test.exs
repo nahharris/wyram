@@ -1,7 +1,7 @@
 defmodule Wyram.CharacterStrikeTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Blow, Hang, Kick, Punch, Vector}
-  alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Turn}
+  alias Wyram.Character.{Body, Hit, Input, Posture, State, Step, Strike, Turn}
   alias Wyram.TestTerrain
 
   # Remembers every hit and does nothing about it.
@@ -270,7 +270,7 @@ defmodule Wyram.CharacterStrikeTest do
         %{me | velocity: {0.0, 0.0, -9.0}, action: @slide}
 
       :crawl ->
-        elem(Wyram.Character.Posture.change(me, :prone), 0)
+        elem(Posture.change(me, :prone), 0)
 
       :rope ->
         %{
