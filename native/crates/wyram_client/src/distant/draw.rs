@@ -1,29 +1,95 @@
 //! GPU resources for distant tiles.
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::num::NonZeroU32;
+use std::ops::Range;
 
 use glam::{Mat4, Vec3};
 use wyram_core::worldgen::TILE_CELLS;
 
 use super::coverage::Coverage;
 use super::ground::{self, Heights};
-use super::mesh::{Quad, TileMesh, TileVertex};
-use super::place::{SIDE, TileKey, ring};
+#[cfg(diagnostics)]
+use super::loose;
+use super::mesh::TileMesh;
+use super::packed::{self, Record};
+#[cfg(diagnostics)]
+use super::place::ring;
+use super::place::{SIDE, TileKey};
 use super::top::{self, Tops};
+use crate::facing::{self, Groups};
 use crate::frustum::{Frustum, distance_squared, nearest_first};
 use crate::light;
+use crate::pages::{Kind, Pages};
+use crate::rooms::Place;
 #[cfg(test)]
 use crate::world::Vertex;
 
+/// Where the graphics card finds the faces of a tile.
+enum Faces {
+    /// The tile and then its faces, as in `packed.rs`.
+    Packed(Place),
+    #[cfg(diagnostics)]
+    Loose(crate::gpu::Buffer),
+}
+
 struct Buffers {
-    vertices: crate::gpu::Buffer,
+    faces: Faces,
+    groups: Groups,
     solid: u32,
     liquid: u32,
     low: [f32; 3],
     high: [f32; 3],
 }
 
+impl Buffers {
+    /// Draws some of the quads with the pipeline that is set.
+    fn draw(
+        &self,
+        pass: &mut crate::gpu::RenderPass<'_>,
+        #[cfg_attr(not(diagnostics), expect(unused_variables))] key: &TileKey,
+        quads: Range<u32>,
+        (pages, bound): (&Pages, &mut Option<usize>),
+    ) {
+        match &self.faces {
+            Faces::Packed(place) => {
+                pages.bind(pass, place, bound);
+                let tile = place.start();
+                let first = tile + packed::FIRST + quads.start;
+                // The instance names the record of the tile.
+                let indices = 0..quads.len() as u32 * 6;
+                pass.draw_indexed(indices, first as i32 * 4, tile..tile + 1);
+            }
+            #[cfg(diagnostics)]
+            Faces::Loose(vertices) => {
+                pass.set_vertex_buffer(0, vertices.slice(..));
+                let ring = u32::from(ring(key[0]));
+                pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
+            }
+        }
+    }
+
+    #[cfg(diagnostics)]
+    fn bytes(&self) -> usize {
+        let quads = (self.solid + self.liquid) as usize;
+        match self.faces {
+            Faces::Packed(_) => (quads + packed::FIRST as usize) * size_of::<Record>(),
+            Faces::Loose(_) => quads * size_of::<loose::Quad>(),
+        }
+    }
+}
+
 pub struct Renderer {
+    /// Where the faces of tiles are.
+    pub pages: Pages,
+    /// Whether tiles keep whole corners instead, to compare the two.
+    #[cfg(diagnostics)]
+    pub loose: bool,
+    /// Whether to leave out faces that point away from the eye.
+    #[cfg(diagnostics)]
+    pub facing: bool,
+    #[cfg(diagnostics)]
+    loose_pipelines: [crate::gpu::RenderPipeline; 2],
     solid: crate::gpu::RenderPipeline,
     liquid: crate::gpu::RenderPipeline,
     view: crate::gpu::Buffer,
@@ -44,6 +110,8 @@ pub struct Renderer {
 /// how high the ground is. They stay the same when the engine announces another world.
 pub struct Shared {
     pub layout: wgpu::BindGroupLayout,
+    /// Tiles or chunks with their faces, for group `FACES`.
+    pub faces: wgpu::BindGroupLayout,
     /// The ring that owns each column.
     owners: crate::gpu::Texture,
     /// The marks of loaded chunks, four times 32 for each column.
@@ -52,6 +120,20 @@ pub struct Shared {
     /// The highest ground in each tile of `heights`.
     tops: RefCell<Tops>,
 }
+
+/// Buffers for the records of tiles or chunks.
+pub fn records(label: &'static str, layout: &wgpu::BindGroupLayout) -> Kind {
+    Kind {
+        label,
+        unit: size_of::<Record>() as u32,
+        // 8 MiB. The faces of the usual view fill one for chunks, and two or three for tiles.
+        size: NonZeroU32::new(1 << 19).unwrap(),
+        group: Some((FACES, layout.clone())),
+    }
+}
+
+/// The group of the faces in every pipeline that draws tiles or chunks. See `faces.wgsl`.
+const FACES: u32 = 3;
 
 /// Tiles along each side of the texture of heights.
 const TILES: i32 = ground::SIDE / TILE_CELLS;
@@ -77,6 +159,19 @@ impl Shared {
         };
         Self {
             layout: layout(device),
+            faces: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("Packed faces layout"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(size_of::<Record>() as u64),
+                    },
+                    count: None,
+                }],
+            }),
             owners: texture("Distant owners", SIDE, wgpu::TextureFormat::R8Uint),
             marks: texture("Drawn chunks", SIDE, wgpu::TextureFormat::Rgba32Uint),
             heights: texture(
@@ -211,22 +306,23 @@ impl Renderer {
                 },
             ],
         });
-        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Distant pipeline layout"),
-            bind_group_layouts: &[Some(layout), Some(paint), Some(light)],
-            immediate_size: 0,
-        });
-        let source = [super::COVERAGE, include_str!("far.wgsl")].concat();
+        let groups = [Some(layout), Some(paint), Some(light), Some(&shared.faces)];
+        let source = [super::COVERAGE, include_str!("far.wgsl"), super::LOOSE].concat();
         let shader = light::shader(device, "Distant shader", &source);
-        let pipeline = |liquid: bool| {
+        let pipeline = |liquid: bool, entry, groups: &[_], buffers: &[_]| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Distant pipeline layout"),
+                bind_group_layouts: groups,
+                immediate_size: 0,
+            });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Distant pipeline"),
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(entry),
                     compilation_options: Default::default(),
-                    buffers: &[Some(TileVertex::layout())],
+                    buffers,
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -256,8 +352,18 @@ impl Renderer {
             })
         };
         Self {
-            solid: pipeline(false),
-            liquid: pipeline(true),
+            pages: Pages::new(records("Distant tiles", &shared.faces)),
+            #[cfg(diagnostics)]
+            loose: loose::wanted(),
+            #[cfg(diagnostics)]
+            facing: facing::wanted(),
+            #[cfg(diagnostics)]
+            loose_pipelines: [false, true].map(|liquid| {
+                let corners = Some(loose::TileVertex::layout());
+                pipeline(liquid, "vs_loose", &groups[..3], &[corners])
+            }),
+            solid: pipeline(false, "vs_main", &groups, &[]),
+            liquid: pipeline(true, "vs_main", &groups, &[]),
             view,
             group,
             indices: crate::quads::Indices::default(),
@@ -277,30 +383,63 @@ impl Renderer {
         key: TileKey,
         mesh: &TileMesh,
     ) {
-        self.remove(&key);
+        // An old tile keeps its room until the new one has its own.
+        let old = self.take(&key);
+        self.add(device, queue, key, mesh);
+        if let Some(Faces::Packed(place)) = old {
+            self.pages.give(place);
+        }
+    }
+
+    fn add(
+        &mut self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+        key: TileKey,
+        mesh: &TileMesh,
+    ) {
         let quads = mesh.solid.len() + mesh.liquid.len();
         if quads == 0 {
             return;
         }
-        let vertices = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("Distant tile"),
-            size: (quads * size_of::<Quad>()) as u64,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let solid = bytemuck::cast_slice(&mesh.solid);
-        queue.write_buffer(&vertices, 0, solid);
-        queue.write_buffer(
-            &vertices,
-            solid.len() as u64,
-            bytemuck::cast_slice(&mesh.liquid),
-        );
+        #[cfg(diagnostics)]
+        let buffer = |parts: [&[u8]; 2]| {
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Distant tile"),
+                size: parts.iter().map(|part| part.len() as u64).sum(),
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let mut at = 0;
+            for part in parts {
+                queue.write_buffer(&buffer, at, part);
+                at += part.len() as u64;
+            }
+            buffer
+        };
+        let mut packed = || {
+            let [solid, liquid] =
+                [&mesh.solid, &mesh.liquid].map(|part| bytemuck::cast_slice(part));
+            let tile = bytemuck::bytes_of(&mesh.tile);
+            Faces::Packed(self.pages.put(device, queue, &[tile, solid, liquid]))
+        };
+        #[cfg(diagnostics)]
+        let faces = if self.loose {
+            let corners = [&mesh.solid, &mesh.liquid].map(|part| {
+                part.iter()
+                    .map(|face| loose::quad(mesh.tile, *face))
+                    .collect()
+            });
+            let [solid, liquid]: [Vec<loose::Quad>; 2] = corners;
+            let [solid, liquid] = [&solid, &liquid].map(|part| bytemuck::cast_slice(part));
+            Faces::Loose(buffer([solid, liquid]))
+        } else {
+            packed()
+        };
+        #[cfg(not(diagnostics))]
+        let faces = packed();
         self.indices
             .reserve(device, queue, quads as u32, "Distant quad indices");
-        #[cfg(diagnostics)]
-        {
-            self.bytes += quads * size_of::<Quad>();
-        }
         let width = (key[0] * wyram_core::worldgen::TILE_CELLS) as f32;
         let corner = |offset: f32, y: f32| {
             [
@@ -311,26 +450,36 @@ impl Renderer {
         };
         let (low, high) = (corner(0.0, mesh.low), corner(1.0, mesh.high));
         self.changed.push([low, high]);
-        self.tiles.insert(
-            key,
-            Buffers {
-                vertices,
-                solid: mesh.solid.len() as u32,
-                liquid: mesh.liquid.len() as u32,
-                low,
-                high,
-            },
-        );
+        let tile = Buffers {
+            faces,
+            groups: mesh.groups,
+            solid: mesh.solid.len() as u32,
+            liquid: mesh.liquid.len() as u32,
+            low,
+            high,
+        };
+        #[cfg(diagnostics)]
+        {
+            self.bytes += tile.bytes();
+        }
+        self.tiles.insert(key, tile);
     }
 
     pub fn remove(&mut self, key: &TileKey) {
+        if let Some(Faces::Packed(place)) = self.take(key) {
+            self.pages.give(place);
+        }
+    }
+
+    /// Forgets a tile, but not yet the room of its faces.
+    fn take(&mut self, key: &TileKey) -> Option<Faces> {
+        let tile = self.tiles.remove(key)?;
         #[cfg(diagnostics)]
-        if let Some(tile) = self.tiles.get(key) {
-            self.bytes -= (tile.solid + tile.liquid) as usize * size_of::<Quad>();
+        {
+            self.bytes -= tile.bytes();
         }
-        if let Some(tile) = self.tiles.remove(key) {
-            self.changed.push([tile.low, tile.high]);
-        }
+        self.changed.push([tile.low, tile.high]);
+        Some(tile.faces)
     }
 
     #[cfg(diagnostics)]
@@ -394,11 +543,9 @@ impl Renderer {
         let shown = self.tiles.iter();
         let shown = shown.filter(|(key, tile)| !quads(tile).is_empty() && coverage.shows(key));
         let shown = shown.map(|(key, tile)| ([tile.low, tile.high], (key, tile)));
+        let mut bound = None;
         for (key, tile) in reach.nearest_first(shown) {
-            let quads = quads(tile);
-            pass.set_vertex_buffer(0, tile.vertices.slice(..));
-            let ring = u32::from(ring(key[0]));
-            pass.draw_indexed(quads.start * 6..quads.end * 6, 0, ring..ring + 1);
+            tile.draw(pass, key, quads(tile), (&self.pages, &mut bound));
         }
     }
 
@@ -425,25 +572,36 @@ impl Renderer {
         self.indices.bind(pass);
         #[cfg(diagnostics)]
         let mut drawn = [0; 2];
-        for (pipeline, liquid) in [(&self.solid, false), (&self.liquid, true)] {
+        let mut bound = None;
+        let pipelines = [&self.solid, &self.liquid];
+        #[cfg(diagnostics)]
+        let pipelines = if self.loose {
+            self.loose_pipelines.each_ref()
+        } else {
+            pipelines
+        };
+        for (pipeline, liquid) in pipelines.into_iter().zip([false, true]) {
             pass.set_pipeline(pipeline);
             for (key, tile) in &visible {
-                let range = if liquid {
-                    tile.solid * 6..(tile.solid + tile.liquid) * 6
+                let runs = if liquid {
+                    facing::all(tile.solid..tile.solid + tile.liquid)
                 } else {
-                    0..tile.solid * 6
+                    tile.groups.runs(eye.into())
                 };
-                if range.is_empty() {
-                    continue;
-                }
                 #[cfg(diagnostics)]
-                {
-                    drawn[0] += 1;
-                    drawn[1] += range.len() / 6;
+                let runs = if self.facing || liquid {
+                    runs
+                } else {
+                    facing::all(0..tile.solid)
+                };
+                for quads in runs.into_iter().filter(|quads| !quads.is_empty()) {
+                    #[cfg(diagnostics)]
+                    {
+                        drawn[0] += 1;
+                        drawn[1] += quads.len();
+                    }
+                    tile.draw(pass, key, quads, (&self.pages, &mut bound));
                 }
-                pass.set_vertex_buffer(0, tile.vertices.slice(..));
-                let ring = u32::from(ring(key[0]));
-                pass.draw_indexed(range, 0, ring..ring + 1);
             }
         }
         #[cfg(diagnostics)]

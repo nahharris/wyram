@@ -114,10 +114,6 @@ fn closes_crack(
     p: [usize; 3],
     face: usize,
 ) -> bool {
-    let solid = |id: u16| {
-        let block = descriptors.get(id);
-        id != 0 && block.liquid == 0 && block.opacity == 255 && descriptors.shapes.get(id).is_none()
-    };
     let side = CHUNK_SIDE as i32;
     let open = |y: i32| {
         let chunk = match y.div_euclid(side) {
@@ -126,7 +122,7 @@ fn closes_crack(
             _ => neighbors[3],
         };
         let place = [p[0], y.rem_euclid(side) as usize, p[2]];
-        chunk.is_some_and(|chunk| !solid(read(chunk, place)))
+        chunk.is_some_and(|chunk| !descriptors.hides(read(chunk, place)))
     };
     // Above and below, the next block is already known to be solid.
     let (first, way) = match face {
@@ -135,7 +131,7 @@ fn closes_crack(
         _ => (1, 1),
     };
     let y = p[1] as i32;
-    solid(read(data, p)) && (first..first + SKIRT).any(|step| open(y + step * way))
+    descriptors.hides(read(data, p)) && (first..first + SKIRT).any(|step| open(y + step * way))
 }
 
 /// Equal cells of one layer that form a larger rectangle become one quad.

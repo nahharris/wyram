@@ -20,6 +20,7 @@ import Trace
 import Bounce
 import Sweep
 import Ray
+import Sight
 import Swing
 import Rope
 import Shots
@@ -66,6 +67,8 @@ run_cmd do
                ``Near.keepBound, ``Near.keepAfterMove, ``Near.keepCurrent,
                ``Groups.rockBetween, ``Groups.chasmsStayClear, ``Groups.placesExist,
                ``Halls.within, ``Halls.walls, ``Halls.turned, ``Halls.island_holds,
+               ``Sight.across, ``Sight.Rooms.found, ``Sight.Search.finds, ``Sight.firstBlockIsDrawn,
+               ``Sight.anExample,
                ``Liquid.stillMeans, ``Liquid.stays, ``Liquid.quiet, ``Liquid.waterStays,
                ``Liquid.noSource,
                ``Submerged.takenOut, ``Submerged.stands, ``Submerged.givesBack,

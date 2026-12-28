@@ -89,8 +89,14 @@ defmodule Wyram.Engine.DistantTerrain do
 
   def new(near, count), do: %__MODULE__{rings: rings(near, count)}
 
+  defp plan(near, count, detail) when detail > near and count > 0,
+    do: [{1, 0, detail} | rings(detail, count)]
+
+  defp plan(near, count, _detail), do: rings(near, count)
+
   @doc "Changes the view distance. Tiles stay until the next `move/2` finds them unneeded."
-  def resize(stream, near, count), do: %{stream | rings: rings(near, count), center: nil}
+  def resize(stream, near, count, detail \\ nil),
+    do: %{stream | rings: plan(near, count, detail || near), center: nil}
 
   @doc "Tiles needed around a chunk column, nearest first."
   @spec keys({integer(), integer()}, [ring()]) :: [key()]
@@ -118,6 +124,14 @@ defmodule Wyram.Engine.DistantTerrain do
     sent = MapSet.new(kept)
     busy = for {_, %{keys: keys}} <- stream.tasks, key <- keys, into: MapSet.new(), do: key
     pending = Enum.reject(wanted, &(MapSet.member?(sent, &1) or MapSet.member?(busy, &1)))
+
+    # In flight, fill newly exposed ground before refining places already covered.
+    # Keep the nearest tiles first within each ring and on initial load.
+    pending =
+      if match?([{1, _, _} | _], stream.rings) and MapSet.size(sent) > 0,
+        do: Enum.sort_by(pending, &elem(&1, 0), :desc),
+        else: pending
+
     outdated = Enum.filter(stream.outdated, &MapSet.member?(sent, &1))
 
     {%{stream | center: center, pending: pending, sent: sent, outdated: outdated}, forgotten}
@@ -155,7 +169,7 @@ defmodule Wyram.Engine.DistantTerrain do
 
   defp busy?(stream, key), do: Enum.any?(stream.tasks, fn {_, %{keys: keys}} -> key in keys end)
 
-  @doc "Starts bounded tasks for the nearest missing tiles, then for outdated ones."
+  @doc "Starts bounded tasks for missing tiles, then for outdated ones."
   def dispatch(stream, fetch \\ &generate/2)
   def dispatch(%{pending: [], outdated: []} = stream, _), do: stream
 
@@ -163,7 +177,13 @@ defmodule Wyram.Engine.DistantTerrain do
     do: stream
 
   def dispatch(stream, fetch) do
-    queue = if stream.pending == [], do: :outdated, else: :pending
+    # A long flight can keep the initial queue busy past the refresh deadline.
+    queue =
+      if stream.outdated == [] or
+           (stream.pending != [] and not match?([{1, _, _} | _], stream.rings)),
+         do: :pending,
+         else: :outdated
+
     [{cell, _, _} | _] = keys = Map.fetch!(stream, queue)
 
     batch =
@@ -190,11 +210,13 @@ defmodule Wyram.Engine.DistantTerrain do
 
       {_, tasks} ->
         Process.demonitor(ref, [:flush])
-        wanted = MapSet.new(keys(stream.center, stream.rings))
 
         tiles =
-          Enum.filter(tiles, fn {key, _} ->
-            MapSet.member?(wanted, key) or MapSet.member?(stream.sent, key)
+          Enum.filter(tiles, fn {{cell, _, _} = key, _} ->
+            ring = List.keyfind(stream.rings, cell, 0)
+
+            MapSet.member?(stream.sent, key) or
+              (ring != nil and within?(ring, extent(key, stream.center), @prepare))
           end)
 
         sent = Enum.reduce(tiles, stream.sent, fn {key, _}, sent -> MapSet.put(sent, key) end)

@@ -11,13 +11,15 @@ use crate::world::Vertex;
 use wyram_core::CHUNK_SIDE;
 
 mod plan;
-use plan::{Frame, MAPS, Patch, Plan, STEADY};
+use plan::{Frame, MAPS, Patch, Plan, SQUARE, SQUARES, STEADY, Squares};
 
 const SIDE: u32 = 2048;
+const _: () = assert!(SIDE == SQUARE * SQUARES as u32);
 /// Half the width of each box seen from the sun, in blocks.
 const SUN_BOXES: [f32; 4] = [24.0, 90.0, 350.0, 1600.0];
-// Cover all 13 retained chunk radii, including the snap to whole texels.
-// One water texel spans half a block. Distant faces carry their own depth.
+// Keep the original maps through radius 11. Above that, double the extent so water
+// texels still line up with blocks. Even 19 chunks (18 retained plus the eye chunk)
+// and 16 blocks of snapping fit before skylight starts fading at 80% of the half-width.
 const OVERHEAD_BOX: f32 = 256.0;
 /// The map seen from above comes after those seen from the sun.
 const OVERHEAD: usize = SUN_BOXES.len();
@@ -82,7 +84,7 @@ fn last_map(eye: Vec3) -> Mat4 {
 }
 
 /// Turns the world into the space of each map. Maps that keep their land move in longer steps.
-fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
+fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, near: i32, kept: bool) -> [Mat4; MAPS] {
     let sun = Mat4::look_to_rh(Vec3::ZERO, -toward, Vec3::Y);
     let down = Mat4::look_to_rh(Vec3::ZERO, Vec3::NEG_Y, Vec3::Z);
     std::array::from_fn(|i| {
@@ -95,7 +97,12 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
             let center = eye + ahead * half * 0.6;
             return fitted(sun, center, *half, texels, [DEPTH; 2]);
         }
-        fitted(down, eye, OVERHEAD_BOX, texels, [CEILING, DEPTH])
+        let half = if near > 11 {
+            OVERHEAD_BOX * 2.0
+        } else {
+            OVERHEAD_BOX
+        };
+        fitted(down, eye, half, texels, [CEILING, DEPTH])
     })
 }
 
@@ -103,7 +110,8 @@ fn maps(eye: Vec3, ahead: Vec3, toward: Vec3, kept: bool) -> [Mat4; MAPS] {
 /// A map that keeps its land waits for a whole step, and this part goes on texel by texel as if
 /// the map had followed. So shadows change from one map to the next where they always did.
 fn asides(drawn: &[Mat4; MAPS], eye: Vec3, ahead: Vec3, toward: Vec3) -> [[f32; 4]; OVERHEAD] {
-    let smooth = maps(eye, ahead, toward, false);
+    // How far chunks are loaded only matters for the map from above.
+    let smooth = maps(eye, ahead, toward, 0, false);
     std::array::from_fn(|map| {
         if map >= STEADY {
             return [0.0; 4];
@@ -123,14 +131,13 @@ pub fn around(places: impl Iterator<Item = [f32; 3]>) -> Option<[Vec3; 2]> {
 
 /// The texels of a map that a box in the world can fall on, with one more around them.
 fn patch(map: Mat4, [low, high]: [Vec3; 2]) -> Option<Patch> {
-    let corners = (0..8).map(|i| {
-        let corner = Vec3::select(glam::BVec3::new(i & 1 > 0, i & 2 > 0, i & 4 > 0), high, low);
-        let place = map.project_point3(corner);
-        (Vec2::new(place.x, -place.y) * 0.5 + 0.5) * SIDE as f32
-    });
-    let (first, last) = corners.fold((Vec2::MAX, Vec2::MIN), |(first, last), corner| {
-        (first.min(corner), last.max(corner))
-    });
+    Reach::new(map, false, false).patch(low, high)
+}
+
+/// The texels between two places in a map, which run from -1 to 1, with one more around them.
+fn texels(low: Vec2, high: Vec2) -> Option<Patch> {
+    let texel = |x: f32, y: f32| (Vec2::new(x, -y) * 0.5 + 0.5) * SIDE as f32;
+    let (first, last) = (texel(low.x, high.y), texel(high.x, low.y));
     let side = Vec2::splat(SIDE as f32);
     let first = (first.floor() - 1.0).clamp(Vec2::ZERO, side);
     let last = (last.ceil() + 1.0).clamp(Vec2::ZERO, side);
@@ -168,6 +175,8 @@ pub struct Reach {
     pub clear: bool,
     /// Whether land enters the map from near to far as the light sees it.
     ordered: bool,
+    /// The squares of the map that are drawn. The others already show the land.
+    squares: Squares,
 }
 
 impl Reach {
@@ -179,15 +188,43 @@ impl Reach {
             moving,
             clear,
             ordered: true,
+            squares: Squares::ALL,
         }
     }
 
-    /// The things whose boxes the map holds, those nearest to the light first. What they hide
+    /// The texels of the map that a box can fall on, with one more around them.
+    fn patch(&self, low: Vec3, high: Vec3) -> Option<Patch> {
+        let (center, half) = (((low + high) / 2.0).extend(1.0), (high - low) / 2.0);
+        let [x, y] = [self.rows[0], self.rows[1]].map(|row| {
+            let reach = row.truncate().abs().dot(half);
+            (row.dot(center) - reach, row.dot(center) + reach)
+        });
+        texels(Vec2::new(x.0, y.0), Vec2::new(x.1, y.1))
+    }
+
+    /// The squares of the map that a box can fall on.
+    fn squares(&self, low: [f32; 3], high: [f32; 3]) -> Squares {
+        if !self.touches(low, high) {
+            return Squares::NONE;
+        }
+        let patch = self.patch(low.into(), high.into());
+        patch.map_or(Squares::ALL, Squares::under)
+    }
+
+    /// Whether a box can fall on what is drawn.
+    fn draws(&self, low: [f32; 3], high: [f32; 3]) -> bool {
+        let drawn = |patch| self.squares.hold_part_of(patch);
+        self.touches(low, high)
+            && (self.squares == Squares::ALL
+                || self.patch(low.into(), high.into()).is_none_or(drawn))
+    }
+
+    /// The things whose boxes fall on what is drawn, those nearest to the light first. What they hide
     /// is then never drawn.
     pub fn nearest_first<T>(&self, things: impl Iterator<Item = ([[f32; 3]; 2], T)>) -> Vec<T> {
         let depth = self.rows[2];
         let mut held: Vec<_> = things
-            .filter(|([low, high], _)| self.touches(*low, *high))
+            .filter(|([low, high], _)| self.draws(*low, *high))
             .map(|([low, high], thing)| {
                 let (low, high) = (Vec3::from(low), Vec3::from(high));
                 let nearest = depth.dot(((low + high) / 2.0).extend(1.0))
@@ -342,6 +379,8 @@ pub struct Light {
     /// All layers of the maps and of the kept land, to copy the one into the other.
     textures: [crate::gpu::Texture; 2],
     restore: crate::gpu::RenderPipeline,
+    /// Empties a part of a map before its land is drawn again.
+    empty: crate::gpu::RenderPipeline,
     evening: Evening,
     evening_due: bool,
     /// A box around all things that move and throw a shadow.
@@ -351,21 +390,35 @@ pub struct Light {
     /// Light from blocks that glow, and where it comes from.
     glow: [crate::gpu::Texture; 2],
     glows: bool,
-    /// For things made of `Vertex` alone and for distant terrain.
-    sun: [crate::gpu::RenderPipeline; 2],
-    overhead: [crate::gpu::RenderPipeline; 2],
+    /// For things made of `Vertex` alone, for solid chunks and for distant terrain.
+    sun: [crate::gpu::RenderPipeline; 3],
+    overhead: [crate::gpu::RenderPipeline; 3],
+    /// For clear faces of chunks and for distant terrain.
     water: [crate::gpu::RenderPipeline; 2],
+    /// Whether solid chunks are made of `Vertex` too.
+    #[cfg(any(test, diagnostics))]
+    pub loose_chunks: bool,
+    /// Whether tiles keep whole corners, and the last pipeline of each pair for those.
+    #[cfg(diagnostics)]
+    pub loose: bool,
+    #[cfg(diagnostics)]
+    loose_pipelines: [crate::gpu::RenderPipeline; 3],
     /// Color and height of the topmost water.
     water_views: [crate::gpu::TextureView; 2],
     eye_liquid: Option<glow::Liquid>,
     /// How far chunks, heights of the ground and all land reach, in blocks.
     depths: [f32; 3],
+    near: i32,
     /// The highest ground, and how far all chunks around the eye are drawn, in blocks.
     free: [f32; 2],
     /// Whether the nearest maps keep their land while nothing changes it. Without it they draw it
     /// in every frame and move texel by texel, as before. Set it before the first frame.
     #[cfg(diagnostics)]
     pub keeping: bool,
+    /// Whether maps that stay in place draw only the squares in which land has changed. Without it
+    /// they draw everything again.
+    #[cfg(diagnostics)]
+    pub parts: bool,
     /// Whether land enters the maps from near to far. Without it, the order is that of a hash map.
     #[cfg(diagnostics)]
     pub ordered: bool,
@@ -373,9 +426,51 @@ pub struct Light {
     /// that stays behind would be found.
     #[cfg(test)]
     pub forgetful: bool,
+    /// How many times a map has drawn only a part of its land.
+    #[cfg(test)]
+    pub drawn_parts: std::cell::Cell<usize>,
     /// How far beside their place the shadows of the sun are looked up, in texels of each map.
     #[cfg(test)]
     pub nudge: [f32; 2],
+}
+
+/// Where a pipeline that draws from the light finds the corners of faces.
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Vertices,
+    /// Solid chunks keep whole faces, see `chunk_faces.rs`.
+    Chunks,
+    /// Tiles of distant terrain do too, see `distant/packed.rs`.
+    Tiles,
+    #[cfg(diagnostics)]
+    Loose,
+}
+
+impl Source {
+    /// Whether this is distant terrain, which gives way to chunks.
+    fn far(self) -> bool {
+        !matches!(self, Self::Vertices | Self::Chunks)
+    }
+
+    /// Where the shader starts, with these for vertices and chunks.
+    fn entry(self, [vertices, chunks]: [&'static str; 2]) -> &'static str {
+        match self {
+            Self::Vertices => vertices,
+            Self::Chunks => chunks,
+            Self::Tiles => "vs_far",
+            #[cfg(diagnostics)]
+            Self::Loose => "vs_loose",
+        }
+    }
+
+    fn buffers(self) -> Vec<Option<wgpu::VertexBufferLayout<'static>>> {
+        match self {
+            Self::Vertices => vec![Some(Vertex::layout())],
+            Self::Chunks | Self::Tiles => Vec::new(),
+            #[cfg(diagnostics)]
+            Self::Loose => vec![Some(crate::distant::loose::TileVertex::layout())],
+        }
+    }
 }
 
 impl Light {
@@ -400,7 +495,12 @@ impl Light {
             format: FORMAT,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
-                | wgpu::TextureUsages::COPY_DST,
+                | wgpu::TextureUsages::COPY_DST
+                | if cfg!(test) {
+                    wgpu::TextureUsages::COPY_SRC
+                } else {
+                    wgpu::TextureUsages::empty()
+                },
             view_formats: &[],
         });
         let kept_land = device.create_texture(&wgpu::TextureDescriptor {
@@ -656,61 +756,69 @@ impl Light {
                 (view, group)
             })
             .collect();
-        let restore = {
+        let [restore, empty] = {
             let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("Kept shadow shader"),
                 source: wgpu::ShaderSource::Wgsl(include_str!("kept.wgsl").into()),
             });
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("Kept shadow layout"),
-                bind_group_layouts: &[Some(&kept_layout)],
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("Kept shadow pipeline"),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_main"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("fs_main"),
-                    compilation_options: Default::default(),
-                    targets: &[],
-                }),
-                primitive: wgpu::PrimitiveState::default(),
-                // Whatever was drawn there gives way to the kept land.
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: FORMAT,
-                    depth_write_enabled: Some(true),
-                    depth_compare: Some(wgpu::CompareFunction::Always),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: Default::default(),
-                multiview_mask: None,
-                cache: None,
+            [Some("fs_main"), None].map(|entry| {
+                let group = entry.map(|_| &kept_layout);
+                let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                    label: Some("Kept shadow layout"),
+                    bind_group_layouts: &[group],
+                    immediate_size: 0,
+                });
+                device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                    label: Some("Kept shadow pipeline"),
+                    layout: Some(&layout),
+                    vertex: wgpu::VertexState {
+                        module: &shader,
+                        entry_point: Some(if entry.is_some() {
+                            "vs_main"
+                        } else {
+                            "vs_empty"
+                        }),
+                        compilation_options: Default::default(),
+                        buffers: &[],
+                    },
+                    fragment: entry.map(|entry| wgpu::FragmentState {
+                        module: &shader,
+                        entry_point: Some(entry),
+                        compilation_options: Default::default(),
+                        targets: &[],
+                    }),
+                    primitive: wgpu::PrimitiveState::default(),
+                    // Whatever was drawn there gives way to the kept land, or to nothing.
+                    depth_stencil: Some(wgpu::DepthStencilState {
+                        format: FORMAT,
+                        depth_write_enabled: Some(true),
+                        depth_compare: Some(wgpu::CompareFunction::Always),
+                        stencil: Default::default(),
+                        bias: Default::default(),
+                    }),
+                    multisample: Default::default(),
+                    multiview_mask: None,
+                    cache: None,
+                })
             })
         };
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("Shadow shader"),
             source: wgpu::ShaderSource::Wgsl(
-                [crate::distant::COVERAGE, include_str!("shadow.wgsl")]
-                    .concat()
-                    .into(),
+                [
+                    crate::distant::COVERAGE,
+                    include_str!("chunk_faces.wgsl"),
+                    include_str!("shadow.wgsl"),
+                    crate::distant::LOOSE,
+                ]
+                .concat()
+                .into(),
             ),
         });
-        let vertices = |far| {
-            if far {
-                crate::distant::TileVertex::layout()
-            } else {
-                Vertex::layout()
-            }
-        };
-        let pipeline = |overhead: bool, far: bool| {
+        let faces = &shared.faces;
+        let packed = [Source::Chunks, Source::Tiles];
+        let pipeline = |overhead: bool, source: Source| {
+            let far = source.far();
             let entry = match (overhead, far) {
                 (false, false) => None,
                 (false, true) => Some("fs_far"),
@@ -719,7 +827,12 @@ impl Light {
             };
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Shadow layout"),
-                bind_group_layouts: &[far.then_some(distant), Some(&map_layout)],
+                bind_group_layouts: &[
+                    far.then_some(distant),
+                    Some(&map_layout),
+                    None,
+                    packed.contains(&source).then_some(faces),
+                ],
                 immediate_size: 0,
             });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -727,13 +840,13 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some(match (overhead, far) {
-                        (_, true) => "vs_far",
-                        (true, false) => "vs_near_overhead",
-                        (false, false) => "vs_near",
-                    }),
+                    entry_point: Some(source.entry(if overhead {
+                        ["vs_near_overhead", "vs_chunk_overhead"]
+                    } else {
+                        ["vs_near", "vs_chunk"]
+                    })),
                     compilation_options: Default::default(),
-                    buffers: &[Some(vertices(far))],
+                    buffers: &source.buffers(),
                 },
                 fragment: entry.map(|entry| wgpu::FragmentState {
                     module: &shader,
@@ -762,12 +875,24 @@ impl Light {
         let shader = crate::paint::shader(
             device,
             "Water from above",
-            &[crate::distant::COVERAGE, include_str!("water.wgsl")].concat(),
+            &[
+                crate::distant::COVERAGE,
+                include_str!("water.wgsl"),
+                crate::distant::LOOSE,
+            ]
+            .concat(),
         );
-        let water = [false, true].map(|far| {
+        // Only clear faces are drawn here, and those of chunks keep whole corners.
+        let water = |source: Source| {
+            let far = source.far();
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Water layout"),
-                bind_group_layouts: &[far.then_some(distant), Some(paint), Some(&map_layout)],
+                bind_group_layouts: &[
+                    far.then_some(distant),
+                    Some(paint),
+                    Some(&map_layout),
+                    packed.contains(&source).then_some(faces),
+                ],
                 immediate_size: 0,
             });
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -775,9 +900,9 @@ impl Light {
                 layout: Some(&layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(source.entry(["vs_near"; 2])),
                     compilation_options: Default::default(),
-                    buffers: &[Some(vertices(far))],
+                    buffers: &source.buffers(),
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
@@ -797,25 +922,38 @@ impl Light {
                 multiview_mask: None,
                 cache: None,
             })
-        });
+        };
+        let all = [Source::Vertices, Source::Chunks, Source::Tiles];
         Self {
-            water,
+            water: [Source::Vertices, Source::Tiles].map(water),
+            #[cfg(any(test, diagnostics))]
+            loose_chunks: crate::quads::loose_wanted(),
+            #[cfg(diagnostics)]
+            loose: crate::distant::loose::wanted(),
+            #[cfg(diagnostics)]
+            loose_pipelines: [
+                pipeline(false, Source::Loose),
+                pipeline(true, Source::Loose),
+                water(Source::Loose),
+            ],
             water_views,
             eye_liquid: None,
             depths: [0.0; 3],
+            near: 0,
             free: [f32::MAX, 0.0],
-            sun: [false, true].map(|far| pipeline(false, far)),
-            overhead: [false, true].map(|far| pipeline(true, far)),
+            sun: all.map(|source| pipeline(false, source)),
+            overhead: all.map(|source| pipeline(true, source)),
             layout,
             group,
             uniform,
             maps,
             plan: Plan::new(Mat4::IDENTITY),
-            frame: Frame::default(),
+            frame: Frame::NOTHING,
             asides: [[0.0; 4]; OVERHEAD],
             kept,
             textures: [texture, kept_land],
             restore,
+            empty,
             evening: Evening::default(),
             evening_due: false,
             moving: None,
@@ -825,25 +963,36 @@ impl Light {
             #[cfg(diagnostics)]
             ordered: true,
             #[cfg(diagnostics)]
+            parts: true,
+            #[cfg(diagnostics)]
             keeping: true,
             #[cfg(test)]
             nudge: [0.0; 2],
             #[cfg(test)]
             forgetful: false,
+            #[cfg(test)]
+            drawn_parts: Default::default(),
         }
     }
 
-    /// Call this after land in a box has appeared, changed or gone. Only the maps that hold it
-    /// draw their land again.
+    /// Call this after land in a box has appeared, changed or gone. Only the maps that hold it draw
+    /// their land again, and only in the squares that it can fall on.
     pub fn changed(&mut self, low: [f32; 3], high: [f32; 3]) {
         #[cfg(test)]
         if self.forgetful {
             return;
         }
-        let keeps = self.keeps();
-        let holds = |map: &Mat4| !keeps || Reach::new(*map, false, false).touches(low, high);
+        let (keeps, parts) = (self.keeps(), self.parts());
+        let holds = |map: &Mat4| {
+            let squares = Reach::new(*map, false, false).squares(low, high);
+            if !keeps || !parts && !squares.is_empty() {
+                Squares::ALL
+            } else {
+                squares
+            }
+        };
         self.plan.changed(holds);
-        self.evening.drawn &= !holds(&self.evening.matrix);
+        self.evening.drawn &= holds(&self.evening.matrix).is_empty();
     }
 
     /// Call this when a frame was prepared and then not drawn. The maps were told to move and
@@ -857,6 +1006,14 @@ impl Light {
     fn keeps(&self) -> bool {
         #[cfg(diagnostics)]
         return self.keeping;
+        #[cfg(not(diagnostics))]
+        true
+    }
+
+    /// Whether maps that stay in place draw only what has changed.
+    fn parts(&self) -> bool {
+        #[cfg(diagnostics)]
+        return self.parts;
         #[cfg(not(diagnostics))]
         true
     }
@@ -888,7 +1045,8 @@ impl Light {
 
     /// Tells how far chunks, heights of the ground and all land reach. While these are 0, as
     /// without distant terrain, every place counts as open.
-    pub fn set_depths(&mut self, depths: [f32; 3]) {
+    pub fn set_depths(&mut self, near: i32, depths: [f32; 3]) {
+        self.near = near;
         self.depths = depths;
     }
 
@@ -938,7 +1096,7 @@ impl Light {
             Vec3::ZERO
         };
         let kept = self.keeps();
-        let wanted = maps(eye, ahead, mood.toward, kept);
+        let wanted = maps(eye, ahead, mood.toward, self.near, kept);
         // The nearest maps are where they should be in every frame.
         let moving = self.moving;
         let patches =
@@ -1038,6 +1196,54 @@ impl Light {
         uniform
     }
 
+    /// The depth of every texel of every map.
+    #[cfg(test)]
+    pub fn depths_of_maps(
+        &self,
+        device: &crate::gpu::Device,
+        queue: &crate::gpu::Queue,
+    ) -> Vec<Vec<u32>> {
+        let extent = wgpu::Extent3d {
+            width: SIDE,
+            height: SIDE,
+            depth_or_array_layers: 1,
+        };
+        let copy = |layer| {
+            let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Depths of a map"),
+                size: u64::from(SIDE * SIDE * 4),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = device.create_command_encoder(&Default::default());
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d {
+                        x: 0,
+                        y: 0,
+                        z: layer,
+                    },
+                    ..self.textures[0].as_image_copy()
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(SIDE * 4),
+                        rows_per_image: None,
+                    },
+                },
+                extent,
+            );
+            queue.submit([encoder.finish()]);
+            buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+            device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let bytes = buffer.slice(..).get_mapped_range().unwrap();
+            bytemuck::cast_slice(&bytes).to_vec()
+        };
+        (0..MAPS as u32).map(copy).collect()
+    }
+
     /// Draws every map again in the next frame. From then on, the order in which they take turns
     /// no longer depends on how the land was loaded.
     #[cfg(test)]
@@ -1064,11 +1270,13 @@ impl Light {
         }
     }
 
-    /// Draws what blocks the light into the maps that need it: first what uses `Vertex` alone, then
-    /// distant terrain, which binds its own group 0. Water, which only colors the light, has a
-    /// map of its own. A nearest map draws its land into a layer that it keeps. The map itself
-    /// starts from a copy of that, and in every frame gets back the part where things that move
-    /// were drawn the last time, before they are drawn again.
+    /// Draws what blocks the light into the maps that need it: first solid chunks, then what moves,
+    /// then distant terrain, which binds its own group 0. Water, which only colors the light, has a
+    /// map of its own. Where only some squares are due, they are emptied, and all land that can fall
+    /// on them is drawn. Its shadow in the other squares is there already, and a map holds the same
+    /// whether a face is drawn once or twice. A nearest map draws its land into a layer that it
+    /// keeps. The map itself starts from a copy of that, and in every frame gets back the part where
+    /// things that move were drawn the last time, before they are drawn again.
     pub fn cast(
         &self,
         recorder: Recorder<'_>,
@@ -1079,21 +1287,66 @@ impl Light {
         let matrices = self.matrices();
         let encoder = recorder.encoder;
         for (i, map) in self.maps.iter().enumerate() {
-            let land = self.frame.land.get(i).map_or(self.evening_due, |due| *due);
+            let evening = if self.evening_due {
+                Squares::ALL
+            } else {
+                Squares::NONE
+            };
+            let squares = self.frame.land.get(i).copied().unwrap_or(evening);
+            let land = !squares.is_empty();
             let kept = self.kept.get(i).filter(|_| self.keeps());
-            let reach = self.reach(matrices[i], i < STEADY && kept.is_none(), false);
-            let [solid, distant] = if i == OVERHEAD {
+            let reach = Reach {
+                squares,
+                ..self.reach(matrices[i], i < STEADY && kept.is_none(), false)
+            };
+            let within = |pass: &mut crate::gpu::RenderPass<'_>, Patch { low, high }: Patch| {
+                pass.set_scissor_rect(low[0], low[1], high[0] - low[0], high[1] - low[1]);
+            };
+            let [loose, solid, distant] = if i == OVERHEAD {
                 &self.overhead
             } else {
                 &self.sun
             };
             if land {
                 let view = kept.map_or(&map.view, |(view, _)| view);
-                let mut pass = shadow_pass(encoder, view, wgpu::LoadOp::Clear(1.0));
+                let whole = squares == Squares::ALL;
+                let load = if whole {
+                    wgpu::LoadOp::Clear(1.0)
+                } else {
+                    wgpu::LoadOp::Load
+                };
+                let mut pass = shadow_pass(encoder, view, load);
+                if !whole {
+                    #[cfg(test)]
+                    self.drawn_parts.update(|parts| parts + 1);
+                    pass.set_pipeline(&self.empty);
+                    for patch in squares.patches() {
+                        within(&mut pass, patch);
+                        pass.draw(0..3, 0..1);
+                    }
+                    pass.set_scissor_rect(0, 0, SIDE, SIDE);
+                }
                 pass.set_bind_group(1, &map.group, &[]);
                 pass.set_pipeline(solid);
-                near(&mut pass, &reach);
+                #[cfg(any(test, diagnostics))]
+                if self.loose_chunks {
+                    pass.set_pipeline(loose);
+                }
+                let part = |land| Reach {
+                    land,
+                    moving: !land,
+                    ..reach
+                };
+                near(&mut pass, &part(true));
+                if reach.moving {
+                    pass.set_pipeline(loose);
+                    near(&mut pass, &part(false));
+                }
                 pass.set_pipeline(distant);
+                #[cfg(diagnostics)]
+                if self.loose {
+                    pass.set_pipeline(&self.loose_pipelines[usize::from(i == OVERHEAD)]);
+                }
                 far(&mut pass, &reach);
             }
             let Some((_, group)) = kept else {
@@ -1124,9 +1377,6 @@ impl Light {
                 continue;
             }
             let mut pass = shadow_pass(encoder, &map.view, wgpu::LoadOp::Load);
-            let within = |pass: &mut crate::gpu::RenderPass<'_>, Patch { low, high }: Patch| {
-                pass.set_scissor_rect(low[0], low[1], high[0] - low[0], high[1] - low[1]);
-            };
             if let Some(patch) = restore {
                 within(&mut pass, patch);
                 pass.set_pipeline(&self.restore);
@@ -1136,16 +1386,17 @@ impl Light {
             if let Some(patch) = moving {
                 within(&mut pass, patch);
                 pass.set_bind_group(1, &map.group, &[]);
-                pass.set_pipeline(solid);
+                pass.set_pipeline(loose);
                 let reach = Reach {
                     land: false,
                     moving: true,
+                    squares: Squares::ALL,
                     ..reach
                 };
                 near(&mut pass, &reach);
             }
         }
-        if !self.frame.land[OVERHEAD] {
+        if self.frame.land[OVERHEAD].is_empty() {
             return;
         }
         let [color, height] = &self.water_views;
@@ -1178,6 +1429,10 @@ impl Light {
         pass.set_pipeline(&self.water[0]);
         near(&mut pass, &reach);
         pass.set_pipeline(&self.water[1]);
+        #[cfg(diagnostics)]
+        if self.loose {
+            pass.set_pipeline(&self.loose_pipelines[2]);
+        }
         far(&mut pass, &reach);
     }
 }

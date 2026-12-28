@@ -7,7 +7,7 @@ use std::ops::Range;
 pub const SIDE: i32 = 1024;
 /// Layers of chunks repeat after this many. No world is higher.
 pub const LAYERS: i32 = u128::BITS as i32;
-/// Chunk columns without a distant tile. Rings are numbered from 1 outwards.
+/// Chunk columns without a distant tile. Rings are numbered from 0 outwards.
 pub const NOBODY: u8 = 255;
 
 /// Cell size in blocks, then position in tiles.
@@ -71,6 +71,22 @@ pub fn is_hidden(faces: u128, marks: u128) -> bool {
     faces & !marks == 0
 }
 
+/// The layers in which a column draws something else than before. `before` and `after` hold the
+/// layers in which its tile had and has a face that no chunk hides. `same` tells whether both
+/// are the same tile.
+pub fn redrawn(same: bool, before: u128, after: u128) -> u128 {
+    if same { before ^ after } else { before | after }
+}
+
+/// The lowest and the highest of some layers in a world that begins with `lowest`.
+pub fn reach_of(layers: u128, lowest: i32) -> Option<[i32; 2]> {
+    let ordered = layers.rotate_right(lowest.rem_euclid(LAYERS) as u32);
+    (ordered != 0).then(|| {
+        let last = LAYERS - 1 - ordered.leading_zeros() as i32;
+        [lowest + ordered.trailing_zeros() as i32, lowest + last]
+    })
+}
+
 /// Where the faces of a tile in a column are kept: in rows along X.
 pub fn within([cell, x, z]: TileKey, column: [i32; 2]) -> usize {
     let wide = width(cell);
@@ -79,7 +95,7 @@ pub fn within([cell, x, z]: TileKey, column: [i32; 2]) -> usize {
 
 /// The finest ring with a ready tile. It draws all places of a column without a mark.
 pub fn finest(rings: u8, ready: impl Fn(u8) -> bool) -> u8 {
-    (1..=rings).find(|ring| ready(*ring)).unwrap_or(NOBODY)
+    (0..=rings).find(|ring| ready(*ring)).unwrap_or(NOBODY)
 }
 
 /// Whether a dropped chunk may go. Otherwise nothing would draw its place.

@@ -35,7 +35,7 @@ Without `-Output`, the result goes to a new file in `bench/results`. The compari
 
 ### What happens
 
-1. The game starts with seed 2026, 11 near chunks, three rings of distant terrain and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
+1. The game starts with seed 2026, 11 loaded chunks, 22 chunks of full detail, three coarser rings and clear weather, 4,096 blocks away from the measured place. The run waits until everything there is drawn.
 2. The player is moved to x 896.5, z 768.5, 120 blocks above the sea, over hills near the coast. Both programs already run, so the time until everything is drawn doesn't depend on how long the window took to open.
 3. The player rests for 5 seconds, then flies 96 blocks up, 96 down and 152 sideways at full speed, through real movement and collision.
 4. The run waits until everything is drawn again and stops the game.
@@ -45,6 +45,24 @@ For dense Woodland, use `mise run bench:world -- -Scene woodland`. This separate
 The window doesn't wait for the screen, and runs at full speed behind other windows too. The numbers therefore show how long frames take, not how often the screen refreshes. At 120 FPS a frame takes 8.3 ms. Don't type in the window or resize it.
 
 The route is the same in every world whose top is at least 224. A lower world gets a shorter climb near its top. Try another world with `-Plugin path\to\package.wyrplug`. If new terrain blocks the route, the run stops and says so. Then choose another place in `bench/world_run.exs` and record main again.
+
+### Desktop view comparison
+
+Run `mise run pictures -- -Time -Ways loaded-detail,game` from Git Bash. The old and new views alternate with a second copy of the old view to estimate noise. With three rings, raising full detail from 176 to 352 blocks also doubles the total view from 1,408 to 2,816 blocks. Wide Woodland is a stress case with 16 loaded chunks and 256 blocks of detail in the old view. The other scenes load 11 chunks.
+
+Median GPU milliseconds per frame on 27 December 2026, RTX 4050 Laptop, 2240 by 1260. Each pair gives the first and second runs on `0c325d3b` using `game,full-detail` before the switch. Each median covers twelve turns of eight frames. All 10,368 measurements were present. The camera moves through fixed, fully loaded terrain. These times exclude the interface and loading.
+
+| Scene | Still, old | Still, new | Moving, old | Moving, new |
+| --- | ---: | ---: | ---: | ---: |
+| Woodland | 4.492 / 4.293 | 5.115 / 5.014 | 5.746 / 5.261 | 8.284 / 7.819 |
+| Wide woodland | 4.345 / 4.451 | 4.815 / 4.921 | 6.052 / 6.006 | 7.617 / 7.801 |
+| Cave | 3.608 / 3.665 | 4.016 / 4.029 | 4.062 / 4.216 | 4.786 / 5.225 |
+| Sealed cave | 2.53 / 2.555 | 2.685 / 2.75 | 2.758 / 2.861 | 3.305 / 3.398 |
+| Lake | 4.551 / 4.547 | 4.887 / 4.933 | 4.989 / 4.897 | 6.293 / 6.109 |
+| Underwater | 3.365 / 3.48 | 3.732 / 3.902 | 3.663 / 3.763 | 4.625 / 4.676 |
+| Island | 1.83 / 1.869 | 2.137 / 2.201 | 2.183 / 2.221 | 2.863 / 2.909 |
+| Dusk | 5.287 / 4.96 | 6.308 / 5.894 | 5.905 / 5.537 | 7.866 / 7.375 |
+| Storm | 4.99 / 4.73 | 5.936 / 5.607 | 5.594 / 5.36 | 7.605 / 7.346 |
 
 ### What it records
 
@@ -123,7 +141,7 @@ Named passes provisionally use the existing GPU spread. Even on the busy compute
 
 ## Other benchmarks
 
-The default render view requests a ball of radius 11 with up to 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 11. Missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget. Negotiated unload batches contain at most 16 keys.
+The default render view requests a ball of radius 11 with up to 5,575 chunks. `WYRAM_NEAR_VIEW_RADIUS` selects an integer radius from 1 to 16. Missing or invalid values use 11. Games without a native generator load 377 full columns instead. Chunk requests remain nearest-first and transport batches remain capped at 16. Incoming packets are admitted in FIFO order with a 32-packet and 1 ms frame budget. Negotiated unload batches contain at most 16 keys.
 
 `loaded_chunks` includes previously sent chunks up to two chunks beyond the view. The count depends on the path. At radius 11 the limit is 9,171 chunks or 529 full columns. Use the waiting columns and outstanding mesh work in the world benchmark to tell when loading finishes.
 
@@ -155,6 +173,10 @@ In PowerShell, use `$env:WYRAM_CLIENT_METRICS = "$PWD\bench\results\walk-01.json
 Frame records contain frame intervals, CPU redraw duration, accumulated chunk decoding time, worker meshing time for results consumed that frame, CPU buffer creation/upload submission time, uploaded bytes/meshes, discarded stale results, resident/dirty chunks, jobs in flight, chunk columns that are undrawn or still wait for their final detail, the time at which the frame was recorded, and cumulative dropped samples. While capturing, the client keeps its full speed behind other windows. Capture uses a bounded background writer; a full queue drops samples instead of blocking rendering. Where supported, GPU pass times arrive in a later record. Join each `timing_results` entry to its issuing `frame_id` before splitting phases. Four slots can be in flight. A missing measurement contributes no time sample. Worker times are summed across completed results, not frame-thread cost. Redraw duration can include waiting for the swapchain. Frame intervals include event processing and presentation waits. Capture includes startup, so keep startup and steady movement samples separate when comparing runs.
 
 The renderer uses two to four mesh workers, a quarter of the logical processors, with a bounded window of 128 outstanding jobs, including completed results awaiting admission. A chunk filled with one block takes no job when that block is air or when six uniform neighbors hide it completely; these are most chunks of a full view. Snapshots share immutable chunk storage and include six face neighbors. Changes invalidate the chunk and its loaded neighbors; results must match a monotonic mesh generation, including neighbor and palette changes. Old meshes remain visible until replacement; unloaded chunks keep theirs until distant terrain covers the place. Nearest dirty chunks are scheduled first. Upload admission is capped at 64 meshes, 2 MiB, and a 1 ms elapsed budget per frame; `WYRAM_MESH_UPLOAD_LIMIT` can reduce the count. One indivisible mesh is allowed even if oversized to prevent starvation; these are admission limits, not a hard bound on driver-call latency. CPU meshing never runs on the render thread.
+
+With each mesh a worker also finds which sides of the chunk are connected through blocks that hide nothing. This takes about 10 µs for a chunk of the scenes in [Whole pictures](testing.md#whole-pictures), where its mesh takes about 300 µs. Both take effect in the same frame. From them the client finds the chunks that a line from the camera may reach and draws only those. It searches again when the camera comes into another chunk or land changes, not when it turns. `sight_cpu_ms` in a capture is the time this takes on the frame thread. Hidden chunks still cast shadows. In development builds `WYRAM_SKIP_HIDDEN=0` draws hidden chunks too, for comparisons.
+
+Solid faces that point away from the eye are not sent to the graphics card, see [architecture](architecture.md). They are about a third of all faces of loaded chunks and distant tiles in view. Sorting the faces of a mesh takes about 1 µs for most chunks and 60 µs for the largest ones and tiles. `opaque_vertices` and `distant_quads` count what is left, and `opaque_draws` and `distant_draws` the draws for it. In development builds `WYRAM_SKIP_BACK_FACES=0` draws all faces, for comparisons.
 
 Deferred work is tracked in GitHub:
 

@@ -55,6 +55,23 @@ fn at(runs: &[(i32, u16)], y: i32) -> u16 {
 }
 
 #[test]
+fn single_blocks_match_the_surface_and_every_block_above_it() {
+    let g = Generator::new(2026, settings()).unwrap();
+    for key in [[20, 20], [-6, 8], [0, -40]] {
+        let tile = tile(&g, 1, key);
+        for cx in (0..32).step_by(3) {
+            for cz in (0..32).step_by(3) {
+                let [x, z] = [key[0] * 32 + cx, key[1] * 32 + cz];
+                let runs = tile.column(cx, cz);
+                for y in g.column(x, z).height..=g.bounds().1 {
+                    assert_eq!(at(runs, y), g.voxel([x, y, z]), "{x} {y} {z}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn a_cell_holds_the_blocks_of_the_column_in_its_middle() {
     let g = Generator::new(2026, settings()).unwrap();
     let (low, high) = g.bounds();
@@ -137,7 +154,7 @@ fn even_a_thin_upright_at_a_cell_corner_survives_every_ring() {
     }];
     let g = Generator::new(2026, world).unwrap();
     let anchors = g.structure_anchors([-4096; 2], [4096; 2]);
-    for cell in [2, 4, 8, 16, 32] {
+    for cell in [1, 2, 4, 8, 16, 32] {
         let &[x, y, z] = anchors
             .iter()
             .find(|[x, _, z]| x.rem_euclid(cell) == 0 && z.rem_euclid(cell) == 0)
@@ -244,7 +261,7 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
     let mut settings = worlds::mesas();
     settings.carvers.clear();
     let g = Generator::new(2026, settings).unwrap();
-    for cell in [2, 4, 8, 16, 32] {
+    for cell in [1, 2, 4, 8, 16, 32] {
         let (mut ledges, mut walls) = (0, 0);
         for key in [
             [768 / (32 * cell), 768 / (32 * cell)],
@@ -279,7 +296,7 @@ fn even_the_coarsest_ring_keeps_the_upper_bands_of_the_cliff() {
 #[test]
 fn neighboring_tiles_share_the_cells_along_their_border() {
     let g = Generator::new(2026, settings()).unwrap();
-    for cell in [2, 4, 8, 16, 32] {
+    for cell in [1, 2, 4, 8, 16, 32] {
         let west = tile(&g, cell, [3, 2]);
         let east = tile(&g, cell, [4, 2]);
         for z in -1..=TILE_CELLS {
@@ -358,7 +375,7 @@ fn cells(g: &Generator, cell: i32, key: [i32; 3], data: &[u8], y: i32) -> Vec<u1
 fn saved_chunks_without_a_difference_leave_the_tile_alone() {
     let g = Generator::new(2026, worlds::low()).unwrap();
     let (key, data) = site(&g, 0);
-    for cell in [2, 4, 8, 16, 32] {
+    for cell in [1, 2, 4, 8, 16, 32] {
         let tile = [key[0], key[2]].map(|v| v.div_euclid(cell * 2));
         assert_eq!(
             g.distant_tile(cell, tile, &[(key, &data)]).unwrap(),
@@ -417,13 +434,13 @@ fn thin_walls_stay_visible_in_every_ring_but_poles_do_not_swell() {
     (0..16).for_each(|x| set(&mut wall, [x, 5, 6], BRICK));
     let mut pole = empty;
     set(&mut pole, [4, 5, 6], BRICK);
-    for cell in [2, 4, 8, 16] {
+    for cell in [1, 2, 4, 8, 16] {
         let count = |data: &[u8]| {
             let layer = cells(&g, cell, key, data, 5);
             layer.iter().filter(|id| **id == BRICK).count()
         };
         assert_eq!(count(&wall), 16 / cell as usize, "cells of {cell}");
-        assert_eq!(count(&pole), usize::from(cell == 2), "cells of {cell}");
+        assert_eq!(count(&pole), usize::from(cell <= 2), "cells of {cell}");
     }
 }
 
@@ -519,6 +536,22 @@ fn tree() -> Feature {
 #[test]
 fn woodland_tiles_keep_leafy_trunks_without_widening_thin_limbs() {
     let g = Generator::new(2026, worlds::forest()).unwrap();
+    let mut limbs = 0;
+    for offset in 0..3 {
+        let fine = tile(&g, 1, [20 + offset, 20]);
+        for x in 0..32 {
+            for z in 0..32 {
+                for &(y, id) in fine.column(x, z) {
+                    if matches!(id, worlds::ROOT | worlds::BRANCH) {
+                        let p = [640 + offset * 32 + x, y, 640 + z];
+                        assert_eq!(g.voxel(p), id, "{p:?}");
+                        limbs += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(limbs > 0);
     for cell in [2, 4, 8, 16, 32] {
         let mut trunks = 0;
         for offset in 0..3 {

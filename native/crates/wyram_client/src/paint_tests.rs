@@ -206,8 +206,13 @@ fn shaders_are_valid_without_a_graphics_card() {
     use wgpu::naga::{front::wgsl, valid};
     let lit = |source| [include_str!("paint.wgsl"), crate::light::SOURCE, source].concat();
     for source in [
-        lit(include_str!("shader.wgsl")),
-        lit(&[crate::distant::COVERAGE, include_str!("distant/far.wgsl")].concat()),
+        lit(crate::quads::SHADER),
+        lit(&[
+            crate::distant::COVERAGE,
+            include_str!("distant/far.wgsl"),
+            crate::distant::LOOSE,
+        ]
+        .concat()),
         lit(include_str!("backdrop.wgsl")),
         lit(include_str!("rain.wgsl")),
         lit(include_str!("fog.wgsl")),
@@ -215,9 +220,16 @@ fn shaders_are_valid_without_a_graphics_card() {
             include_str!("paint.wgsl"),
             crate::distant::COVERAGE,
             include_str!("water.wgsl"),
+            crate::distant::LOOSE,
         ]
         .concat(),
-        [crate::distant::COVERAGE, include_str!("shadow.wgsl")].concat(),
+        [
+            crate::distant::COVERAGE,
+            include_str!("chunk_faces.wgsl"),
+            include_str!("shadow.wgsl"),
+            crate::distant::LOOSE,
+        ]
+        .concat(),
         include_str!("film.wgsl").to_owned(),
     ] {
         let module = wgsl::parse_str(&source)
@@ -283,4 +295,29 @@ fn only_blocks_can_be_cut_out() {
     assert!(!sheet.cutout().is_clear());
     // This blue sets the same bit.
     assert!(!Paint::plain([255; 3]).is_cutout());
+}
+
+/// Two squares that touch have both corners of that side in common, to the last bit. So the
+/// graphics card leaves no hole between them wherever the piece is drawn. A corner in the middle
+/// of the side of another square would leave one. This looks at every side of every pixel.
+#[test]
+fn a_piece_that_is_carried_has_no_holes() {
+    // Rows break into runs of one color at different places.
+    let face = std::array::from_fn(|i| [(i % SIDE * (i / SIDE) % 3) as u8 * 100; 3]);
+    for height in [1.0, 0.5, 0.3, 1.0 / 16.0] {
+        let piece = Piece::new([face; 3], height, false);
+        let mut sides = HashMap::new();
+        for quad in &piece.quads {
+            // Zero has two signs.
+            let corners = quad.corners.map(|c| (c + 0.0).to_array().map(f32::to_bits));
+            for i in 0..4 {
+                *sides.entry([corners[i], corners[(i + 1) % 4]]).or_insert(0) += 1;
+            }
+        }
+        assert_eq!(sides.len(), 6 * PIXELS * 4);
+        for ([from, to], count) in &sides {
+            assert_eq!(*count, 1, "a side is drawn twice");
+            assert!(sides.contains_key(&[*to, *from]), "a side has no neighbor");
+        }
+    }
 }

@@ -37,6 +37,7 @@ fn the_view_inside_liquids() {
     let painter = paint::Painter::new(&device, &queue, &palette);
     let shared = crate::distant::Shared::new(&device);
     let mut light = light::Light::new(&device, &queue, &shared, &painter.layout);
+    light.loose_chunks = true;
     let slab = |from: f32, to: f32, y: f32| {
         let vertices = [0, 1, 2, 0, 2, 3].map(|i: usize| crate::Vertex {
             position: [

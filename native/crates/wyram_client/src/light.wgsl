@@ -171,7 +171,10 @@ fn water_over(texel: vec2<i32>, place: vec3<f32>, inside: bool) -> Water {
 
 // Color of the water above a place and how much there is of it.
 fn water_above(world: vec3<f32>, inside: bool) -> Water {
-  let place = mapped(world, OVERHEAD);
+  return water_in_map(mapped(world, OVERHEAD), inside);
+}
+
+fn water_in_map(place: vec3<f32>, inside: bool) -> Water {
   if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
   return water_over(vec2<i32>(place.xy * WATER_SIDE), place, inside);
 }
@@ -182,11 +185,14 @@ fn water_around(world: vec3<f32>) -> Water {
   let place = mapped(world, OVERHEAD);
   if any(abs(place.xy - 0.5) >= vec2<f32>(0.5)) { return Water(vec3<f32>(1.0), 0.0); }
   let at = vec2<i32>(place.xy * WATER_SIDE);
+  // The projection's X scale is the reciprocal half-width. Offsets below are in
+  // half-blocks, so keep the search within 12 blocks even on the wider map.
+  let scale = abs(light.maps[OVERHEAD][0][0]) * (WATER_SIDE * 0.25);
   var texel = at;
   for (var i = 0; i < 16 && textureLoad(water_colors, texel, 0).a == 0.0; i++) {
     let angle = f32(i) * 2.39996;
     let aside = vec2<f32>(cos(angle), sin(angle)) * (2.0 + 1.5 * f32(i));
-    texel = clamp(at + vec2<i32>(round(aside)), vec2<i32>(0), vec2<i32>(i32(WATER_SIDE) - 1));
+    texel = clamp(at + vec2<i32>(round(aside * scale)), vec2<i32>(0), vec2<i32>(i32(WATER_SIDE) - 1));
   }
   return water_over(texel, place, true);
 }

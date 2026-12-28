@@ -111,6 +111,8 @@ pub enum ClientPacket {
     View {
         near: i32,
         rings: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<i32>,
     },
     /// Lets hours pass at once.
     PassTime {

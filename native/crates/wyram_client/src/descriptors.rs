@@ -76,6 +76,17 @@ impl Descriptors {
         }
     }
 
+    /// Whether nothing can be seen through a block. Air, clear blocks, cutouts, liquids and all
+    /// that leaves room in its place hide nothing.
+    pub fn hides(&self, id: u16) -> bool {
+        let block = self.get(id);
+        id != 0
+            && block.liquid == 0
+            && block.opacity == 255
+            && block.height >= 1.0
+            && self.shapes.get(id).is_none()
+    }
+
     /// Whether the block is a liquid that shows what lies behind it.
     pub fn is_clear_liquid(&self, id: u16) -> bool {
         self.get(id).is_clear_liquid()

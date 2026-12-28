@@ -837,7 +837,7 @@ pub fn add_column(
 ) {
     // Later instances never replace earlier ones.
     for instance in instances.iter().rev() {
-        let thickness = if instance.buried {
+        let thickness = if cell == 1 || instance.buried {
             0.0
         } else {
             minimum_radius(cell)
@@ -848,7 +848,12 @@ pub fn add_column(
                 continue;
             };
             own.change(first, last, |y, id| {
-                instance.column_step(part, [x, z], grow, cell, y, id)
+                if cell == 1 {
+                    // As in a chunk, the last part that hits this block wins.
+                    instance.column_block(part, [x, z], 0.0, y, id)
+                } else {
+                    instance.column_step(part, [x, z], grow, cell, y, id)
+                }
             });
         }
         if let Some(salt) = instance.planting {
