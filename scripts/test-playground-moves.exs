@@ -23,8 +23,8 @@ defmodule Wyram.Playground.Moves do
     combinations()
 
     strikes([], :blunt, [
-      ~w(punch shoulder leg_sweep uppercut air_kick rope_kick),
-      ~w(kick flying_kick two_foot_kick rising_kick stomp swing_kick)
+      ~w(punch shoulder leg_sweep uppercut crawling_punch air_kick rope_kick),
+      ~w(kick flying_kick two_foot_kick rising_kick crawling_push stomp swing_kick)
     ])
 
     first_strikes()
@@ -37,33 +37,33 @@ defmodule Wyram.Playground.Moves do
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
-        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
-        ~w(big_slash leaping_cut rising_slash rising_cut downward_stab spinning_cut)
+        ~w(slash passing_slash low_cut quick_stab crawling_slash air_slash rope_slash),
+        ~w(big_slash leaping_cut rising_slash rising_cut crawling_stab downward_stab spinning_cut)
       ])
 
       strikes([weapon: weapon("spear"), left_handed: left], :pierce, [
-        ~w(thrust spear_charge low_thrust short_jab diving_thrust rope_thrust),
-        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust downward_plunge long_plunge)
+        ~w(thrust spear_charge low_thrust short_jab crawling_thrust diving_thrust rope_thrust),
+        ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust crawling_lunge downward_plunge long_plunge)
       ])
 
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
-        ~w(hammer_swing running_swing hammer_sweep hammer_jab hammer_chop rope_swing),
-        ~w(overhead_smash ram upward_swing rising_swing ground_smash rope_smash)
+        ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
+        ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
       ])
 
       strikes([weapon: weapon("throwing_knife"), left_handed: left], :pierce, [
-        ~w(knife_stab passing_stab low_stab rising_stab falling_stab rope_stab),
-        ~w(knife_throw running_throw sliding_throw rising_throw falling_throw rope_throw)
+        ~w(knife_stab passing_stab low_stab rising_stab crawling_knife_stab falling_stab rope_stab),
+        ~w(knife_throw running_throw sliding_throw rising_throw crawling_throw falling_throw rope_throw)
       ])
 
       strikes([weapon: weapon("bow"), left_handed: left], [:blunt, :pierce], [
-        ~w(slash passing_slash low_cut quick_stab air_slash rope_slash),
-        ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot falling_bow_shot
+        ~w(slash passing_slash low_cut quick_stab crawling_stab air_slash rope_slash),
+        ~w(bow_shot running_bow_shot sliding_bow_shot rising_bow_shot crawling_bow_shot falling_bow_shot
            rope_bow_shot)
       ])
 
       strikes([weapon: weapon("crossbow"), left_handed: left], :blunt, [
-        ~w(crossbow_jab crossbow_ram sliding_crossbow_sweep rising_crossbow_swing
+        ~w(crossbow_jab crossbow_ram sliding_crossbow_sweep rising_crossbow_swing crawling_crossbow_jab
            falling_crossbow_chop rope_crossbow_swing)
       ])
 
@@ -72,7 +72,7 @@ defmodule Wyram.Playground.Moves do
         :pierce,
         [
           # Whoever aims with it is too slow to run or slide.
-          ["crossbow_shot", nil, nil, "rising_crossbow_shot"] ++
+          ["crossbow_shot", nil, nil, "rising_crossbow_shot", "crawling_crossbow_shot"] ++
             ["falling_crossbow_shot", "rope_crossbow_shot"]
         ],
         &loaded/1
@@ -388,7 +388,7 @@ defmodule Wyram.Playground.Moves do
           [{[punching: true], 0.0}, {[kicking: true], 0.35}]
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
-      [stand, run, low, roll, air, rope] = names
+      [stand, run, low, roll, lie, air, rope] = names
       down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
 
       play = fn start, name, route ->
@@ -427,6 +427,12 @@ defmodule Wyram.Playground.Moves do
         strike.(rolled, "heavy", [], roll, 1.0)
       end)
 
+      play.("row", lie, fn player ->
+        near = until(player, @walk, &(&1.z < -2.0))
+        lying = until(near, [crawling: true], &(&1.posture == :prone))
+        strike.(lying, "heavy", [crawling: true], lie, 1.0)
+      end)
+
       play.("platform", air, fn player ->
         edge = until(player, @run, &(not &1.grounded and &1.z < -0.2))
         # A kick ahead begins beside the dummy, and a stomp above it.
@@ -453,7 +459,7 @@ defmodule Wyram.Playground.Moves do
   end
 
   # A sword also stabs.
-  defp kind(name, :cut) when name in ["quick_stab", "downward_stab"], do: :pierce
+  defp kind(name, :cut) when name in ["quick_stab", "crawling_stab", "downward_stab"], do: :pierce
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the

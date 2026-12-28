@@ -744,7 +744,8 @@ fn film_the_moves_with_a_weapon() {
         let mut steps = shown["snapshots"].as_array().unwrap().clone();
         // Somebody else can have the weapon.
         let alone = shown["target"].as_array().is_none_or(Vec::is_empty);
-        if steps[0]["weapon"].is_null() && alone {
+        let bare = shown["name"].as_str().unwrap().starts_with("hands");
+        if steps[0]["weapon"].is_null() && alone && !bare {
             continue;
         }
         let boxes: Vec<[[f32; 3]; 2]> = serde_json::from_value(shown["boxes"].clone()).unwrap();

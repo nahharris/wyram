@@ -41,7 +41,7 @@ defmodule Wyram.Ability.Block do
     run: {:block_run, :block_run_left},
     air: {:block_air, :block_air_left},
     slide: {:block_slide, :block_slide_left},
-    prone: {:block_crawl, :block_crawl_left},
+    crawl: {:block_crawl, :block_crawl_left},
     rope: {:block_rope, :block_rope_left}
   }
   # How long the arm takes to come back after it was knocked aside.
@@ -121,13 +121,9 @@ defmodule Wyram.Ability.Block do
   defp show(%{state: %{up: up}} = turn) when up == 0, do: turn
 
   defp show(%{state: %{up: up}, settings: settings} = turn) do
-    {right, left} = @poses[moving(turn)]
+    {right, left} = @poses[Blow.moving(turn, nil)]
     Turn.pose(turn, side(turn, right, left), part: min(up / settings.raise, 1.0))
   end
-
-  # A body that lies down needs another pose, on the ground and in water.
-  defp moving(%{creature: %{posture: :prone}}), do: :prone
-  defp moving(turn), do: Blow.moving(turn, nil)
 
   defp side(turn, right, left), do: if(Blow.main(turn) == :left, do: left, else: right)
 end

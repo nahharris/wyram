@@ -1,7 +1,7 @@
 defmodule Wyram.CharacterStrikeTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Blow, Hang, Kick, Punch, Vector}
-  alias Wyram.Character.{Body, Hit, Input, State, Step, Strike, Turn}
+  alias Wyram.Character.{Body, Hit, Input, Posture, State, Step, Strike, Turn}
   alias Wyram.TestTerrain
 
   # Remembers every hit and does nothing about it.
@@ -251,7 +251,7 @@ defmodule Wyram.CharacterStrikeTest do
   # A body in each movement, on its way to a target in front of it or below.
   @slide %Wyram.Character.Action{kind: :slide, owner: Wyram.Ability.Slide}
   @roll %Wyram.Character.Action{kind: :roll, owner: Wyram.Ability.Roll}
-  @moves [:stand, :run, :air, :slide, :roll, :rope]
+  @moves [:stand, :run, :air, :slide, :crawl, :roll, :rope]
 
   defp moving(movement, abilities \\ [%Punch{}, %Kick{}]) do
     me = fighter(abilities)
@@ -269,6 +269,9 @@ defmodule Wyram.CharacterStrikeTest do
       :slide ->
         %{me | velocity: {0.0, 0.0, -9.0}, action: @slide}
 
+      :crawl ->
+        elem(Posture.change(me, :prone), 0)
+
       :rope ->
         %{
           fighter([%Rope{} | abilities])
@@ -283,6 +286,8 @@ defmodule Wyram.CharacterStrikeTest do
   end
 
   defp space(movement) when movement in [:air, :rope], do: TestTerrain.solid(fn _ -> false end)
+  # Whoever lies stays down without room to rise.
+  defp space(:crawl), do: TestTerrain.solid(fn {_, y, z} -> y < 0 or (y == 1 and z >= 0) end)
   defp space(_movement), do: ground()
 
   test "each movement gives its own light and heavy attack, and both land" do
@@ -343,6 +348,9 @@ defmodule Wyram.CharacterStrikeTest do
     # Only running to where it looks counts.
     assert pick.(run.(9.0), [], 60.0) == :stand
     assert pick.(run.(-6.9), [run_speed: 6.5], 60.0) == :run
+
+    # A roll ends flat on the ground. That is no crawl yet, unless the key for it is down.
+    assert pick.(%{moving(:crawl) | position: {0.5, 0.0, 0.0}}, [], 0.02) == :roll
 
     for kind <- [:swim, :fly] do
       wet = %{moving(:air) | action: %{@slide | kind: kind}}
@@ -446,11 +454,12 @@ defmodule Wyram.CharacterStrikeTest do
     end
 
     assert names.(%Punch{}, @punch) ==
-             ~w(air_kick air_kick_left leg_sweep leg_sweep_left punch rope_kick rope_kick_left
+             ~w(air_kick air_kick_left crawl_punch crawl_punch_left leg_sweep leg_sweep_left punch rope_kick rope_kick_left
                 shoulder shoulder_left uppercut uppercut_left)a
 
     assert names.(%Kick{}, @kick) ==
-             ~w(flying_kick flying_kick_charge flying_kick_charge_left flying_kick_left kick kick_charge kick_charge_left
+             ~w(crawl_kick crawl_kick_charge crawl_kick_charge_left crawl_kick_left
+                flying_kick flying_kick_charge flying_kick_charge_left flying_kick_left kick kick_charge kick_charge_left
                 kick_left rising_kick rising_kick_charge rising_kick_charge_left rising_kick_left
                 stomp stomp_charge stomp_charge_left stomp_left swing_kick swing_kick_charge
                 swing_kick_charge_left swing_kick_left two_foot_kick two_foot_kick_charge

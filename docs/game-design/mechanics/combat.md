@@ -36,6 +36,7 @@ The attacks of bare hands, and of each fighting style (G19), light / heavy. What
 | Running | shoulder / flying kick | passing slash / leaping cut | charge / driving thrust | running swing / ram |
 | In the air | kick / stomp | air slash / downward stab | diving thrust / downward plunge | chop / ground smash |
 | Sliding | leg sweep / two-foot kick | low cut / rising slash | low thrust / sliding stab | leg sweep / upward swing |
+| Crawling (G61) | low punch / punch up from the ground | flat sweep / stab ahead | low thrust / longer thrust | jab / ram with both arms |
 | Out of a roll | uppercut / rising kick | quick stab / rising cut | short jab / vaulting thrust | jab / rising swing |
 | On the rope | quick kick / swinging kick | passing slash / spinning cut | thrust / long plunge | swing / full smash |
 

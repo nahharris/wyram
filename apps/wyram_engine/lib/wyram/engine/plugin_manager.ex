@@ -13,7 +13,7 @@ defmodule Wyram.Engine.PluginManager do
   alias Wyram.Engine.{PluginCatalog, Surfaces, WorldSave}
   alias Wyram.Plugin.{ModuleName, SharedParts}
 
-  @max_package_bytes 16 * 1024 * 1024
+  @max_package_bytes 32 * 1024 * 1024
   @max_files 1024
   @max_beam_atoms 100_000
   @atom_limit_reserve 10_000

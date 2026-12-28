@@ -80,7 +80,7 @@ roots = [
   {Wyram.Ability.Load, :step, 6},
   {TestPlayground.Archer, :next, 4},
   {TestPlayground.Archer, :step, 4},
-  {Wyram.Ability.Blow, :which, 5},
+  {Wyram.Ability.Blow, :which, 6},
   {Wyram.Ability.Edge, :ground, 4},
   {Wyram.Ability.Hang, :in_reach?, 2},
   {Wyram.Ability.Hang, :leap, 1},

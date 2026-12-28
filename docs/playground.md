@@ -38,6 +38,7 @@ Left click is a light attack, a punch. Hold right click to charge a heavy one, a
 | run | shoulder | flying kick |
 | are in the air | kick | stomp on whoever is below |
 | slide | leg sweep | kick with both feet |
+| crawl | low punch | strong punch, up from the ground |
 | come out of a roll | uppercut | rising kick |
 | swing on the hook | kick | kick with both feet |
 
@@ -49,6 +50,7 @@ With the short sword from the inventory in the selected slot, both buttons use i
 | run | wide passing slash | cut out of a leap |
 | are in the air | steep slash | stab down at whoever is below |
 | slide | cut at the legs | slash that throws up |
+| crawl | sweep flat over the ground | stab ahead |
 | come out of a roll | quick stab, a bit farther | cut straight up |
 | swing on the hook | wide slash | cut all around you |
 
@@ -62,6 +64,7 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 | run | charge with the spear ahead | the same stab out of a leap |
 | are in the air | thrust down ahead | plunge at whoever is below |
 | slide | low thrust at the legs | the same stab, down at the legs |
+| crawl | low thrust | the same thrust, longer |
 | come out of a roll | short jab, less far | the same stab out of a vault |
 | swing on the hook | thrust | long plunge |
 
@@ -75,6 +78,7 @@ The battle hammer takes both hands. It is the slowest and hits the hardest, and 
 | run | wide swing | ram with the head of the hammer |
 | are in the air | chop ahead | smash into the ground below you |
 | slide | sweep at the legs | swing up from the ground |
+| crawl | jab with the head of the hammer | ram with both arms |
 | come out of a roll | quick jab with the head of the hammer | rising swing |
 | swing on the hook | swing with one arm | full smash with one arm |
 
@@ -88,6 +92,7 @@ The throwing knife stabs from close by or flies. Hold the right button for 0.4 s
 | run | low stab past the hip | throw around the side |
 | are in the air | stab down ahead | throw with both arms up |
 | slide | stab at the legs | throw lying back |
+| crawl | short stab ahead | throw beside the head |
 | come out of a roll | stab up from below | throw from below |
 | swing on the hook | stab ahead | throw with one arm |
 
@@ -101,6 +106,7 @@ Hold the right button for one second to draw the bow, and let go to shoot. With 
 | run | wide swing in passing | draw low, with the bow aslant |
 | are in the air | swing down | draw with the back bent and the bow high |
 | slide | sweep at the legs | draw lying back, with the bow level |
+| crawl | poke with the end of the bow | draw with the bow flat over the ground |
 | come out of a roll | poke with the end of the bow | draw bent low, and rise with the shot |
 | swing on the hook | wide swing with one arm | draw with both hands while the belt holds the rope |
 
@@ -116,6 +122,7 @@ The crossbow has to be loaded. Hold the right button for one and a half seconds 
 | run | ram from the hip | across the chest | from the chest |
 | are in the air | chop down with both arms | pointing up, with the arm pulling down | held out with both arms |
 | slide | sweep at the legs | on the thighs | low over the legs |
+| crawl | jab ahead | out ahead, pointing a bit up | level ahead of the face |
 | come out of a roll | up under the chin | tilted, close over the knee | up from below |
 | swing on the hook | wide swing with one arm | with both hands while the belt holds the rope | with one arm |
 
@@ -127,7 +134,7 @@ There are three shields in the inventory. Each is a gadget, so it goes into one 
 | Round shield | 120 degrees | 0.2 seconds | 2, as when you sneak |
 | Tower shield | 170 degrees | 0.35 seconds | 1.2 |
 
-A raised shield stops three quarters of the harm and of the push of whatever comes from where you look. From the side or from behind everything lands. A strike or a throw with a full charge is stopped like any other, but it knocks the shield open, and it stays down for a second. You can block while you walk, run, jump, fall, slide and swing on the hook, but not in a roll. A strike has to wait until the shield is down. Weapons for both hands leave no arm for a shield. Arrows stick in it.
+A raised shield stops three quarters of the harm and of the push of whatever comes from where you look. From the side or from behind everything lands. A strike or a throw with a full charge is stopped like any other, but it knocks the shield open, and it stays down for a second. You can block while you walk, run, crawl, jump, fall, slide and swing on the hook, but not in a roll. A strike has to wait until the shield is down. Weapons for both hands leave no arm for a shield. Arrows stick in it.
 
 Two dwarves with swords stand in the yard next to the archer; start there with the `yard` start. The one on the left holds a round shield up while you are near, so go around it or knock it open with a full heavy strike. The one on the right strikes whoever is within its reach: a slash, then a big slash that it charges for a second, and so on.
 

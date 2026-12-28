@@ -9,6 +9,7 @@ defmodule Wyram.Ability.Blow do
   - `:slide`: it slides.
   - `:rope`: a rope or something like it carries it through the air.
   - `:air`: it is in the air.
+  - `:crawl`: it lies on the ground, with or without moving.
   - `:roll`: it stands on the ground, and a roll ended a moment ago.
   - `:run`: it runs to where it looks.
   - `:stand`: anything else, also swimming and flying.
@@ -20,12 +21,14 @@ defmodule Wyram.Ability.Blow do
   alias Wyram.Character.{Hit, Strike, Turn}
 
   @type side :: :right | :left
-  @type movement :: :rope | :slide | :air | :roll | :run | :stand
+  @type movement :: :rope | :slide | :air | :crawl | :roll | :run | :stand
 
   # The hands or the whole body are busy.
   @busy [:hang, :scramble, :roll, :wall_slide]
-  @moves [:rope, :slide, :air, :roll, :run]
+  @moves [:rope, :slide, :air, :crawl, :roll, :run]
   @long 60.0
+  # A roll ends flat on the ground, and the body needs a moment to rise.
+  @rising 0.05
 
   @shape [
     reach: {:number, 0.1, 6.0},
@@ -86,21 +89,25 @@ defmodule Wyram.Ability.Blow do
     kind = turn.action && turn.action.kind
     fresh = rolled != nil and rolled <= settings.after_roll
 
-    which(kind, creature.grounded, creature.carried, fresh, ahead >= settings.run_speed)
+    prone =
+      creature.posture == :prone and (turn.input.crawling or rolled == nil or rolled > @rising)
+
+    which(kind, creature.grounded, creature.carried, prone, fresh, ahead >= settings.run_speed)
   end
 
   @doc false
-  # `kind` is that of the action, or nil. `fresh` says that a roll ended a moment ago.
+  # `kind` is that of the action, or nil. `prone` says that the body lies, and `fresh` that a roll ended a moment ago.
   # `verification/lean/Moves.lean` proves that each state of a body gives one attack, and which.
-  @spec which(atom(), boolean(), boolean(), boolean(), boolean()) :: movement()
-  def which(:slide, _grounded, _carried, _fresh, _runs), do: :slide
-  def which(:swim, _grounded, _carried, _fresh, _runs), do: :stand
-  def which(:fly, _grounded, _carried, _fresh, _runs), do: :stand
-  def which(_kind, false, true, _fresh, _runs), do: :rope
-  def which(_kind, false, false, _fresh, _runs), do: :air
-  def which(_kind, true, _carried, true, _runs), do: :roll
-  def which(_kind, true, _carried, false, true), do: :run
-  def which(_kind, true, _carried, false, false), do: :stand
+  @spec which(atom(), boolean(), boolean(), boolean(), boolean(), boolean()) :: movement()
+  def which(:slide, _grounded, _carried, _prone, _fresh, _runs), do: :slide
+  def which(:swim, _grounded, _carried, _prone, _fresh, _runs), do: :stand
+  def which(:fly, _grounded, _carried, _prone, _fresh, _runs), do: :stand
+  def which(_kind, false, true, _prone, _fresh, _runs), do: :rope
+  def which(_kind, false, false, _prone, _fresh, _runs), do: :air
+  def which(_kind, true, _carried, true, _fresh, _runs), do: :crawl
+  def which(_kind, true, _carried, false, true, _runs), do: :roll
+  def which(_kind, true, _carried, false, false, true), do: :run
+  def which(_kind, true, _carried, false, false, false), do: :stand
 
   @doc """
   Slows an ordinary walk down to the setting `pace`, for an ability that aims. Whoever sneaks keeps that

@@ -30,6 +30,7 @@ defmodule Wyram.Ability.Kick do
   | running | `:flying_kick_charge` | `:flying_kick` |
   | in the air | `:stomp_charge` | `:stomp` |
   | sliding | `:two_foot_kick_charge` | `:two_foot_kick` |
+  | crawling | `:crawl_kick_charge` | `:crawl_kick` |
   | out of a roll | `:rising_kick_charge` | `:rising_kick` |
   | on a rope | `:swing_kick_charge` | `:swing_kick` |
   """
@@ -53,6 +54,7 @@ defmodule Wyram.Ability.Kick do
            run: %{reach: 2.4, width: 0.3, harm: 0.22, push: 11.0, lift: 3.0, leap: 5.0},
            air: %{reach: 1.1, width: 0.3, aim: :down, harm: 0.25, push: 3.0, lift: 0.0},
            slide: %{reach: 2.3, width: 0.35, push: 12.0, lift: 5.0},
+           crawl: %{reach: 1.7, harm: 0.16, push: 7.0, lift: 5.0},
            roll: %{width: 0.3, harm: 0.22, push: 4.0, lift: 9.0},
            rope: %{reach: 2.4, width: 0.4, push: 13.0}
          }, Blow.moves(leap: {:number, 0.0, 100.0})},
@@ -89,6 +91,7 @@ defmodule Wyram.Ability.Kick do
     run: {:flying_kick_charge, :flying_kick_charge_left},
     air: {:stomp_charge, :stomp_charge_left},
     slide: {:two_foot_kick_charge, :two_foot_kick_charge_left},
+    crawl: {:crawl_kick_charge, :crawl_kick_charge_left},
     roll: {:rising_kick_charge, :rising_kick_charge_left},
     rope: {:swing_kick_charge, :swing_kick_charge_left}
   }
@@ -97,6 +100,7 @@ defmodule Wyram.Ability.Kick do
     run: {:flying_kick, :flying_kick_left, 0.6},
     air: {:stomp, :stomp_left, 0.35},
     slide: {:two_foot_kick, :two_foot_kick_left, 0.55},
+    crawl: {:crawl_kick, :crawl_kick_left, 0.55},
     roll: {:rising_kick, :rising_kick_left, 0.6},
     rope: {:swing_kick, :swing_kick_left, 0.6}
   }
