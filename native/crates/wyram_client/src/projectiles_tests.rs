@@ -92,13 +92,7 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
     let text = include_str!("fixtures/dwarves.json");
     let mut catalog: Catalog = serde_json::from_str(text).unwrap();
     let model = Rig::import(catalog.models.remove(0)).unwrap();
-    let held = crate::rig::Held {
-        boxes: &[],
-        moving: vec![],
-        left: false,
-        both: false,
-        beside: false,
-    };
+    let held = crate::rig::Held::default();
     let height = model.source.base_height;
     let arm = model.role("left_arm").unwrap();
     let mut pose = crate::rig::Pose::resting(&model);
@@ -113,10 +107,10 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
             pose.bones[arm].rotation = Quat::from_rotation_x(lift);
             let (_, _, bones) = model.drawn(feet, yaw, height, &pose, &held);
             let mut vertices = Vec::new();
-            all.stuck(&mut vertices, "you", &model, &bones, (feet, yaw));
-            all.stuck(&mut vertices, "somebody", &model, &bones, (feet, yaw));
+            all.stuck(&mut vertices, "you", &model, &bones, (feet, yaw), None);
+            all.stuck(&mut vertices, "somebody", &model, &bones, (feet, yaw), None);
             assert_eq!(vertices.len(), 36);
-            let (bone, _) = all.shown[&7].bone.unwrap();
+            let (bone, ..) = all.shown[&7].bone.unwrap();
             let inside = vertices.iter().filter(|v| {
                 let local = bones[bone]
                     .inverse()

@@ -1,5 +1,4 @@
 use super::*;
-use crate::posed::OwnView;
 
 pub(super) const MAX_VERTICES: usize = 6 * 6 * paint::PIXELS;
 pub(super) const MAX_WEAPON_VERTICES: usize = 16 * 36;
@@ -163,6 +162,91 @@ pub(super) fn rest(model: &Rig, left: bool) -> (OwnView, rig::Pose) {
         raise: 14.,
     };
     (view, pose)
+}
+
+/// The arm with a shield. It carries the shield upright at its side until it has something to do, and goes
+/// from one to the other from where it is.
+#[derive(Default)]
+pub(super) struct ShieldArm {
+    /// How much it only carries the shield, as others see it.
+    carries: f32,
+    /// The same for the eyes of its player, and how far they see it raised.
+    rests: f32,
+    raise: Option<f32>,
+}
+impl ShieldArm {
+    const CARRIED: [[f32; 2]; 2] = [[14., 12.], [78., 0.]];
+    const RAISE: f32 = 14.;
+
+    fn bones(model: &Rig, left: bool) -> [Option<usize>; 2] {
+        let side = if left { "left" } else { "right" };
+        ["arm", "lower_arm"].map(|part| model.role(&format!("{side}_{part}")))
+    }
+    fn turns(left: bool) -> [Quat; 2] {
+        let out = if left { -1. } else { 1. };
+        Self::CARRIED.map(|[forward, aside]| {
+            Quat::from_rotation_x(forward.to_radians())
+                * Quat::from_rotation_z((out * aside).to_radians())
+        })
+    }
+    /// `left` is the side of the shield.
+    pub(super) fn pose(
+        &mut self,
+        model: &Rig,
+        pose: &mut rig::Pose,
+        left: bool,
+        free: bool,
+        dt: f32,
+    ) {
+        self.carries = toward(self.carries, free, dt);
+        // The arm still swings a little with the steps.
+        let amount = self.carries * 0.85;
+        for (bone, turn) in Self::bones(model, left).into_iter().zip(Self::turns(left)) {
+            if let Some(bone) = bone {
+                pose.bones[bone].rotation = pose[bone].rotation.slerp(turn, amount).normalize();
+            }
+        }
+    }
+    /// What its own player sees of it: the arm as the pose `raised` this much has it, or else at rest.
+    pub(super) fn own(
+        &mut self,
+        model: &Rig,
+        pose: &rig::Pose,
+        left: bool,
+        raised: Option<f32>,
+        dt: f32,
+    ) -> (OwnView, rig::Pose) {
+        let to = raised.unwrap_or(Self::RAISE);
+        let raise = self.raise.map_or(to, |from| {
+            self.rests = toward(self.rests, raised.is_none(), dt);
+            to + (from - to) * (-dt / 0.05).exp()
+        });
+        if self.raise.is_none() {
+            self.rests = f32::from(raised.is_none());
+        }
+        self.raise = Some(raise);
+        let mut seen = pose.clone();
+        for bone in &mut seen.bones {
+            bone.rotation = bone.rotation.slerp(Quat::IDENTITY, self.rests);
+            bone.offset *= 1. - self.rests;
+        }
+        for (bone, turn) in Self::bones(model, left).into_iter().zip(Self::turns(left)) {
+            if let Some(bone) = bone {
+                let from = pose[bone].rotation;
+                seen.bones[bone].rotation = from.slerp(turn, self.rests).normalize();
+            }
+        }
+        let side = if left { "left" } else { "right" };
+        let view = OwnView {
+            parts: vec![format!("{side}_arm")],
+            raise,
+        };
+        (view, seen)
+    }
+}
+fn toward(amount: f32, up: bool, dt: f32) -> f32 {
+    let step = dt / 0.12;
+    (amount + if up { step } else { -step }).clamp(0., 1.)
 }
 
 /// Project a small 3D scene into the lower corner. The world FOV scales the

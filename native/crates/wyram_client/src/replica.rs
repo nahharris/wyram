@@ -14,6 +14,9 @@ pub struct Snapshot {
     /// The name of the weapon that it holds.
     #[serde(default)]
     pub weapon: Option<String>,
+    /// The names of what it wears in its gadget slots.
+    #[serde(default)]
+    pub worn: Vec<Option<String>>,
     #[serde(default)]
     pub mode: String,
     #[serde(default)]

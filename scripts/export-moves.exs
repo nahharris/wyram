@@ -11,10 +11,17 @@ alias Wyram.Plugin.Providers
 %{game: %{characters: [player | _]}, content: content} = :erlang.binary_to_term(bytes).catalog
 weapon = fn id -> Enum.find_value(content, &(&1.kind == :weapon and &1.id == id and &1.data)) end
 
-hook_gadget =
-  Enum.find_value(content, &(&1.kind == :gadget and &1.id == "wyram:grappling_hook" and &1.data))
+gadget = fn id -> Enum.find_value(content, &(&1.kind == :gadget and &1.id == id and &1.data)) end
+hook_gadget = gadget.("wyram:grappling_hook")
 
-Code.require_file("../test/fixtures/plugins/test_playground/lib/archer.ex", __DIR__)
+shields = %{
+  "buckler" => gadget.("wyram:buckler"),
+  "round" => gadget.("wyram:round_shield"),
+  "tower" => gadget.("wyram:tower_shield")
+}
+
+for name <- ["archer", "sparrer"],
+    do: Code.require_file("../test/fixtures/plugins/test_playground/lib/#{name}.ex", __DIR__)
 
 weapons = %{
   "sword" => weapon.("wyram:short_sword"),
@@ -76,6 +83,9 @@ beam = [[[-1, 9, -2], [2, 10, 1]]]
 hook = %{look | gadget_1_request: 1, pitch: 0.78}
 swing = %{hook | forward: 1.0, pitch: 0.1}
 pull = %{hook | gadget_1_request: 2, gadget_1: true}
+
+# The hook is in the first slot and a shield in the second one.
+block = %{look | gadget_2: true}
 
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
 # says where that is, and where it starts.
@@ -270,6 +280,21 @@ moves = [
    [{%{swing | kicking: true}, 78}, {swing, 8}]},
   {"crossbow-rope-shot", beam, [{hook, 16}, {%{swing | kicking: true}, 80}],
    [{swing, 20}, {%{swing | punching: true}, 2}, {swing, 30}]},
+  {"round-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"round-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
+  {"round-block-walk", [ground], [{go, 30}], [{%{go | gadget_2: true}, 60}, {go, 20}]},
+  {"round-block-run", [ground], [{run, 40}], [{%{run | gadget_2: true}, 34}, {run, 30}]},
+  {"round-block-air", [ground], [{look, 24}], [{block, 34}, {look, 10}]},
+  {"round-block-slide", [ground], [{run, 45}, {slide, 3}],
+   [{%{slide | gadget_2: true}, 24}, {slide, 16}]},
+  {"round-block-rope", beam, [{hook, 16}, {swing, 20}],
+   [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
+  {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
+  {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {slash, 2}, {look, 26}]},
+  {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
+  {"buckler-block-open", [ground], [{block, 20}], [{block, 150}]},
+  {"tower-block", [ground], [{look, 30}], [{block, 50}, {look, 20}]},
+  {"tower-block-walk", [ground], [{go, 30}], [{%{go | gadget_2: true}, 70}, {go, 20}]},
   # The archer of the playground draws and shoots at the one who is filmed.
   {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
@@ -300,6 +325,8 @@ starts = %{
   "crossbow-rope-blow" => {0.5, 2.0, 6.5},
   "crossbow-rope-load" => {0.5, 2.0, 6.5},
   "crossbow-rope-shot" => {0.5, 2.0, 6.5},
+  "round-block-air" => {0.5, 14.5, 0.5},
+  "round-block-rope" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
   "heavy-landing" => {0.5, 11.0, 0.5},
@@ -347,7 +374,7 @@ steps = fn body, inputs, world, others ->
     input, {body, entities, bodies} ->
       before = Map.put(bodies, "player", body)
       # Whoever can decide gets no input.
-      others = for {id, body} <- bodies, do: {id, body, if(id != "archer", do: look)}
+      others = for {id, body} <- bodies, do: {id, body, if(id not in ["archer", "striker"], do: look)}
       {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
       {entities, after_it} = Entities.advance(entities, before, after_it, world)
       {entities, after_it} = Entities.launch(entities, after_it)
@@ -370,8 +397,9 @@ lines =
       | grounded: water == nil and elem(position, 1) == 0
     }
 
-    start = State.wear(start, [hook_gadget, nil, nil])
-    held = weapons[name |> String.split("-") |> hd()]
+    kind = name |> String.split("-") |> hd()
+    start = State.wear(start, [hook_gadget, shields[kind], nil])
+    held = if shields[kind], do: weapons["sword"], else: weapons[kind]
     start = if held, do: State.hold(start, held), else: start
 
     archer =
@@ -393,11 +421,24 @@ lines =
          ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]
       else
-        if name == "archer-attack", do: [{"archer", %{archer | grounded: true}, nil}], else: []
+        cond do
+          name == "archer-attack" ->
+            [{"archer", %{archer | grounded: true}, nil}]
+
+          String.ends_with?(name, "block-open") ->
+            sparrer = struct!(TestPlayground.Sparrer, strikes: true, rest: 0.5)
+            striker = %{player | position: {0.5, 0.0, -1.4}, yaw: :math.pi(), abilities: [sparrer]}
+            striker = striker |> State.new() |> State.hold(weapons["sword"])
+            [{"striker", %{striker | grounded: true}, nil}]
+
+          true ->
+            []
+        end
       end
 
+    # The presses of a key count from the first step after a gadget was put on.
     run = fn shown, others ->
-      {start, _, _} = List.last(steps.(start, before, world, others))
+      {start, _, _} = List.last(steps.(start, [{look, 1} | before], world, others))
       start = %{start | velocity: Map.get(fast, name, start.velocity)}
       steps.(start, shown, world, others)
     end
@@ -425,7 +466,7 @@ lines =
     target =
       for {_, _, others} <- taken,
           {id, body} <- others,
-          id == "archer" or String.contains?(name, ["throw", "shot"]),
+          id in ["archer", "striker"] or String.contains?(name, ["throw", "shot"]),
           do: Map.put(State.snapshot(body), :id, id)
 
     Jason.encode!(%{

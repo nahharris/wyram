@@ -73,8 +73,9 @@ struct Shown {
     /// From the eyes, where it starts, to the hand that shot it.
     hand: Option<Vec3>,
     turned: f32,
-    /// The bone that it is stuck in, and where on it.
-    bone: Option<(usize, Mat4)>,
+    /// The bone that it is stuck in, and where on it. The last one says whether it is in what is strapped to
+    /// that bone, and gone with that.
+    bone: Option<(usize, Mat4, bool)>,
 }
 
 /// How deep the point goes into what it hit, in blocks.
@@ -165,7 +166,7 @@ impl Projectiles {
         kind.boxes.iter().map(|b| (b.clone(), place)).collect()
     }
 
-    /// Those in this body. `bones` says where each of its bones is.
+    /// Those in this body and in what is strapped to it. `bones` says where each of its bones is.
     pub fn stuck(
         &mut self,
         to: &mut Vec<Vertex>,
@@ -173,6 +174,7 @@ impl Projectiles {
         model: &Rig,
         bones: &[Mat4],
         (feet, yaw): (Vec3, f32),
+        strapped: Option<&(usize, Vec<Cuboid>)>,
     ) {
         for shown in self.shown.values_mut() {
             if shown.told.state != State::InCreature || shown.told.on.as_deref() != Some(id) {
@@ -181,12 +183,21 @@ impl Projectiles {
             let Some(kind) = self.kinds.get(&shown.told.kind) else {
                 continue;
             };
-            let (bone, place) = *shown.bone.get_or_insert_with(|| {
+            let (bone, place, outside) = *shown.bone.get_or_insert_with(|| {
                 let front = Quat::from_rotation_y(-yaw);
                 let at = feet + front * Vec3::from_array(shown.told.at);
-                let way = front * Vec3::from_array(shown.told.way);
-                nearest(model, bones, at, way, kind)
+                let way = front * Vec3::from_array(shown.told.way).normalize_or(Vec3::NEG_Z);
+                let met = strapped.and_then(|(bone, boxes)| {
+                    Some((*bone, met(boxes, bones.get(*bone)?, at, way)?))
+                });
+                let outside = met.is_some();
+                let (bone, at) = met.unwrap_or_else(|| nearest(model, bones, at));
+                let on = bones.get(bone).copied().unwrap_or(Mat4::IDENTITY);
+                (bone, on.inverse() * pointing(at, way, kind), outside)
             });
+            if outside && strapped.is_none() {
+                continue;
+            }
             if let Some(on) = bones.get(bone) {
                 whole(to, kind, *on * place);
             }
@@ -246,9 +257,39 @@ impl Shown {
     }
 }
 
-/// The bone whose boxes are nearest to a place, and the projectile as seen from it, with its point just
-/// inside of that bone. The space that a shot meets is a little larger than the body that one sees.
-fn nearest(model: &Rig, bones: &[Mat4], at: Vec3, way: Vec3, kind: &Kind) -> (usize, Mat4) {
+/// Where a shot along `way` that hit the space of a body at `at` goes into one of these boxes first. They
+/// are seen from a bone, and can be ahead of that space.
+fn met(boxes: &[Cuboid], bone: &Mat4, at: Vec3, way: Vec3) -> Option<Vec3> {
+    const REACH: f32 = 1.5;
+    let from = at - way * REACH;
+    let back = bone.inverse();
+    let (start, line) = (
+        back.transform_point3(from),
+        back.transform_vector3(way * REACH * 2.),
+    );
+    let part = boxes.iter().filter_map(|part| {
+        let center = Vec3::from_array(part.center);
+        let half = Vec3::from_array(part.size) * 0.5;
+        let (a, b) = (
+            (center - half - start) / line,
+            (center + half - start) / line,
+        );
+        let (first, last) = (a.min(b).max_element(), a.max(b).min_element());
+        (first <= last && (0. ..=1.).contains(&first)).then_some(first)
+    });
+    let part = part.min_by(f32::total_cmp)?;
+    Some(from + way * REACH * 2. * part)
+}
+
+/// The projectile with its point just inside of what it met.
+fn pointing(at: Vec3, way: Vec3, kind: &Kind) -> Mat4 {
+    let turn = Quat::from_rotation_arc(Vec3::Y, way);
+    Mat4::from_rotation_translation(turn, at + way * (DEEP.min(kind.point()) - kind.point()))
+}
+
+/// The bone whose boxes are nearest to a place, and the nearest place in it. The space that a shot meets is a
+/// little larger than the body that one sees.
+fn nearest(model: &Rig, bones: &[Mat4], at: Vec3) -> (usize, Vec3) {
     let mut best = (f32::INFINITY, 0, at);
     for (index, bone) in model.source.bones.iter().enumerate() {
         let Some(on) = bones.get(index) else { continue };
@@ -266,12 +307,7 @@ fn nearest(model: &Rig, bones: &[Mat4], at: Vec3, way: Vec3, kind: &Kind) -> (us
             }
         }
     }
-    let (_, index, at) = best;
-    let turn = Quat::from_rotation_arc(Vec3::Y, way.normalize_or(Vec3::NEG_Z));
-    let middle = at + way * (DEEP.min(kind.point()) - kind.point());
-    let place = Mat4::from_rotation_translation(turn, middle);
-    let on = bones.get(index).copied().unwrap_or(Mat4::IDENTITY);
-    (index, on.inverse() * place)
+    (best.1, best.2)
 }
 
 fn whole(to: &mut Vec<Vertex>, kind: &Kind, place: Mat4) {

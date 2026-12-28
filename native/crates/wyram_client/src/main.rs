@@ -1316,10 +1316,10 @@ impl Game {
                     name: weapon.id.clone(),
                     icon: icon::Icon::of(&weapon.boxes),
                 });
-                let gadgets = (0..).zip(&gadgets).map(|(id, gadget)| hud::Block {
+                let worn = (0..).zip(&gadgets).map(|(id, gadget)| hud::Block {
                     id: hotbar::Item::Gadget(id),
                     name: gadget.id.clone(),
-                    icon: icon::Icon::of(&gadget.boxes),
+                    icon: icon::Icon::of_gadget(gadget),
                 });
                 let blocks = names.into_iter().map(|(name, id)| hud::Block {
                     id: id.into(),
@@ -1330,10 +1330,11 @@ impl Game {
                         .unwrap_or_else(|| palette.icon(id)),
                 });
                 self.hud
-                    .set_blocks(armed.chain(gadgets).chain(blocks).collect());
+                    .set_blocks(armed.chain(worn).chain(blocks).collect());
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
+                self.characters.gadgets = gadgets.into_iter().map(|g| (g.id.clone(), g)).collect();
                 self.characters.projectiles.kinds =
                     projectiles.into_iter().map(|k| (k.id.clone(), k)).collect();
                 self.hud.notices = notices;

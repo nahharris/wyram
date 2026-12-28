@@ -1102,10 +1102,8 @@ fn a_hand_turns_what_it_holds_and_leaves_the_arm_alone() {
             let pose = poses.get("hold").unwrap().pose(&rig, [0.; 2], 0.);
             let held = Held {
                 boxes: std::slice::from_ref(&part),
-                moving: vec![],
                 left,
-                both: false,
-                beside: false,
+                ..Held::default()
             };
             let (vertices, _, _) = rig.drawn(Vec3::ZERO, 0., 1.375, &pose, &held);
             let points = vertices.iter().map(|v| Vec3::from_array(v.position));

@@ -2,7 +2,7 @@
 use base64::Engine;
 
 use crate::paint;
-use crate::rig::Cuboid;
+use crate::rig::{Cuboid, Gadget, Place};
 
 pub const SIDE: usize = 16;
 
@@ -61,6 +61,21 @@ impl Icon {
                 .map_or([0; 4], |b| [b.color[0], b.color[1], b.color[2], 255])
         };
         Self((0..SIDE * SIDE).map(color).collect())
+    }
+
+    /// A gadget from the side that others see of it.
+    pub fn of_gadget(gadget: &Gadget) -> Self {
+        if gadget.place != Some(Place::Arm) {
+            return Self::of(&gadget.boxes);
+        }
+        // The front of an arm that hangs down is the upper side of what it holds up.
+        let up = |[x, y, z]: [f32; 3]| [x, -z, y];
+        let turned = gadget.boxes.iter().map(|part| Cuboid {
+            center: up(part.center),
+            size: up(part.size).map(f32::abs),
+            color: part.color,
+        });
+        Self::of(&turned.collect::<Vec<_>>())
     }
 
     /// The same with every pixel of one color empty.

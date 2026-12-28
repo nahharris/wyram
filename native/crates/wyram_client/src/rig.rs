@@ -59,6 +59,16 @@ pub struct Weapon {
 pub struct Gadget {
     pub id: String,
     pub boxes: Vec<Cuboid>,
+    #[serde(default)]
+    pub place: Option<Place>,
+}
+/// Where others see a gadget on a body.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Place {
+    /// On the lower arm without the weapon. Its boxes have their origin at the middle of that arm, X out of
+    /// its outer side and Y towards the elbow.
+    Arm,
 }
 /// How a weapon for both hands is held between two attacks: angles of the main arm, its lower arm and its
 /// hand, and how far the eyes of its player see it raised.
@@ -99,7 +109,8 @@ impl Bowstring {
         })
     }
 }
-/// What is in one hand, the left one or the right one.
+/// What is in one hand, the left one or the right one, and on the other arm.
+#[derive(Default)]
 pub struct Held<'a> {
     pub boxes: &'a [Cuboid],
     /// Boxes of it that move, with their places: a string and what lies on it.
@@ -109,6 +120,8 @@ pub struct Held<'a> {
     pub both: bool,
     /// Its own player aims past it, so it stays at its side of the aim.
     pub beside: bool,
+    /// Strapped to the lower arm of the other side.
+    pub strapped: &'a [Cuboid],
 }
 #[derive(Clone, Copy)]
 pub struct BonePose {
@@ -370,14 +383,8 @@ impl Rig {
     }
     #[cfg(test)]
     pub fn vertices(&self, feet: Vec3, yaw: f32, standing_height: f32, pose: &Pose) -> Vec<Vertex> {
-        let empty = Held {
-            boxes: &[],
-            moving: vec![],
-            left: false,
-            both: false,
-            beside: false,
-        };
-        self.drawn(feet, yaw, standing_height, pose, &empty).0
+        self.drawn(feet, yaw, standing_height, pose, &Held::default())
+            .0
     }
     pub(crate) fn hand_bone(&self, left: bool) -> Option<usize> {
         let name = if left { "left_hand" } else { "right_hand" };
@@ -476,6 +483,31 @@ impl Rig {
             bones[bone].rotation = bones[bone].rotation.slerp(turn, amount).normalize();
         }
     }
+    /// The lower arm that something is strapped to, and its boxes as seen from that bone.
+    pub fn strapped(&self, held: &Held) -> Option<(usize, Vec<Cuboid>)> {
+        let (role, out) = if held.left {
+            ("right_lower_arm", 1.)
+        } else {
+            ("left_lower_arm", -1.)
+        };
+        let bone = self.role(role).filter(|_| !held.strapped.is_empty())?;
+        let middle = self.depth(bone) * 0.5;
+        let boxes = held.strapped.iter().map(|part| {
+            let [x, y, z] = part.center;
+            Cuboid {
+                center: [out * x, y - middle, z],
+                ..part.clone()
+            }
+        });
+        Some((bone, boxes.collect()))
+    }
+    fn strap(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
+        if let Some((bone, boxes)) = self.strapped(held) {
+            for part in &boxes {
+                cuboid(to, part, transforms[bone]);
+            }
+        }
+    }
     /// Draws what a hand holds.
     fn held(&self, to: &mut Vec<Vertex>, transforms: &[Mat4], held: &Held) {
         let Some(grip) = self.grip(transforms, held.left) else {
@@ -510,6 +542,10 @@ impl Rig {
         if let Some(grip) = self.grip(&transforms, held.left) {
             let boxes = held.boxes.iter();
             all.extend(boxes.map(|part| ("weapon".into(), solid(part, grip))));
+        }
+        if let Some((bone, boxes)) = self.strapped(held) {
+            let place = transforms[bone];
+            all.extend(boxes.iter().map(|b| ("shield".into(), solid(b, place))));
         }
         all
     }
@@ -560,11 +596,16 @@ impl Rig {
             Some(held) if held.beside => self.beside_aim(&transforms, held.left),
             _ => Vec3::ZERO,
         };
-        let place = eyes
-            * Mat4::from_rotation_x(view.raise.to_radians())
+        let place = Mat4::from_rotation_x(view.raise.to_radians())
             * Mat4::from_translation(Vec3::NEG_Y * eye_height)
             * Mat4::from_scale(Vec3::splat(scale))
             * Mat4::from_translation(lower + aside);
+        let strapped = held.and_then(|held| self.strapped(held));
+        let strapped = strapped.filter(|(bone, _)| shown(*bone));
+        let below = strapped.map_or(Vec3::ZERO, |(bone, boxes)| {
+            below_aim(&boxes, place * transforms[bone], standing_height)
+        });
+        let place = eyes * Mat4::from_translation(below) * place;
         let mut vertices = Vec::new();
         for index in (0..transforms.len()).filter(|&index| shown(index)) {
             let start = vertices.len();
@@ -585,9 +626,14 @@ impl Rig {
                 vertex.position = (place.transform_point3(point) + shift * near).to_array();
             }
         }
-        if let Some(held) = held.filter(|held| self.hand_bone(held.left).is_some_and(shown)) {
+        if let Some(held) = held {
             let start = vertices.len();
-            self.held(&mut vertices, &transforms, held);
+            if self.hand_bone(held.left).is_some_and(shown) {
+                self.held(&mut vertices, &transforms, held);
+            }
+            if self.strapped(held).is_some_and(|(bone, _)| shown(bone)) {
+                self.strap(&mut vertices, &transforms, held);
+            }
             for vertex in &mut vertices[start..] {
                 let point = Vec3::from_array(vertex.position);
                 vertex.position = place.transform_point3(point).to_array();
@@ -665,6 +711,7 @@ impl Rig {
         }
         // It never lifts the body.
         self.held(&mut local, &transforms, held);
+        self.strap(&mut local, &transforms, held);
         // Immutable uniform size, independent of posture and posed bounds.
         let scale = standing_height.max(0.1) / self.source.base_height;
         let world = Mat4::from_translation(feet) * Mat4::from_rotation_y(-yaw);
@@ -677,6 +724,27 @@ impl Rig {
         let bones = transforms.iter().map(|bone| scaled * *bone).collect();
         (local, hands, bones)
     }
+}
+/// How far a shield moves down and ahead, so that it never covers the aim. `place` is as the eyes see it.
+fn below_aim(boxes: &[Cuboid], place: Mat4, standing_height: f32) -> Vec3 {
+    const BELOW: f32 = 0.1;
+    const AHEAD: f32 = 0.12;
+    let ahead = standing_height * AHEAD;
+    let corners = boxes.iter().flat_map(|part| {
+        let (center, half) = (
+            Vec3::from_array(part.center),
+            Vec3::from_array(part.size) * 0.5,
+        );
+        (0..8).map(move |corner| {
+            let side = |bit: i32| if corner >> bit & 1 == 0 { -1. } else { 1. };
+            center + half * Vec3::new(side(0), side(1), side(2))
+        })
+    });
+    let down = corners
+        .map(|corner| place.transform_point3(corner))
+        .map(|at| at.y + BELOW * (ahead - at.z))
+        .fold(0., f32::max);
+    Vec3::new(0., -down, -ahead)
 }
 fn turn_of(transform: &Mat4) -> Quat {
     transform.to_scale_rotation_translation().1
