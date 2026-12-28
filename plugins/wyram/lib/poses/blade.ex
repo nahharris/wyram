@@ -101,64 +101,100 @@ defmodule Wyram.Poses.Blade do
     }
   end
 
-  # The blade goes up behind the shoulder.
+  # The blade goes up over the shoulder and down behind the back.
   defsides BigSlashCharge, BigSlashChargeLeft do
     %{
       length: 0.3,
-      blend: 0.06,
-      own_view: %{parts: [:right_arm], raise: -46},
+      blend: 0.08,
+      own_view: %{parts: [:right_arm], raise: -14},
       others: :move,
       frames: [
-        {0.0, %{torso: 0, head: 0, right_arm: {88, 8}, right_lower_arm: 40, left_arm: {10, 6}}},
+        {0.0,
+         %{
+           torso: {-2, 0, 8},
+           head: {2, 0, -8},
+           right_arm: {65, 12},
+           right_lower_arm: {67, 0, -6},
+           right_hand: {13, 0, 28},
+           left_arm: {20, 8},
+           left_lower_arm: 36
+         }},
         {1.0,
          %{
-           torso: {-6, 0, 30},
-           head: {4, 0, -28},
-           right_arm: {122, 2},
-           right_lower_arm: 40,
-           left_arm: {60, 6},
-           left_lower_arm: 40
+           torso: {-6, 0, 6},
+           head: {4, 0, -6},
+           right_arm: {109, -2},
+           right_lower_arm: {10, 0, 5},
+           right_hand: {49, 0, 1},
+           left_arm: {60, 10},
+           left_lower_arm: 30
          }}
       ]
     }
   end
 
-  # From up there down across the whole body.
+  # Straight down from there with the whole body.
   defsides BigSlash, BigSlashLeft do
     %{
       length: 0.55,
       blend: 0.05,
-      own_view: %{parts: [:right_arm], raise: 14},
+      own_view: %{parts: [:right_arm], raise: 16},
       others: :move,
       frames: [
         {0.0,
          %{
-           torso: {-2, 0, 28},
-           head: {2, 0, -26},
-           right_arm: {120, 4},
-           right_lower_arm: 45,
-           left_arm: {50, 8},
-           left_lower_arm: 40
-         }},
-        {0.14, %{torso: {14, 0, -6}, head: {-8, 0, 6}, right_arm: {96, 6}, right_lower_arm: 4}},
-        {0.34,
-         %{
-           torso: {18, 0, -46},
-           head: {-12, 0, 43},
-           right_arm: {66, -24},
-           right_lower_arm: 6,
-           left_arm: {-34, 30},
+           torso: {-6, 0, 6},
+           head: {4, 0, -6},
+           right_arm: {113, -2},
+           right_lower_arm: {3, 0, 5},
+           right_hand: {53, 0, 1},
+           left_arm: {60, 10},
            left_lower_arm: 30
          }},
-        {0.6,
-         %{torso: {18, 0, -46}, head: {-12, 0, 43}, right_arm: {60, -24}, right_lower_arm: 8}},
+        {0.12,
+         %{
+           torso: {20, 0, -8},
+           head: {-15, 0, 8},
+           right_arm: {117, 0},
+           right_lower_arm: {0, 0, -20},
+           right_hand: {-22, 0, 22}
+         }},
+        {0.2,
+         %{
+           torso: {36, 0, -16},
+           head: {-27, 0, 15},
+           right_arm: {103, 4},
+           right_lower_arm: {0, 0, -18},
+           right_hand: {-31, 0, 21},
+           left_arm: {-34, 28},
+           left_lower_arm: 32
+         }},
+        {0.45,
+         %{
+           torso: {36, 0, -16},
+           head: {-27, 0, 15},
+           right_arm: {101, 4},
+           right_lower_arm: {0, 0, -18},
+           right_hand: {-32, 0, 21}
+         }},
+        {0.74,
+         %{
+           torso: {6, 0, -6},
+           head: {-4, 0, 6},
+           right_arm: {15, 13},
+           right_lower_arm: {92, 0, -3},
+           right_hand: {-4, 0, 18},
+           left_arm: {4, 16},
+           left_lower_arm: 40
+         }},
         {1.0,
          %{
            torso: 0,
            head: 0,
            right_arm: {44, 16},
-           right_lower_arm: 55,
-           left_arm: {8, 10},
+           right_lower_arm: {55, 0, 0},
+           right_hand: 0,
+           left_arm: {10, 10},
            left_lower_arm: 30
          }}
       ]

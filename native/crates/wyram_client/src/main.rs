@@ -94,7 +94,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_arch = "wasm32")]
 use web_time::{Duration, Instant};
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec3};
 use serde::Deserialize;
 #[cfg(not(diagnostics))]
 use wgpu::util::DeviceExt;
@@ -2033,9 +2033,13 @@ impl Game {
             .camera
             .eye(self.position, state, seconds, &self.world, &feel);
         let target = self.world.aim_point(self.position, direction);
-        let view = self
+        let mut view = self
             .camera
             .view_at(eye, direction, target, &self.world, radius, feel.back);
+        let spin = self.characters.spin(&self.replica, on, seconds);
+        if !view.show_player {
+            view.direction = Quat::from_rotation_y(spin) * view.direction;
+        }
         let field_of_view = feel.field_of_view(self.hud.settings.field_of_view);
         self.hud.draw = state.and_then(|state| state.draw()).map(|draw| draw.part);
         self.hud.landing = self.landing(&view, feel.up(view.direction), field_of_view);

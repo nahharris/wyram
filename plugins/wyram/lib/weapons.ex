@@ -417,6 +417,7 @@ defmodule Wyram.Weapons do
     %{
       style: Styles.Greatsword,
       second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      carried: %{arm: [[61, -22, -47], [27, 0, 0], [17, 40, 59]], raise: 6},
       boxes: [
         %{
           center: [0.0, Units.pixels(-2.45), 0.0],
@@ -531,6 +532,7 @@ defmodule Wyram.Weapons do
     %{
       style: Styles.TwinAxe,
       second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      carried: %{arm: [[67, -26, -45], [9, 0, 0], [19, 46, 67]], raise: 6},
       boxes: [
         %{
           center: [0.0, Units.pixels(-2.5), 0.0],

@@ -609,6 +609,8 @@ The setting `moves` has what differs from standing, for each movement that has a
 
 With `miss: 0.5` a strike that lands on nobody leaves its creature open for half a second. Until then every `Punch` and `Kick` is at its weakest and doesn't recover, with whatever weapon. It can stand in `moves` for one movement too. A strike straight down never costs that. For a strike of your own ability, set `miss` of the `Wyram.Character.Strike` and use `Wyram.Ability.Blow.rest/2` and `strength/2` for its recovery.
 
+The engine stretches the pose of a strike to a time that suits a fist or a foot, about 0.4 and 0.6 seconds. With `weight: 1.8` it takes 1.8 times as long, as for a sword for both hands. The strike still lands at once, so choose a `cooldown` that is longer than the pose.
+
 Without `moves` a creature gets the attacks of the dwarf. The poses have fixed names, which the documentation of both abilities lists. Each has another one with `_left` at the end for the left side, and both can name the same pose. A creature without one of them shows a standard pose.
 
 #### Weapons and fighting styles

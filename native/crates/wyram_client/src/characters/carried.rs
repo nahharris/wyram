@@ -19,12 +19,18 @@ pub(super) fn pose(model: &Rig, pose: &mut rig::Pose, left: bool) {
     }
 }
 
-/// Bends the arm that holds a weapon, which brings the weapon up from the ground.
-pub(super) fn ready(model: &Rig, pose: &mut rig::Pose, left: bool) {
+/// How much an arm between two strikes is on its way to where it holds its weapon ready.
+pub(super) fn readier(amount: f32, idle: bool, dt: f32) -> f32 {
+    const RISE: f32 = 0.15;
+    const LEAVE: f32 = 0.05;
+    (amount + if idle { dt / RISE } else { -dt / LEAVE }).clamp(0., 1.)
+}
+/// Bends the arm that holds a weapon by this `amount`, which brings the weapon up from the ground.
+pub(super) fn ready(model: &Rig, pose: &mut rig::Pose, left: bool, amount: f32) {
     let side = if left { "left" } else { "right" };
     if let Some(arm) = model.role(&format!("{side}_lower_arm")) {
         let bent = Quat::from_rotation_x(0.85);
-        pose.bones[arm].rotation = pose[arm].rotation.slerp(bent, 0.8);
+        pose.bones[arm].rotation = pose[arm].rotation.slerp(bent, 0.8 * amount).normalize();
     }
 }
 
@@ -120,6 +126,69 @@ fn carry(left: bool, carried: rig::Carried) -> [Quat; 3] {
             * Quat::from_rotation_z(out * aside)
             * Quat::from_rotation_y(-out * turn)
     })
+}
+
+/// The arms with a weapon as their own player sees them. Between two strikes the eyes see them somewhere else
+/// than others do, and each strike turns them up by its own angle. They go from one to the next from where
+/// they were drawn.
+#[derive(Default)]
+pub(super) struct OwnArms {
+    /// The strike that is shown, if any.
+    shows: Option<String>,
+    drawn: Option<(rig::Pose, f32)>,
+    from: Option<(rig::Pose, f32)>,
+    /// Whether the arms come from where only the eyes saw them.
+    turns: bool,
+    /// How much is left of the change, and how long all of it takes.
+    fading: f32,
+    length: f32,
+}
+impl OwnArms {
+    /// Whether the arms still come from between two strikes, or start to with this one.
+    pub(super) fn rises(&self, shows: Option<&str>) -> bool {
+        if self.shows.as_deref() == shows {
+            self.turns && self.fading > 0.
+        } else {
+            self.shows.is_none()
+        }
+    }
+    /// `shows` is the strike with the time in which a body goes over to it.
+    pub(super) fn follow(
+        &mut self,
+        (shows, blend): (Option<&str>, f32),
+        raise: &mut f32,
+        pose: &mut rig::Pose,
+        dt: f32,
+    ) {
+        const REST: f32 = 0.12;
+        if self.shows.as_deref() != shows {
+            self.turns = self.shows.is_none() || shows.is_none();
+            self.from = self.drawn.take();
+            self.shows = shows.map(str::to_owned);
+            self.length = if shows.is_some() { blend } else { REST };
+            self.fading = 1.;
+        }
+        self.fading = (self.fading - dt / self.length.max(0.02)).max(0.);
+        let same = |from: &&(rig::Pose, f32)| self.fading > 0. && from.0.len() == pose.len();
+        if let Some((from, high)) = self.from.as_ref().filter(same) {
+            let left = self.fading * self.fading * (3. - 2. * self.fading);
+            *raise += (high - *raise) * left;
+            let bones = pose.bones.iter_mut().zip(&from.bones);
+            for (to, from) in bones.filter(|_| self.turns) {
+                to.rotation = to.rotation.slerp(from.rotation, left).normalize();
+                to.offset = to.offset.lerp(from.offset, left);
+            }
+        }
+        self.drawn = Some((pose.clone(), *raise));
+    }
+    /// How the weapon in the right hand was turned in the last picture.
+    #[cfg(test)]
+    pub(super) fn weapon(&self, model: &Rig) -> Option<Quat> {
+        let (pose, raise) = self.drawn.as_ref()?;
+        let grip = model.grip(&model.transforms(pose), false)?;
+        let turn = grip.to_scale_rotation_translation().1;
+        Some(Quat::from_rotation_x(raise.to_radians()) * turn)
+    }
 }
 
 /// The player's own arms between two strikes with a two-handed weapon.
@@ -399,7 +468,7 @@ mod tests {
         let model = Rig::import(catalog.models.remove(0)).unwrap();
         for left in [false, true] {
             let mut pose = rig::Pose::resting(&model);
-            ready(&model, &mut pose, left);
+            ready(&model, &mut pose, left, 1.);
             let [_, lower, _] = main_arm(&model, left).map(Option::unwrap);
             // The grip as the arm sees it, whose elbow is up.
             let grip = |pose: &rig::Pose| {

@@ -84,7 +84,7 @@ defmodule Wyram.Styles do
           hand: :main,
           reach: 2.75,
           width: 0.2,
-          arc: 120.0,
+          arc: 30.0,
           kind: :cut,
           harm: 0.5,
           push: 6.0,
@@ -700,6 +700,7 @@ defmodule Wyram.Styles do
       abilities: [
         %Punch{
           hand: :main,
+          weight: 1.8,
           reach: 3.5,
           width: 0.2,
           arc: 120.0,
@@ -720,6 +721,7 @@ defmodule Wyram.Styles do
         },
         %Kick{
           hand: :main,
+          weight: 1.4,
           reach: 3.5,
           width: 0.25,
           arc: 30.0,
@@ -802,6 +804,7 @@ defmodule Wyram.Styles do
       abilities: [
         %Punch{
           hand: :main,
+          weight: 1.15,
           reach: 2.5,
           width: 0.15,
           arc: 40.0,
@@ -822,6 +825,7 @@ defmodule Wyram.Styles do
         },
         %Kick{
           hand: :main,
+          weight: 1.1,
           reach: 2.5,
           width: 0.2,
           arc: 20.0,
@@ -897,6 +901,7 @@ defmodule Wyram.Styles do
       abilities: [
         %Punch{
           hand: :main,
+          weight: 1.8,
           reach: 3.0,
           width: 0.2,
           arc: 110.0,
@@ -917,6 +922,7 @@ defmodule Wyram.Styles do
         },
         %Kick{
           hand: :main,
+          weight: 1.5,
           reach: 2.75,
           width: 0.45,
           arc: 360.0,
@@ -1016,6 +1022,7 @@ defmodule Wyram.Styles do
       abilities: [
         %Punch{
           hand: :main,
+          weight: 1.1,
           reach: 2.25,
           width: 0.2,
           arc: 70.0,
@@ -1108,6 +1115,7 @@ defmodule Wyram.Styles do
       abilities: [
         %Punch{
           hand: :main,
+          weight: 1.25,
           reach: 3.5,
           width: 0.2,
           arc: 110.0,
@@ -1127,6 +1135,7 @@ defmodule Wyram.Styles do
         },
         %Kick{
           hand: :main,
+          weight: 1.2,
           reach: 3.5,
           width: 0.4,
           arc: 360.0,

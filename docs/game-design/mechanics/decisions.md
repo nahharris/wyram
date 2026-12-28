@@ -610,3 +610,13 @@ G72. **What a missed lunge costs.** Settled while building G65, not asked: for h
 G73. **A shield that was knocked open.** Settled while building G67, not asked: the time belongs to the fighter and not to the shield. Before, taking the shield off and on again brought it up at once. Of several hits the longest time counts, and a later one never makes it shorter.
 
 G74. **What a spin hits.** Settled while building G68, not asked: it goes level from the middle of the body, also while the fighter looks up or down, so it reaches everybody around and never the weak spot of the head. It pushes each of them away from the fighter. Somebody one block higher or lower is still hit, and nobody behind a wall.
+
+G75. **How big weapons are held.** Settled by Hannah after playing: the two-blade axe turns its far blade inwards, and the greatsword shows its flat side, as the short sword does. Neither may cover the middle of the view.
+
+G76. **How long a strike shows.** Settled while fixing "slaps instead of cuts": heavy weapons take longer to swing. Until then the engine squeezed every strike into the time of a fist, so the greatsword crossed the view in two pictures. Only the picture takes longer. The harm still lands at the click, and the wait until the next strike stays.
+
+G77. **The view spins with the body.** Settled by Hannah: a strike that takes the body once around turns the first-person view with it. The aim stays where it was. Not asked: the setting "Camera effects" turns this off too, for whoever gets sick from it.
+
+G78. **Heavy cut of the short sword.** Settled by Hannah: the same cut straight down as the cleave of the greatsword, only weaker. So it now meets who is ahead, in 30 degrees instead of 120. The harm stays at half of the health.
+
+G79. **Second thrust of the spear.** Settled by Hannah: plain, like the first one. It goes a little higher, and nothing turns around the shaft.

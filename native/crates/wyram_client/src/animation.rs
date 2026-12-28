@@ -79,6 +79,8 @@ pub struct Animator {
     epoch: Option<u64>,
     model: String,
     pose: Pose,
+    /// The pose it is on its way to.
+    aim: Pose,
     clip: Clip,
     phase: f32,
     landing: f32,
@@ -189,6 +191,8 @@ struct Blend {
     aims: Vec<Quat>,
     elapsed: f32,
     length: f32,
+    /// The bones that take longer for a long way, and how long.
+    slow: Vec<(usize, f32)>,
 }
 impl Default for Blend {
     fn default() -> Self {
@@ -197,21 +201,25 @@ impl Default for Blend {
             aims: Vec::new(),
             elapsed: 0.,
             length: BLEND,
+            slow: Vec::new(),
         }
     }
 }
 impl Blend {
-    fn start(&mut self, from: Pose, length: f32) {
+    /// The bones in `slow` turn no faster than `FASTEST` on their way.
+    fn start(&mut self, from: Pose, length: f32, slow: impl Iterator<Item = usize>) {
         *self = Self {
             from,
             length,
+            slow: slow.map(|bone| (bone, length)).collect(),
             ..Self::default()
         };
     }
     fn apply(&mut self, pose: &mut Pose, dt: f32, through_rest: bool) {
         self.elapsed += dt;
         let part = (self.elapsed / self.length).clamp(0., 1.);
-        if part >= 1. || self.from.is_empty() {
+        let longest = self.slow.iter().map(|slow| slow.1).fold(0., f32::max);
+        if part >= 1. && self.elapsed >= longest || self.from.is_empty() {
             self.from = Pose::default();
             return;
         }
@@ -221,9 +229,16 @@ impl Blend {
             self.aims = bones
                 .map(|(from, to)| jointed::toward(from.rotation, to.rotation))
                 .collect();
+            for (bone, length) in &mut self.slow {
+                let from = jointed::signed(from[*bone].rotation, Quat::IDENTITY);
+                let far = 2. * from.dot(self.aims[*bone]).clamp(-1., 1.).acos();
+                *length = length.max(far / FASTEST);
+            }
         }
         let bones = pose.bones.iter_mut().zip(from.iter());
-        for ((new, old), aim) in bones.zip(&mut self.aims) {
+        for (at, ((new, old), aim)) in bones.zip(&mut self.aims).enumerate() {
+            let slow = self.slow.iter().find(|slow| slow.0 == at);
+            let part = slow.map_or(part, |slow| (self.elapsed / slow.1).min(1.));
             *aim = jointed::signed(new.rotation, *aim);
             new.rotation = if through_rest {
                 jointed::turn(old.rotation, *aim, part)
@@ -237,6 +252,8 @@ impl Blend {
         pose.move_toward(&target, part);
     }
 }
+/// How fast a joint of an arm turns at most after a strike, in radians per second.
+const FASTEST: f32 = 14.;
 /// Seconds in which one pose changes into another.
 const BLEND: f32 = 0.12;
 /// The same to and from a pose close to the ground, which is a longer way.
@@ -244,6 +261,10 @@ const LOW_BLEND: f32 = 0.15;
 impl Animator {
     fn leaps(&self) -> bool {
         matches!(self.clip, Clip::Jump | Clip::Fall)
+    }
+    /// The last pose as it is once the change to it is over.
+    pub fn aim(&self) -> &Pose {
+        &self.aim
     }
     /// Where the body faces in the pose that was drawn last.
     pub fn yaw(&self) -> f32 {
@@ -372,6 +393,7 @@ impl Animator {
             (_, Some(motion)) => begins || self.space != space || motion.is_part() && moves,
         } || self.mirrored != self.was_mirrored;
         self.was_mirrored = self.mirrored;
+        self.aim.clone_from(&target);
         if reset || self.pose.len() != target.len() {
             self.blend = Blend::default();
         } else {
@@ -389,7 +411,14 @@ impl Animator {
                     false if body.is_some() && (low(self.clip) || low(clip)) => LOW_BLEND,
                     false => BLEND,
                 };
-                self.blend.start(self.pose.clone(), length);
+                // After a strike an arm can have a long way back. A strike itself is there at once.
+                let ends = before.is_some()
+                    && after.is_none_or(|_| motion.is_some_and(|m| m.own_view.is_none()));
+                let arms = ["arm", "lower_arm", "hand"].into_iter().flat_map(|part| {
+                    ["left", "right"].map(|side| rig.role(&format!("{side}_{part}")))
+                });
+                let slow = arms.flatten().filter(|_| ends);
+                self.blend.start(self.pose.clone(), length, slow);
                 self.through_rest = body.is_some() || before.is_some() || after.is_some();
             }
             self.blend.apply(&mut target, dt, self.through_rest);

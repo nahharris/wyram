@@ -46,7 +46,7 @@ With the short sword from the inventory in the selected slot, both buttons use i
 
 | You | Left click | Hold and let go of right click |
 | --- | --- | --- |
-| stand or walk | slash | big slash |
+| stand or walk | slash | cut straight down from over the head |
 | run | wide passing slash | cut out of a leap |
 | are in the air | steep slash | stab down at whoever is below |
 | slide | cut at the legs | slash that throws up |
