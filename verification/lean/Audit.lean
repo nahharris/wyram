@@ -100,6 +100,7 @@ run_cmd do
                ``Swim.push,
                ``Hits.every, ``Hits.less, ``Hits.weaker, ``Hits.lower, ``Hits.still, ``Hits.pushed,
                ``Strikes.gain, ``Strikes.strength, ``Strikes.drawn, ``Strikes.within_arc,
+               ``Strikes.open, ``Strikes.rest, ``Strikes.close, ``Strikes.closes,
                ``Harm.harm, ``Harm.left,
                ``Flights.force, ``Flights.rubbed, ``Flights.leaving, ``Flights.grown, ``Flights.survives,
                ``Loads.next, ``Loads.waits, ``Archers.next,

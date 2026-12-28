@@ -1,7 +1,7 @@
 defmodule Wyram.CharacterStrikeTest do
   use ExUnit.Case, async: true
   alias Wyram.Ability.{Blow, Hang, Kick, Punch, Vector}
-  alias Wyram.Character.{Body, Hit, Input, Posture, State, Step, Strike, Turn}
+  alias Wyram.Character.{Body, Hit, Input, Posture, State, Step, Strike, Style, Turn, Weapon}
   alias Wyram.TestTerrain
 
   # Remembers every hit and does nothing about it.
@@ -592,4 +592,137 @@ defmodule Wyram.CharacterStrikeTest do
   # How far a point is outside of a body, along the axis where that is most.
   defp gap({a, b, c}, %{position: {x, y, z}, radius: r, height: h}),
     do: Enum.max([abs(a - x) - r, abs(c - z) - r, y - b, b - y - h, 0.0])
+
+  describe "a strike that leaves its creature open when it lands on nobody" do
+    @lunge %Kick{charge: 0.02, cooldown: 0.4, miss: 0.5}
+
+    defp duel(kick, at \\ @ahead) do
+      %{me: fighter([%Punch{cooldown: 0.4}, kick]), you: %{target(at) | combat: anchored()}}
+      |> steps(5)
+    end
+
+    defp anchored, do: State.new(%Body{}, [], {0.0, 0.0, 0.0}).combat
+
+    defp lunge(bodies),
+      do: bodies |> step(%{me: @kick}) |> step(%{me: @kick}) |> step() |> put_ahead(@ahead)
+
+    defp put_ahead(bodies, at),
+      do: put_in(bodies.you, %{target(at) | combat: anchored()})
+
+    # What the next strike does after some more steps.
+    defp next(bodies, wait, input) do
+      ready = bodies |> steps(wait) |> put_ahead(@ahead)
+      ready = if input.kicking, do: step(ready, %{me: input}) |> step(%{me: input}), else: ready
+      struck = if input.kicking, do: ready |> step() |> step(), else: press(ready, input)
+      harm(struck.you)
+    end
+
+    test "is open for that time after a miss, and not after a hit" do
+      far = {0.5, 0.0, -9.0}
+      assert lunge(duel(@lunge, far)).me.combat.open > 0.45
+      assert lunge(duel(@lunge)).me.combat.open == 0.0
+      assert lunge(duel(%{@lunge | miss: 0.0}, far)).me.combat.open == 0.0
+
+      # A wall in the way is a miss too.
+      wall = TestTerrain.solid(fn {x, y, z} -> y < 0 or {x, y, z} == {0, 1, -1} end)
+      behind = duel(@lunge, {0.5, 0.0, -1.7})
+      held = behind |> step(%{me: @kick}, wall) |> step(%{me: @kick}, wall)
+      assert step(held, %{}, wall).me.combat.open == 0.5
+    end
+
+    test "is at its weakest until then, and as strong as ever half a second later" do
+      far = {0.5, 0.0, -9.0}
+      {missed, hit} = {lunge(duel(@lunge, far)), lunge(duel(@lunge))}
+
+      for wait <- [0, 10, 20], do: assert_in_delta(next(missed, wait, @punch), 0.02, 1.0e-9)
+      assert_in_delta next(hit, 0, @punch), 0.1, 1.0e-9
+      assert_in_delta next(missed, 31, @punch), 0.1, 1.0e-9
+
+      # The next lunge recovers half a second later than after a hit.
+      assert_in_delta next(hit, 24, @kick), 0.4, 1.0e-9
+      assert next(missed, 20, @kick) <= 0.081
+      assert next(missed, 42, @kick) < 0.39
+      assert_in_delta next(missed, 55, @kick), 0.4, 1.0e-9
+    end
+
+    test "neither another weapon nor more clicks end it, and moving still works" do
+      open = lunge(duel(@lunge, {0.5, 0.0, -9.0}))
+      left = open.me.combat.open
+      style = %Style{id: "test:other", abilities: [%Punch{cooldown: 0.02}]}
+
+      other = %Weapon{
+        id: "test:other",
+        style: style,
+        boxes: [%{center: [0, 0, 0], size: [1, 1, 1], color: [1, 2, 3]}]
+      }
+
+      # The hands it fought with before are gone, as with any style.
+      bare =
+        update_in(open.me.abilities, fn all ->
+          Enum.reject(all, &(&1.ability in [Punch, Kick]))
+        end)
+
+      switched = update_in(bare.me, &State.hold(&1, other))
+      assert switched.me.combat.open == left
+      assert_in_delta next(step(switched), 10, @punch), 0.02, 1.0e-9
+      assert_in_delta next(step(switched), 31, @punch), 0.1, 1.0e-9
+
+      walk = %{Input.idle() | forward: 1.0}
+
+      moving = %{
+        open.me
+        | abilities: open.me.abilities ++ fighter([%Wyram.Ability.Walk{}]).abilities
+      }
+
+      assert {_, _, z} = step(%{me: moving}, %{me: walk}).me.velocity
+      assert z < 0.0
+
+      assert State.teleport(open.me, {0.5, 0.0, 0.5}, {0.0, 0.0}, 1).combat.open == 0.0
+    end
+
+    test "never harms more than without it, however it clicks" do
+      :rand.seed(:exsss, {7, 8, 9})
+      heavy = %Body{weight: 100.0}
+
+      for _ <- 1..8 do
+        start = fn miss ->
+          you = %{State.new(heavy, [%Tally{}], {0.5, 0.0, -1.9}) | grounded: true, pitch: 0.0}
+          %{me: fighter([%Punch{cooldown: 0.3}, %{@lunge | miss: miss}]), you: you}
+        end
+
+        {plain, open} =
+          Enum.reduce(1..90, {start.(0.0), start.(0.5)}, fn _, {plain, open} ->
+            press = Enum.random([@punch, @kick, @kick, Input.idle(), Input.idle()])
+            # Some of them look away, and miss.
+            press = %{press | yaw: Enum.random([0.0, 0.0, 2.0])}
+            {plain |> step(%{me: press}) |> stay(), open |> step(%{me: press}) |> stay()}
+          end)
+
+        assert harm(open.you) <= harm(plain.you) + 1.0e-9
+        assert length(taken(open.you)) == length(taken(plain.you))
+      end
+    end
+
+    # Whoever is pushed further away is not hit as often.
+    defp stay(bodies),
+      do: %{bodies | you: %{bodies.you | position: {0.5, 0.0, -1.9}, velocity: {0.0, 0.0, 0.0}}}
+
+    test "is refused with a wrong time, also for one movement" do
+      assert {:error, _} = Weapon.validate(armed(%Kick{miss: -1.0}))
+
+      assert {:error, _} =
+               Weapon.validate(armed(%Kick{moves: %{run: %{miss: 99.0}}}))
+
+      assert :ok = Weapon.validate(armed(%Punch{moves: %{run: %{miss: 0.5}}}))
+      refute Strike.valid?(%Strike{miss: nil})
+    end
+
+    defp armed(ability) do
+      %Weapon{
+        id: "test:armed",
+        style: %Style{id: "test:armed", abilities: [ability]},
+        boxes: [%{center: [0, 0, 0], size: [1, 1, 1], color: [1, 2, 3]}]
+      }
+    end
+  end
 end

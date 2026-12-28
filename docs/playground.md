@@ -70,6 +70,20 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 
 Thrusts that land one after the other while you stand come from the hip and from beside the head in turn. A spear that was just drawn needs a bit more than half a second.
 
+The rapier only thrusts. It is quick, reaches half a block further than the short sword and follows a thin line:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | quick thrust | long lunge with a deep step |
+| run | thrust in passing | lunge out of a leap |
+| are in the air | thrust down ahead | dive with the point down |
+| slide | low thrust at the shins | thrust up under the ribs |
+| crawl | short thrust | long thrust over the ground |
+| come out of a roll | thrust from one knee | rising lunge |
+| swing on the hook | thrust | long thrust with the whole swing |
+
+A lunge that hits nobody leaves you open: for half a second all your attacks are at their weakest and don't recover, also with another weapon. You can still walk, roll and block. The dive from the air is free of that.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

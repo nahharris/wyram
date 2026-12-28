@@ -352,4 +352,63 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # A long thin blade with a point, and a cup around the hand.
+  defweapon Rapier do
+    %{
+      style: Styles.Fencing,
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-1.35), 0.0],
+          size: [Units.pixels(0.55), Units.pixels(0.6), Units.pixels(0.55)],
+          color: [176, 140, 74]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.15), 0.0],
+          size: [Units.pixels(0.36), Units.pixels(1.9), Units.pixels(0.42)],
+          color: [62, 44, 38]
+        },
+        %{
+          center: [0.0, Units.pixels(1.0), 0.0],
+          size: [Units.pixels(1.7), Units.pixels(0.22), Units.pixels(1.7)],
+          color: [132, 140, 150]
+        },
+        %{
+          center: [0.0, Units.pixels(0.78), 0.0],
+          size: [Units.pixels(1.2), Units.pixels(0.24), Units.pixels(1.2)],
+          color: [176, 140, 74]
+        },
+        %{
+          center: [0.0, Units.pixels(0.95), 0.0],
+          size: [Units.pixels(0.26), Units.pixels(0.26), Units.pixels(2.7)],
+          color: [176, 140, 74]
+        },
+        %{
+          center: [0.0, Units.pixels(0.1), Units.pixels(0.85)],
+          size: [Units.pixels(0.2), Units.pixels(1.7), Units.pixels(0.2)],
+          color: [176, 140, 74]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.85), Units.pixels(0.5)],
+          size: [Units.pixels(0.2), Units.pixels(0.2), Units.pixels(0.8)],
+          color: [176, 140, 74]
+        },
+        %{
+          center: [0.0, Units.pixels(1.6), 0.0],
+          size: [Units.pixels(0.3), Units.pixels(1.2), Units.pixels(0.42)],
+          color: [132, 140, 150]
+        },
+        %{
+          center: [0.0, Units.pixels(4.9), 0.0],
+          size: [Units.pixels(0.2), Units.pixels(6.0), Units.pixels(0.3)],
+          color: [196, 204, 212]
+        },
+        %{
+          center: [0.0, Units.pixels(8.3), 0.0],
+          size: [Units.pixels(0.14), Units.pixels(1.0), Units.pixels(0.18)],
+          color: [222, 228, 234]
+        }
+      ]
+    }
+  end
 end

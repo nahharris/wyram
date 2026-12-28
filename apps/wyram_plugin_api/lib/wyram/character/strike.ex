@@ -12,6 +12,9 @@ defmodule Wyram.Character.Strike do
   - `harm`: a fraction of full health, before weak spots and speed.
   - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
   - `heavy`: whether it knocks open a block that it meets; see `Wyram.Ability.Block`.
+  - `miss`: for how many seconds it leaves the striker open if it lands on nobody. Until then every strike of
+    a `Wyram.Ability.Punch` or a `Wyram.Ability.Kick` is at its weakest, with any weapon, and doesn't recover.
+    Everything else still works. A strike straight down never does this, because it can go on for many steps.
 
   At the end of the step the engine finds everyone the strike touches with a clear line through terrain,
   and gives each a `Wyram.Character.Hit`. The part is the one that its line aims at. Harm and push grow
@@ -27,9 +30,20 @@ defmodule Wyram.Character.Strike do
   @walk 5.0
   @doubles 25.0
   @tiny 1.0e-9
+  # Nobody needs to know about a longer rest, in seconds.
+  @long 60.0
   # How far inside of a body a strike meets it at least, in blocks.
   @edge 0.01
   @aims [:look, :low, :down]
+  @limits [
+    reach: {0, @farthest},
+    width: {0, 2},
+    arc: {0, 360},
+    harm: {0, 10},
+    push: {0, 100},
+    lift: {-100, 100},
+    miss: {0, 10}
+  ]
   # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
   @shin 0.2
 
@@ -41,7 +55,8 @@ defmodule Wyram.Character.Strike do
             harm: 0.0,
             push: 0.0,
             lift: 0.0,
-            heavy: false
+            heavy: false,
+            miss: 0.0
 
   @type t :: %__MODULE__{
           reach: number(),
@@ -52,15 +67,16 @@ defmodule Wyram.Character.Strike do
           harm: number(),
           push: number(),
           lift: number(),
-          heavy: boolean()
+          heavy: boolean(),
+          miss: number()
         }
 
   @spec valid?(term()) :: boolean()
   def valid?(%__MODULE__{} = strike) do
-    Plain.number?(strike.reach, 0, @farthest) and Plain.number?(strike.width, 0, 2) and
-      Plain.number?(strike.arc, 0, 360) and strike.aim in @aims and strike.kind in Hit.kinds() and
-      Plain.number?(strike.harm, 0, 10) and Plain.number?(strike.push, 0, 100) and
-      Plain.number?(strike.lift, -100, 100) and is_boolean(strike.heavy)
+    strike.aim in @aims and strike.kind in Hit.kinds() and is_boolean(strike.heavy) and
+      Enum.all?(@limits, fn {name, {least, most}} ->
+        Plain.number?(Map.fetch!(strike, name), least, most)
+      end)
   end
 
   def valid?(_), do: false
@@ -115,6 +131,26 @@ defmodule Wyram.Character.Strike do
     rested = min(since / cooldown, 1.0)
     weakest + (1.0 - weakest) * (rested * rested)
   end
+
+  @doc """
+  The same for a creature that a missed strike leaves open for `open` more seconds: exactly `weakest` until
+  that is over.
+  """
+  @spec strength(number(), number(), number(), number()) :: number()
+  def strength(_since, _cooldown, weakest, open) when open > 0, do: weakest
+  def strength(since, cooldown, weakest, _open), do: strength(since, cooldown, weakest)
+
+  @doc """
+  How long a strike rested after a step of `dt` seconds. It stands still while a missed strike leaves its
+  creature open for `open` more seconds.
+  """
+  @spec rest(number(), number(), number()) :: number()
+  def rest(since, _dt, open) when open > 0, do: since
+  def rest(since, dt, _open), do: min(since + dt, @long)
+
+  @doc false
+  # For how long a creature is still open after a step. `verification/lean/Strikes.lean` proves this and both above.
+  def close(open, dt), do: max(open - dt, 0.0)
 
   @doc false
   # Where a strike touches a body: the point that its line comes closest to, inside of the body. Nil

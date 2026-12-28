@@ -600,4 +600,97 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Quick thrusts along a thin line. A lunge reaches half a block further, and one that hits nobody leaves its fighter
+  # open for half a second.
+  defstyle Fencing do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.25,
+          width: 0.1,
+          kind: :pierce,
+          harm: 0.18,
+          push: 1.5,
+          lift: 0.2,
+          moves: %{
+            run: %{harm: 0.21, push: 3.0, lift: 0.4},
+            air: %{harm: 0.2, push: 2.0, lift: -1.0},
+            slide: %{aim: :low, harm: 0.16, push: 1.0, lift: 2.0},
+            crawl: %{reach: 3.0, harm: 0.16, push: 1.5},
+            roll: %{harm: 0.2, push: 2.0},
+            rope: %{width: 0.2, harm: 0.21, push: 3.0}
+          },
+          cooldown: 0.4,
+          chain: 1.1
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.75,
+          width: 0.1,
+          kind: :pierce,
+          harm: 0.45,
+          push: 4.0,
+          lift: 0.5,
+          moves: %{
+            run: %{reach: 4.0, harm: 0.5, push: 6.0, leap: 3.0},
+            air: %{reach: 2.2, width: 0.3, aim: :down, harm: 0.55, push: 2.0, lift: 0.0},
+            slide: %{reach: 3.25, harm: 0.42, push: 3.0, lift: 5.0},
+            crawl: %{harm: 0.42, push: 3.5},
+            roll: %{reach: 3.5, harm: 0.48, push: 4.0, lift: 4.0, leap: 3.0},
+            rope: %{reach: 4.0, width: 0.25, harm: 0.5, push: 7.0}
+          },
+          cooldown: 0.8,
+          miss: 0.5
+        }
+      ],
+      poses: %{
+        punch: Poses.RapierThrust,
+        punch_left: Poses.RapierThrustLeft,
+        punch_back: Poses.RapierCross,
+        punch_back_left: Poses.RapierCrossLeft,
+        kick_charge: Poses.LongLungeCharge,
+        kick_charge_left: Poses.LongLungeChargeLeft,
+        kick: Poses.LongLunge,
+        kick_left: Poses.LongLungeLeft,
+        shoulder: Poses.RapierPass,
+        shoulder_left: Poses.RapierPassLeft,
+        flying_kick_charge: Poses.LongLungeCharge,
+        flying_kick_charge_left: Poses.LongLungeChargeLeft,
+        flying_kick: Poses.RunningLunge,
+        flying_kick_left: Poses.RunningLungeLeft,
+        air_kick: Poses.FallingThrust,
+        air_kick_left: Poses.FallingThrustLeft,
+        stomp_charge: Poses.PointDiveCharge,
+        stomp_charge_left: Poses.PointDiveChargeLeft,
+        stomp: Poses.PointDive,
+        stomp_left: Poses.PointDiveLeft,
+        leg_sweep: Poses.RapierLowThrust,
+        leg_sweep_left: Poses.RapierLowThrustLeft,
+        two_foot_kick_charge: Poses.RisingThrustCharge,
+        two_foot_kick_charge_left: Poses.RisingThrustChargeLeft,
+        two_foot_kick: Poses.RisingThrust,
+        two_foot_kick_left: Poses.RisingThrustLeft,
+        uppercut: Poses.KneelingThrust,
+        uppercut_left: Poses.KneelingThrustLeft,
+        rising_kick_charge: Poses.LongLungeCharge,
+        rising_kick_charge_left: Poses.LongLungeChargeLeft,
+        rising_kick: Poses.RisingLunge,
+        rising_kick_left: Poses.RisingLungeLeft,
+        rope_kick: Poses.RapierRopeThrust,
+        rope_kick_left: Poses.RapierRopeThrustLeft,
+        swing_kick_charge: Poses.SwingingLungeCharge,
+        swing_kick_charge_left: Poses.SwingingLungeChargeLeft,
+        swing_kick: Poses.SwingingLunge,
+        swing_kick_left: Poses.SwingingLungeLeft,
+        crawl_punch: Poses.CrawlingPoint,
+        crawl_punch_left: Poses.CrawlingPointLeft,
+        crawl_kick_charge: Poses.CrawlingLongPointCharge,
+        crawl_kick_charge_left: Poses.CrawlingLongPointChargeLeft,
+        crawl_kick: Poses.CrawlingLongPoint,
+        crawl_kick_left: Poses.CrawlingLongPointLeft
+      }
+    }
+  end
 end

@@ -48,6 +48,12 @@ defmodule Wyram.Playground.Moves do
         ~w(overhead_stab driving_thrust sliding_stab vaulting_thrust crawling_lunge downward_plunge long_plunge)
       ])
 
+      strikes([weapon: weapon("rapier"), left_handed: left], :pierce, [
+        ~w(rapier_thrust rapier_pass rapier_low_thrust kneeling_thrust crawling_point falling_thrust
+           rapier_rope_thrust),
+        ~w(long_lunge running_lunge rising_thrust rising_lunge crawling_long_point point_dive swinging_lunge)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -391,7 +397,7 @@ defmodule Wyram.Playground.Moves do
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, lie, air, rope] = names
-      down? = air in ["stomp", "downward_stab", "downward_plunge", "ground_smash"]
+      down? = air in ~w(stomp downward_stab downward_plunge ground_smash point_dive)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -472,6 +478,8 @@ defmodule Wyram.Playground.Moves do
            {"big_slash", 0.2}},
           {weapon("spear"), "wyram:spear", :pierce, 3.9, {"thrust", 0.2},
            {"overhead_stab", 0.18}},
+          {weapon("rapier"), "wyram:rapier", :pierce, 3.4, {"rapier_thrust", 0.18},
+           {"long_lunge", 0.18}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},

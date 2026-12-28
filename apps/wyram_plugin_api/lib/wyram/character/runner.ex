@@ -421,7 +421,12 @@ defmodule Wyram.Character.Runner do
       | velocity: velocity,
         mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
-        combat: %{creature.combat | hits: [], landed: []},
+        combat: %{
+          creature.combat
+          | hits: [],
+            landed: [],
+            open: Strike.close(creature.combat.open, @dt)
+        },
         transition: transition,
         transition_time: time
     }

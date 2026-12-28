@@ -38,7 +38,18 @@ defmodule Wyram.Character.Strikes do
          # Something is in the way, or nobody knows.
          _, bodies ->
            bodies
-       end)}
+       end)
+       |> open(strikers)}
     end
+  end
+
+  # Whoever missed stays open for as long as the strike says.
+  defp open(bodies, strikers) do
+    for {id, striker} <- strikers,
+        {ability, %{miss: miss, aim: aim}} <- striker.combat.strikes,
+        miss > 0 and aim != :down,
+        ability not in bodies[id].combat.landed,
+        reduce: bodies,
+        do: (bodies -> update_in(bodies[id].combat.open, &max(&1, miss)))
   end
 end

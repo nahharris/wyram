@@ -40,10 +40,15 @@ defmodule Wyram.Ability.Blow do
     push: {:number, 0.0, 100.0},
     lift: {:number, -100.0, 100.0}
   ]
+  @miss {:number, 0.0, 10.0}
 
   @doc false
   # The rules of the settings that make the shape of a strike.
   def shape, do: @shape
+
+  @doc false
+  # The rule of the setting `miss`.
+  def miss, do: @miss
 
   @doc false
   # The rule of the setting `moves`, where an ability can have `more` settings than the shape.
@@ -67,6 +72,18 @@ defmodule Wyram.Ability.Blow do
   @spec rolled(Turn.t(), number()) :: number()
   def rolled(%{action: %{kind: :roll}}, _before), do: 0.0
   def rolled(turn, before), do: min(before + turn.dt, @long)
+
+  @doc """
+  How long the last strike of an ability is over, in seconds, from how long it was in the step before. That
+  stands still while a missed strike leaves the creature open; see `Wyram.Character.Strike`.
+  """
+  @spec rest(Turn.t(), number()) :: number()
+  def rest(turn, before), do: Strike.rest(before, turn.dt, turn.creature.combat.open)
+
+  @doc "How strong a strike is after that rest, for an ability with the settings `cooldown` and `weakest`."
+  @spec strength(Turn.t(), number()) :: number()
+  def strength(%{settings: settings, creature: creature}, since),
+    do: Strike.strength(since, settings.cooldown, settings.weakest, creature.combat.open)
 
   @doc """
   How the body moves, for an ability with the settings `moves`, `run_speed` and `after_roll`. `rolled` is
@@ -141,7 +158,8 @@ defmodule Wyram.Ability.Blow do
       harm: settings.harm * strength,
       push: settings.push * strength,
       lift: settings.lift * strength,
-      heavy: heavy
+      heavy: heavy,
+      miss: Map.get(settings, :miss, 0.0)
     })
   end
 

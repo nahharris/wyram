@@ -9,6 +9,8 @@ defmodule Wyram.Ability.Punch do
     creature runs, in blocks per second, and `after_roll` for how many seconds it still comes out of a roll.
   - A strike within `cooldown` seconds of the last one is weaker, down to `weakest` as a part of its
     strength.
+  - `miss` is for how many seconds a strike that lands on nobody leaves the creature open. Until then this
+    ability and `Wyram.Ability.Kick` strike at their weakest and don't recover; see `Wyram.Character.Strike`.
   - After a punch that landed, the next one within `chain` seconds comes from the other arm. Any other
     comes from the main hand. Strikes out of other movements pick their side at random, that of the main
     hand about two times in three. The side changes nothing about the strike.
@@ -20,7 +22,6 @@ defmodule Wyram.Ability.Punch do
   `:uppercut` out of a roll, `:crawl_punch` while crawling and `:rope_kick`. A strike that swings back is a `:punch_back`.
   """
   alias Wyram.Ability.Blow
-  alias Wyram.Character.Strike
 
   use Wyram.Ability,
     gesture: true,
@@ -41,12 +42,13 @@ defmodule Wyram.Ability.Punch do
            crawl: %{reach: 1.6, harm: 0.04, push: 2.0, lift: 0.5},
            roll: %{reach: 1.6, width: 0.25, harm: 0.08, push: 1.0, lift: 7.0},
            rope: %{reach: 2.0, width: 0.25, harm: 0.06, push: 5.0}
-         }, Blow.moves()},
+         }, Blow.moves(miss: Blow.miss())},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {0.4, {:number, 0.0, 10.0}},
       cooldown: {0.25, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}},
       chain: {1.0, {:number, 0.0, 10.0}},
+      miss: {0.0, Blow.miss()},
       hand: {:either, Blow.hand()}
     ],
     # `since` is how long ago the last strike was, `rolled` how long ago the last roll, and `held` whether
@@ -82,7 +84,7 @@ defmodule Wyram.Ability.Punch do
 
     state = %{
       state
-      | since: min(state.since + turn.dt, 60.0),
+      | since: Blow.rest(turn, state.since),
         rolled: Blow.rolled(turn, state.rolled),
         held: input.punching,
         waits: pressed and Blow.rolls?(turn),
@@ -93,7 +95,7 @@ defmodule Wyram.Ability.Punch do
     if pressed and Blow.free?(turn), do: strike(turn), else: turn
   end
 
-  defp strike(%{state: state, settings: settings} = turn) do
+  defp strike(%{state: state} = turn) do
     movement = Blow.movement(turn, state.rolled)
     {side, back} = side(turn, movement)
     {right, left, seconds} = @poses[movement]
@@ -101,7 +103,7 @@ defmodule Wyram.Ability.Punch do
     punched = if movement == :stand, do: side
 
     %{turn | state: %{state | since: 0.0, side: punched, back: back, landed: false}}
-    |> Blow.strike(movement, Strike.strength(state.since, settings.cooldown, settings.weakest))
+    |> Blow.strike(movement, Blow.strength(turn, state.since))
     |> Turn.pose(if(back, do: @backs[pose], else: pose), seconds: seconds)
   end
 

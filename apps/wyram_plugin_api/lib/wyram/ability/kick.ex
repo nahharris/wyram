@@ -12,6 +12,8 @@ defmodule Wyram.Ability.Kick do
   - Without any charge `least` is left of that. It grows evenly for `charge` seconds. A full charge knocks
     open a block that it meets; see `Wyram.Ability.Block`.
   - A kick within `cooldown` seconds of the last one is weaker, down to `weakest`.
+  - `miss` is for how many seconds a strike that lands on nobody leaves the creature open. Until then this
+    ability and `Wyram.Ability.Punch` strike at their weakest and don't recover; see `Wyram.Character.Strike`.
   - `hand` is `:main` for something held in the main hand, which then strikes always.
 
   A strike in the air with the aim `:down` is a stomp. It goes on until it lands on someone or the creature
@@ -35,7 +37,6 @@ defmodule Wyram.Ability.Kick do
   | on a rope | `:swing_kick_charge` | `:swing_kick` |
   """
   alias Wyram.Ability.Blow
-  alias Wyram.Character.Strike
 
   use Wyram.Ability,
     gesture: true,
@@ -57,13 +58,14 @@ defmodule Wyram.Ability.Kick do
            crawl: %{reach: 1.7, harm: 0.16, push: 7.0, lift: 5.0},
            roll: %{width: 0.3, harm: 0.22, push: 4.0, lift: 9.0},
            rope: %{reach: 2.4, width: 0.4, push: 13.0}
-         }, Blow.moves(leap: {:number, 0.0, 100.0})},
+         }, Blow.moves(leap: {:number, 0.0, 100.0}, miss: Blow.miss())},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {1.0, {:number, 0.0, 10.0}},
       least: {0.4, {:number, 0.0, 1.0}},
       charge: {0.8, {:number, 0.02, 10.0}},
       cooldown: {0.6, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}},
+      miss: {0.0, Blow.miss()},
       hand: {:either, Blow.hand()}
     ],
     # `charged` is nil without a charge. A key that was held through something else than a roll has to come
@@ -109,7 +111,7 @@ defmodule Wyram.Ability.Kick do
   def update(%{state: state, input: input} = turn) do
     state = %{
       state
-      | since: min(state.since + turn.dt, 60.0),
+      | since: Blow.rest(turn, state.since),
         rolled: Blow.rolled(turn, state.rolled),
         held: input.kicking,
         waits: false,
@@ -157,7 +159,7 @@ defmodule Wyram.Ability.Kick do
 
   defp kick(%{state: state, settings: settings} = turn, movement) do
     charge = settings.least + (1.0 - settings.least) * part(turn)
-    strength = charge * Strike.strength(state.since, settings.cooldown, settings.weakest)
+    strength = charge * Blow.strength(turn, state.since)
     full = state.charged >= settings.charge - @moment
     turn = %{turn | state: %{state | since: 0.0, charged: nil, full: full}}
     shape = Blow.settings(turn, movement)
