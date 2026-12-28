@@ -86,6 +86,7 @@ pull = %{hook | gadget_1_request: 2, gadget_1: true}
 
 # The hook is in the first slot and a shield in the second one.
 block = %{look | gadget_2: true}
+bash = %{block | punching: true}
 crawl = %{go | crawling: true}
 
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
@@ -312,6 +313,31 @@ moves = [
   {"buckler-block-crawl", [ground], [{crawl, 40}],
    [{%{crawl | gadget_2: true}, 40}, {crawl, 20}]},
   {"tower-block-crawl", [ground], [{crawl, 40}], [{%{crawl | gadget_2: true}, 60}, {crawl, 20}]},
+  # Two bashes in a row, or one in a movement that is over soon.
+  {"round-bash", [ground], [{block, 30}],
+   [{bash, 2}, {block, 46}, {bash, 2}, {block, 26}, {look, 14}]},
+  {"buckler-bash", [ground], [{block, 30}], [{bash, 2}, {block, 34}, {look, 14}]},
+  {"tower-bash", [ground], [{block, 30}], [{bash, 2}, {block, 34}, {look, 14}]},
+  {"round-walk-bash", [ground], [{%{go | gadget_2: true}, 40}],
+   [{%{go | gadget_2: true, punching: true}, 2}, {%{go | gadget_2: true}, 24}, {look, 14}]},
+  {"round-bash-run", [ground], [{run, 40}],
+   [
+     {%{run | gadget_2: true}, 6},
+     {%{run | gadget_2: true, punching: true}, 2},
+     {%{run | gadget_2: true}, 30},
+     {run, 14}
+   ]},
+  {"round-bash-air", [ground], [{block, 22}], [{bash, 2}, {block, 28}, {look, 6}]},
+  {"round-bash-slide", [ground], [{run, 45}, {slide, 3}],
+   [
+     {%{slide | gadget_2: true}, 10},
+     {%{slide | gadget_2: true, punching: true}, 2},
+     {%{slide | gadget_2: true}, 24}
+   ]},
+  {"round-bash-crawl", [ground], [{%{crawl | gadget_2: true}, 50}],
+   [{%{crawl | gadget_2: true, punching: true}, 2}, {%{crawl | gadget_2: true}, 34}, {crawl, 14}]},
+  {"round-bash-rope", beam, [{hook, 16}, {%{swing | gadget_2: true}, 24}],
+   [{%{swing | gadget_2: true, punching: true}, 2}, {%{swing | gadget_2: true}, 34}, {swing, 14}]},
   {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
   {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {look, 3}, {slash, 2}, {look, 26}]},
   {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
@@ -353,6 +379,8 @@ starts = %{
   "crossbow-rope-blow" => {0.5, 2.0, 6.5},
   "crossbow-rope-load" => {0.5, 2.0, 6.5},
   "crossbow-rope-shot" => {0.5, 2.0, 6.5},
+  "round-bash-air" => {0.5, 14.5, 0.5},
+  "round-bash-rope" => {0.5, 2.0, 6.5},
   "round-block-air" => {0.5, 14.5, 0.5},
   "tower-block-rope" => {0.5, 2.0, 6.5},
   "round-block-rope" => {0.5, 2.0, 6.5},
@@ -497,6 +525,22 @@ lines =
         _ -> {shown, others}
       end
 
+    bashed? =
+      &Enum.any?(&1.abilities, fn it ->
+        it.ability == Wyram.Ability.Block and it.state.since == 0.0
+      end)
+
+    # Whoever is bashed stands right ahead then.
+    others =
+      with true <- String.contains?(name, "-bash") and boxes != beam,
+           {%{position: {x, y, z}}, _, _} when y < 0.5 <-
+             Enum.find(run.(shown, others), fn {state, _, _} -> bashed?.(state) end) do
+        dummy = %{State.new(%{player | position: {x, 0.0, z - 1.2}}) | grounded: true}
+        [{"dummy", %{dummy | yaw: :math.pi()}, look}]
+      else
+        _ -> others
+      end
+
     taken = run.(shown, others)
     snapshots = for {state, _, _} <- taken, do: Map.put(State.snapshot(state), :id, "player")
     entities = for {_, entities, _} <- taken, do: Entities.snapshots(entities)
@@ -504,7 +548,7 @@ lines =
     target =
       for {_, _, others} <- taken,
           {id, body} <- others,
-          id in ["archer", "striker"] or String.contains?(name, ["throw", "shot"]),
+          id in ["archer", "striker"] or String.contains?(name, ["throw", "shot", "-bash"]),
           do: Map.put(State.snapshot(body), :id, id)
 
     Jason.encode!(%{

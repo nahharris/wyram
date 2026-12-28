@@ -11,17 +11,43 @@ defmodule Wyram.Ability.Block do
   - A `heavy` hit on it is stopped like any other and knocks it open. Then it stays down for `opened` seconds.
     With the key still held it comes up again after that.
   - `run_speed` tells a run from a walk, as in `Wyram.Ability.Punch`.
+  - `bash` has the shape of the strike with the shield for `:stand`, and what differs for other movements; see
+    `Wyram.Ability.Blow`. Settings that you leave out keep their defaults.
+  - A bash within `cooldown` seconds of the last one is weaker, down to `weakest` as a part of its strength.
 
   It works during any movement that leaves the arms free, so not while the creature rolls, hangs or climbs.
   Whoever holds something with both hands can't raise it. It waits for the end of a strike, and a strike has to
   wait until it is down; see `gesture` in `Wyram.Ability`.
 
+  A press of `punching` behind the raised shield is a bash. It pushes hard, harms little and is never heavy. The
+  shield stays up during it. A press while the shield comes up waits until it is there, and one in the step in which
+  the key is let go still counts. A press that already gave a strike of the weapon never gives a bash too.
+
   It names the poses `:block`, `:block_run`, `:block_air`, `:block_slide`, `:block_crawl` and `:block_rope`, whose part
-  says how far up it is, and `:block_open` when it is knocked open. Each has a mirrored one with `_left` at the end, for
+  says how far up it is, and `:block_open` when it is knocked open. A bash shows `:bash`, `:bash_run`, `:bash_air`, `:bash_slide`, `:bash_crawl`
+  or `:bash_rope`. Each has a mirrored one with `_left` at the end, for
   a main hand on the left. The shield is on the other arm.
   """
   alias Wyram.Ability.{Blow, Vector}
-  alias Wyram.Character.{Hit, Weapon}
+  alias Wyram.Character.{Hit, Strike, Weapon}
+
+  @bash %{
+    stand: %{
+      reach: 2.0,
+      width: 0.45,
+      arc: 0.0,
+      aim: :look,
+      kind: :blunt,
+      harm: 0.05,
+      push: 9.0,
+      lift: 1.5
+    },
+    run: %{push: 13.0, lift: 2.5},
+    air: %{push: 8.0, lift: 0.5},
+    slide: %{aim: :low, push: 6.0, lift: 5.0},
+    crawl: %{reach: 1.8, push: 6.0, lift: 0.5},
+    rope: %{push: 11.0}
+  }
 
   use Wyram.Ability,
     gesture: true,
@@ -31,10 +57,17 @@ defmodule Wyram.Ability.Block do
       raise: {0.2, {:number, 0.02, 5.0}},
       pace: {2.0, {:number, 0.01, 100.0}},
       opened: {1.0, {:number, 0.0, 10.0}},
-      run_speed: {7.0, {:number, 0.01, 100.0}}
+      run_speed: {7.0, {:number, 0.01, 100.0}},
+      bash: {@bash, {:some, Map.keys(@bash), Blow.shape()}},
+      cooldown: {0.7, {:number, 0.02, 10.0}},
+      weakest: {0.2, {:number, 0.0, 1.0}}
     ],
-    # `up` is for how long it has been coming up, and `down` how long it still has to stay down.
-    state: %{up: 0.0, down: 0.0}
+    # `up` is for how long it has been coming up, and `down` how long it still has to stay down. `since` is how long
+    # ago the last bash was, `held` whether that key was down in the last step, and `waits` a press that waits for
+    # the shield.
+    state: %{up: 0.0, down: 0.0, since: 60.0, held: false, waits: false},
+    # A key that is down when the shield is put on has to come up first.
+    drawn: %{held: true}
 
   @poses %{
     stand: {:block, :block_left},
@@ -44,17 +77,43 @@ defmodule Wyram.Ability.Block do
     crawl: {:block_crawl, :block_crawl_left},
     rope: {:block_rope, :block_rope_left}
   }
+  @bashes %{
+    stand: {:bash, :bash_left},
+    run: {:bash_run, :bash_run_left},
+    air: {:bash_air, :bash_air_left},
+    slide: {:bash_slide, :bash_slide_left},
+    crawl: {:bash_crawl, :bash_crawl_left},
+    rope: {:bash_rope, :bash_rope_left}
+  }
+  # How long a bash shows.
+  @bashing 0.4
   # How long the arm takes to come back after it was knocked aside.
   @open 0.6
   # Less time than this is only a rounding error.
   @moment 1.0e-9
 
   @impl true
-  def update(%{state: state, settings: settings, input: input} = turn) do
-    wants = input.gadget and Blow.free?(turn, :weapon) and not both_hands?(turn)
-    {up, down} = next(wants, state.up, state.down, turn.dt, settings.raise)
-    turn = %{turn | state: %{up: up, down: down}}
-    if up?(up, settings.raise), do: stop(turn), else: show(turn)
+  def update(%{state: before, settings: settings, input: input} = turn) do
+    free = Blow.free?(turn, :weapon) and not both_hands?(turn)
+    {up, down} = next(input.gadget and free, before.up, before.down, turn.dt, settings.raise)
+    since = min(before.since + turn.dt, 60.0)
+    asked = before.waits or press?(turn)
+    turn = %{turn | state: %{before | up: up, down: down, since: since, held: input.punching}}
+
+    raised = up?(up, settings.raise)
+    turn = if raised, do: stop(turn), else: show(turn)
+    # The shield can go down in the step of a press.
+    answer(turn, asked, raised or (free and up?(before.up, settings.raise)))
+  end
+
+  # The weapon takes a press unless a gadget used the arms in the last step; see `Wyram.Ability.Blow.free?/2`.
+  defp press?(%{state: state, input: input, creature: creature}),
+    do: input.punching and not state.held and creature.combat.arms == :gadget
+
+  defp answer(%{state: %{up: up, down: down} = state} = turn, asked, ready) do
+    {bash, waits} = bash(asked, ready and down == 0, up > 0)
+    turn = %{turn | state: %{state | waits: waits}}
+    if bash, do: strike(turn), else: turn
   end
 
   @impl true
@@ -69,6 +128,17 @@ defmodule Wyram.Ability.Block do
       down > dt -> {0.0, down - dt}
       wants -> {min(up + dt, raise), 0.0}
       true -> {0.0, 0.0}
+    end
+  end
+
+  @doc false
+  # Whether a press gives a bash in this step, and whether it goes on waiting. `ready` says that the shield is up, and
+  # `rises` that it is up or on its way. `verification/lean/Blocks.lean` proves it.
+  def bash(asked, ready, rises) do
+    cond do
+      not asked -> {false, false}
+      ready -> {true, false}
+      true -> {false, rises}
     end
   end
 
@@ -114,11 +184,31 @@ defmodule Wyram.Ability.Block do
   defp knock_open(turn) do
     {right, left} = {:block_open, :block_open_left}
 
-    %{turn | state: %{up: 0.0, down: turn.settings.opened}}
+    %{turn | state: %{turn.state | up: 0.0, down: turn.settings.opened}}
     |> Turn.pose(side(turn, right, left), seconds: @open)
   end
 
+  defp strike(%{state: state, settings: settings} = turn) do
+    movement = Blow.moving(turn, nil)
+    {right, left} = @bashes[movement]
+
+    shape =
+      Enum.reduce([@bash, settings.bash], %{}, fn bash, shape ->
+        shape |> Map.merge(Map.get(bash, :stand, %{})) |> Map.merge(Map.get(bash, movement, %{}))
+      end)
+
+    %{turn | state: %{state | since: 0.0}}
+    |> Blow.shaped(
+      shape,
+      Strike.strength(state.since, settings.cooldown, settings.weakest),
+      false
+    )
+    |> Turn.pose(side(turn, right, left), seconds: @bashing)
+  end
+
   defp show(%{state: %{up: up}} = turn) when up == 0, do: turn
+  # The pose of a bash plays to its end.
+  defp show(%{state: %{since: since}} = turn) when since < @bashing - @moment, do: turn
 
   defp show(%{state: %{up: up}, settings: settings} = turn) do
     {right, left} = @poses[Blow.moving(turn, nil)]

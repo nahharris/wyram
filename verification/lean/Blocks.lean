@@ -131,4 +131,23 @@ theorem unknown (look least : Term) :
     Elixir.Wyram.Ability.Block.«covers?/3» look (.atom "nil") least = .ok (.atom "false") := by
   simp [Elixir.Wyram.Ability.Block.«covers?/3»]
 
+/-- `Block.bash/3`: whether a press gives a bash now, and whether it goes on waiting. -/
+def bash (asked ready rises : Bool) : Bool × Bool := (asked && ready, asked && !ready && rises)
+
+/-- `Block.bash/3` answers for every state of a shield, and as `bash` says. -/
+theorem bashes (asked ready rises : Bool) :
+    Elixir.Wyram.Ability.Block.«bash/3» (Shots.bool asked) (Shots.bool ready) (Shots.bool rises) =
+      .ok (.tuple ⟨[Shots.bool (bash asked ready rises).1, Shots.bool (bash asked ready rises).2]⟩) := by
+  cases asked <;> cases ready <;> cases rises <;>
+    simp [Elixir.Wyram.Ability.Block.«bash/3», bash, Shots.bool, Term.true, Term.false, Runner.differ_atoms,
+      Runner.flag, Except.andAlso_eq]
+
+/-- Nothing bashes without a press or with the shield down. A press that gave a bash waits no longer, so it never gives
+a second one, and none waits for a shield that isn't coming up. A press behind a shield that is up always counts. -/
+theorem once (asked ready rises : Bool) :
+    ((bash asked ready rises).1 = true → asked = true ∧ ready = true ∧ (bash asked ready rises).2 = false) ∧
+      ((bash asked ready rises).2 = true → asked = true ∧ rises = true) ∧
+      (asked = true → ready = true → (bash asked ready rises).1 = true) := by
+  cases asked <;> cases ready <;> cases rises <;> decide
+
 end Blocks
