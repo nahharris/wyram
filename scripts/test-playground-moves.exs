@@ -59,6 +59,11 @@ defmodule Wyram.Playground.Moves do
         ~w(overhead_cleave leaping_cleave sliding_great_rise great_rise crawling_great_stab great_plunge round_cut)
       ])
 
+      strikes([weapon: weapon("axe"), left_handed: left], :cut, [
+        ~w(axe_chop axe_passing_chop low_chop axe_up_chop flat_chop steep_chop rope_chop),
+        ~w(big_chop leaping_chop axe_hook axe_rise elbow_chop drop_chop round_chop)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -402,7 +407,9 @@ defmodule Wyram.Playground.Moves do
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, lie, air, rope] = names
-      down? = air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge)
+
+      down? =
+        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -488,6 +495,7 @@ defmodule Wyram.Playground.Moves do
            {"long_lunge", 0.18}},
           {weapon("greatsword"), "wyram:greatsword", :cut, 3.65, {"great_slash", 0.42},
            {"overhead_cleave", 0.4}},
+          {weapon("axe"), "wyram:axe", :cut, 2.65, {"axe_chop", 0.32}, {"big_chop", 0.24}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},

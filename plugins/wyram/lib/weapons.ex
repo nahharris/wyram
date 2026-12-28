@@ -471,4 +471,58 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # A short haft with one blade, whose lower corner reaches down like a beard.
+  defweapon Axe do
+    %{
+      style: Styles.Axe,
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-1.7), 0.0],
+          size: [Units.pixels(0.56), Units.pixels(0.5), Units.pixels(0.7)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(2.2), 0.0],
+          size: [Units.pixels(0.4), Units.pixels(7.6), Units.pixels(0.5)],
+          color: [112, 78, 48]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.1), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(1.9), Units.pixels(0.6)],
+          color: [70, 46, 32]
+        },
+        %{
+          center: [0.0, Units.pixels(5.2), 0.0],
+          size: [Units.pixels(0.66), Units.pixels(1.5), Units.pixels(0.9)],
+          color: [112, 120, 132]
+        },
+        %{
+          center: [0.0, Units.pixels(5.2), Units.pixels(0.65)],
+          size: [Units.pixels(0.6), Units.pixels(0.9), Units.pixels(0.5)],
+          color: [112, 120, 132]
+        },
+        %{
+          center: [0.0, Units.pixels(6.15), 0.0],
+          size: [Units.pixels(0.46), Units.pixels(0.4), Units.pixels(0.56)],
+          color: [112, 120, 132]
+        },
+        %{
+          center: [0.0, Units.pixels(5.2), Units.pixels(-0.85)],
+          size: [Units.pixels(0.42), Units.pixels(1.5), Units.pixels(1.0)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(5.05), Units.pixels(-1.6)],
+          size: [Units.pixels(0.34), Units.pixels(2.3), Units.pixels(0.8)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(4.9), Units.pixels(-2.15)],
+          size: [Units.pixels(0.24), Units.pixels(3.0), Units.pixels(0.5)],
+          color: [214, 220, 226]
+        }
+      ]
+    }
+  end
 end

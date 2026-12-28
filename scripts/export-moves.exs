@@ -31,7 +31,8 @@ weapons = %{
   "bow" => weapon.("wyram:bow"),
   "crossbow" => weapon.("wyram:crossbow"),
   "rapier" => weapon.("wyram:rapier"),
-  "greatsword" => weapon.("wyram:greatsword")
+  "greatsword" => weapon.("wyram:greatsword"),
+  "axe" => weapon.("wyram:axe")
 }
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
@@ -343,6 +344,28 @@ moves = [
    [{%{crawl | punching: true}, 2}, {crawl, 40}]},
   {"greatsword-crawl-heavy", [ground], [{crawl, 40}],
    [{%{crawl | kicking: true}, 56}, {crawl, 48}]},
+  {"axe-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"axe-light", [ground], [{look, 40}], [{slash, 2}, {look, 24}]},
+  {"axe-light-back", [ground], [{look, 40}, {slash, 2}, {look, 36}], [{slash, 2}, {look, 24}]},
+  {"axe-heavy", [ground], [{look, 40}], [{charge, 44}, {look, 34}]},
+  {"axe-run-light", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 24}]},
+  {"axe-run-heavy", [ground], [{run, 20}], [{%{run | kicking: true}, 36}, {run, 34}]},
+  {"axe-air-light", [ground], [{look, 40}, {%{look | jump: true}, 8}], [{slash, 2}, {look, 24}]},
+  {"axe-air-heavy", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"axe-slide-light", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 24}]},
+  {"axe-slide-heavy", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 28}]},
+  {"axe-roll-light", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 24}]},
+  {"axe-roll-heavy", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 32}, {look, 34}]},
+  {"axe-rope-light", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 24}]},
+  {"axe-rope-heavy", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 34}]},
+  {"axe-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 24}]},
+  {"axe-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 46}, {crawl, 34}]},
   {"hands-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
   {"sword-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
   {"spear-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
@@ -455,6 +478,9 @@ starts = %{
   "greatsword-air-heavy" => {0.5, 11.0, 0.5},
   "greatsword-rope-light" => {0.5, 2.0, 6.5},
   "greatsword-rope-heavy" => {0.5, 2.0, 6.5},
+  "axe-air-heavy" => {0.5, 11.0, 0.5},
+  "axe-rope-light" => {0.5, 2.0, 6.5},
+  "axe-rope-heavy" => {0.5, 2.0, 6.5},
   "round-bash-air" => {0.5, 14.5, 0.5},
   "round-bash-rope" => {0.5, 2.0, 6.5},
   "round-block-air" => {0.5, 14.5, 0.5},
@@ -563,6 +589,7 @@ lines =
            "spear-thrust-back",
            "knife-stab-back",
            "rapier-thrust-back",
+           "axe-light-back",
            "greatsword-light-back",
            "crossbow-blow-back"
          ] do

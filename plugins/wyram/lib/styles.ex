@@ -795,4 +795,99 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Short steep chops. A full charge keeps a shield down for twice as long as any other weapon does.
+  defstyle Axe do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 2.5,
+          width: 0.15,
+          arc: 40.0,
+          kind: :cut,
+          harm: 0.32,
+          push: 3.0,
+          lift: -0.5,
+          moves: %{
+            run: %{arc: 100.0, harm: 0.35, push: 4.5, lift: 0.5},
+            air: %{harm: 0.36, push: 2.0, lift: -2.5},
+            slide: %{arc: 90.0, aim: :low, harm: 0.27, push: 2.0, lift: 3.5},
+            crawl: %{reach: 2.25, arc: 80.0, harm: 0.26, push: 2.0, lift: 0.0},
+            roll: %{harm: 0.33, push: 2.0, lift: 4.5},
+            rope: %{width: 0.3, arc: 60.0, harm: 0.35, push: 4.0}
+          },
+          cooldown: 0.75,
+          chain: 1.45
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.5,
+          width: 0.2,
+          arc: 20.0,
+          kind: :cut,
+          harm: 0.6,
+          push: 6.0,
+          lift: 1.0,
+          opens: 2.0,
+          moves: %{
+            run: %{reach: 2.75, harm: 0.66, push: 8.0, leap: 5.0},
+            air: %{reach: 1.9, width: 0.35, arc: 0.0, aim: :down, harm: 0.7, push: 3.0, lift: 0.0},
+            slide: %{harm: 0.54, push: 3.0, lift: 7.5},
+            crawl: %{reach: 2.4, harm: 0.5, push: 4.0, lift: 0.0},
+            roll: %{harm: 0.62, push: 6.5, leap: 3.0},
+            rope: %{reach: 2.75, width: 0.35, arc: 200.0, harm: 0.66, push: 9.0}
+          },
+          charge: 0.8,
+          cooldown: 1.0
+        }
+      ],
+      poses: %{
+        punch: Poses.AxeChop,
+        punch_left: Poses.AxeChopLeft,
+        punch_back: Poses.AxeChopBack,
+        punch_back_left: Poses.AxeChopBackLeft,
+        kick_charge: Poses.BigChopCharge,
+        kick_charge_left: Poses.BigChopChargeLeft,
+        kick: Poses.BigChop,
+        kick_left: Poses.BigChopLeft,
+        shoulder: Poses.AxePassingChop,
+        shoulder_left: Poses.AxePassingChopLeft,
+        flying_kick_charge: Poses.BigChopCharge,
+        flying_kick_charge_left: Poses.BigChopChargeLeft,
+        flying_kick: Poses.LeapingChop,
+        flying_kick_left: Poses.LeapingChopLeft,
+        air_kick: Poses.SteepChop,
+        air_kick_left: Poses.SteepChopLeft,
+        stomp_charge: Poses.DropChopCharge,
+        stomp_charge_left: Poses.DropChopChargeLeft,
+        stomp: Poses.DropChop,
+        stomp_left: Poses.DropChopLeft,
+        leg_sweep: Poses.LowChop,
+        leg_sweep_left: Poses.LowChopLeft,
+        two_foot_kick_charge: Poses.AxeHookCharge,
+        two_foot_kick_charge_left: Poses.AxeHookChargeLeft,
+        two_foot_kick: Poses.AxeHook,
+        two_foot_kick_left: Poses.AxeHookLeft,
+        uppercut: Poses.AxeUpChop,
+        uppercut_left: Poses.AxeUpChopLeft,
+        rising_kick_charge: Poses.AxeRiseCharge,
+        rising_kick_charge_left: Poses.AxeRiseChargeLeft,
+        rising_kick: Poses.AxeRise,
+        rising_kick_left: Poses.AxeRiseLeft,
+        rope_kick: Poses.RopeChop,
+        rope_kick_left: Poses.RopeChopLeft,
+        swing_kick_charge: Poses.RoundChopCharge,
+        swing_kick_charge_left: Poses.RoundChopChargeLeft,
+        swing_kick: Poses.RoundChop,
+        swing_kick_left: Poses.RoundChopLeft,
+        crawl_punch: Poses.FlatChop,
+        crawl_punch_left: Poses.FlatChopLeft,
+        crawl_kick_charge: Poses.ElbowChopCharge,
+        crawl_kick_charge_left: Poses.ElbowChopChargeLeft,
+        crawl_kick: Poses.ElbowChop,
+        crawl_kick_left: Poses.ElbowChopLeft
+      }
+    }
+  end
 end
