@@ -29,6 +29,7 @@ defmodule Wyram do
   catalog Wyram.Poses.Axe
   catalog Wyram.Poses.TwinAxe
   catalog Wyram.Poses.Club
+  catalog Wyram.Poses.Staff
   catalog Wyram.Poses.Knife
   catalog Wyram.Poses.Shield
   catalog Wyram.Poses.Bashing

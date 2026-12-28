@@ -649,4 +649,49 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # A long pole for both hands, with an iron ring at each end.
+  defweapon Staff do
+    %{
+      style: Styles.Staff,
+      second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-5.4), 0.0],
+          size: [Units.pixels(0.72), Units.pixels(0.6), Units.pixels(0.72)],
+          color: [128, 134, 142]
+        },
+        %{
+          center: [0.0, Units.pixels(-3.8), 0.0],
+          size: [Units.pixels(0.52), Units.pixels(2.8), Units.pixels(0.52)],
+          color: [150, 112, 70]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.8), 0.0],
+          size: [Units.pixels(0.6), Units.pixels(3.4), Units.pixels(0.6)],
+          color: [70, 48, 36]
+        },
+        %{
+          center: [0.0, Units.pixels(3.1), 0.0],
+          size: [Units.pixels(0.52), Units.pixels(4.4), Units.pixels(0.52)],
+          color: [150, 112, 70]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), 0.0],
+          size: [Units.pixels(0.62), Units.pixels(0.3), Units.pixels(0.62)],
+          color: [120, 86, 52]
+        },
+        %{
+          center: [0.0, Units.pixels(6.8), 0.0],
+          size: [Units.pixels(0.52), Units.pixels(2.8), Units.pixels(0.52)],
+          color: [150, 112, 70]
+        },
+        %{
+          center: [0.0, Units.pixels(8.4), 0.0],
+          size: [Units.pixels(0.72), Units.pixels(0.6), Units.pixels(0.72)],
+          color: [128, 134, 142]
+        }
+      ]
+    }
+  end
 end

@@ -140,6 +140,20 @@ The club is plain and quick, and leaves a hand free for a shield. It hits blunt,
 
 It needs 0.6 seconds between two knocks, and 0.8 seconds for a full charge.
 
+The staff takes both hands. It is quick and long and harms little. Light hits in a row alternate its two ends, and its full charge pushes everybody around you away:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | sweep, then the other end | spin all around |
+| run | sweep in passing | leap over the planted staff, feet first |
+| are in the air | strike down ahead | slam at whoever is below |
+| slide | low sweep | flick upwards |
+| crawl | poke | long poke |
+| come out of a roll | poke with the end | strike that rises |
+| swing on the hook | sweep | full round spin |
+
+It needs half a second between two sweeps, and 0.8 seconds for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

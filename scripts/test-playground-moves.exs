@@ -74,6 +74,11 @@ defmodule Wyram.Playground.Moves do
         ~w(big_blow leaping_blow upward_knock rising_blow ground_knock drop_blow round_blow)
       ])
 
+      strikes([weapon: weapon("staff"), left_handed: left], :blunt, [
+        ~w(staff_sweep staff_passing_sweep low_staff_sweep staff_poke low_staff_poke falling_staff_strike rope_staff_sweep),
+        ~w(staff_spin staff_vault staff_flick staff_rise long_staff_poke staff_slam rope_staff_spin)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -419,7 +424,7 @@ defmodule Wyram.Playground.Moves do
       [stand, run, low, roll, lie, air, rope] = names
 
       down? =
-        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop twin_drop drop_blow)
+        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop twin_drop drop_blow staff_slam)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -509,6 +514,8 @@ defmodule Wyram.Playground.Moves do
           {weapon("twin_axe"), "wyram:twin_axe", :cut, 3.15, {"twin_chop", 0.42},
            {"twin_spin", 0.4}},
           {weapon("club"), "wyram:club", :blunt, 2.4, {"club_knock", 0.22}, {"big_blow", 0.18}},
+          {weapon("staff"), "wyram:staff", :blunt, 3.65, {"staff_sweep", 0.22},
+           {"staff_spin", 0.18}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},

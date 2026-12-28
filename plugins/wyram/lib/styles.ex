@@ -1101,4 +1101,114 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Quick sweeps with either end, and a spin that pushes everybody around away. It harms little.
+  defstyle Staff do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.5,
+          width: 0.2,
+          arc: 110.0,
+          harm: 0.22,
+          push: 6.0,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 150.0, harm: 0.24, push: 8.0, lift: 1.0},
+            air: %{arc: 30.0, harm: 0.25, push: 4.0, lift: -1.5},
+            slide: %{arc: 140.0, aim: :low, harm: 0.19, push: 3.0, lift: 5.0},
+            crawl: %{reach: 3.25, width: 0.15, arc: 0.0, harm: 0.18, push: 4.0, lift: 0.0},
+            roll: %{width: 0.15, arc: 0.0, harm: 0.2, push: 7.0},
+            rope: %{width: 0.3, arc: 160.0, harm: 0.24, push: 8.0}
+          },
+          cooldown: 0.5,
+          chain: 1.2
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.5,
+          width: 0.4,
+          arc: 360.0,
+          aim: :level,
+          harm: 0.45,
+          push: 11.0,
+          lift: 2.0,
+          moves: %{
+            run: %{
+              reach: 2.75,
+              width: 0.45,
+              arc: 0.0,
+              aim: :look,
+              harm: 0.49,
+              push: 13.0,
+              lift: 2.5,
+              leap: 7.0
+            },
+            air: %{reach: 2.6, width: 0.4, arc: 0.0, aim: :down, harm: 0.52, push: 5.0, lift: 0.0},
+            slide: %{width: 0.25, arc: 60.0, aim: :look, harm: 0.42, push: 5.0, lift: 8.0},
+            crawl: %{
+              reach: 3.75,
+              width: 0.2,
+              arc: 0.0,
+              aim: :look,
+              harm: 0.38,
+              push: 8.0,
+              lift: 1.0
+            },
+            roll: %{width: 0.25, arc: 50.0, aim: :look, harm: 0.46, push: 6.0, lift: 8.0},
+            rope: %{width: 0.35, aim: :look, harm: 0.49, push: 13.0}
+          },
+          charge: 0.8,
+          cooldown: 0.9
+        }
+      ],
+      poses: %{
+        punch: Poses.StaffSweep,
+        punch_left: Poses.StaffSweepLeft,
+        punch_back: Poses.StaffSweepBack,
+        punch_back_left: Poses.StaffSweepBackLeft,
+        kick_charge: Poses.StaffSpinCharge,
+        kick_charge_left: Poses.StaffSpinChargeLeft,
+        kick: Poses.StaffSpin,
+        kick_left: Poses.StaffSpinLeft,
+        shoulder: Poses.StaffPassingSweep,
+        shoulder_left: Poses.StaffPassingSweepLeft,
+        flying_kick_charge: Poses.VaultCharge,
+        flying_kick_charge_left: Poses.VaultChargeLeft,
+        flying_kick: Poses.StaffVault,
+        flying_kick_left: Poses.StaffVaultLeft,
+        air_kick: Poses.FallingStaffStrike,
+        air_kick_left: Poses.FallingStaffStrikeLeft,
+        stomp_charge: Poses.StaffSlamCharge,
+        stomp_charge_left: Poses.StaffSlamChargeLeft,
+        stomp: Poses.StaffSlam,
+        stomp_left: Poses.StaffSlamLeft,
+        leg_sweep: Poses.LowStaffSweep,
+        leg_sweep_left: Poses.LowStaffSweepLeft,
+        two_foot_kick_charge: Poses.StaffFlickCharge,
+        two_foot_kick_charge_left: Poses.StaffFlickChargeLeft,
+        two_foot_kick: Poses.StaffFlick,
+        two_foot_kick_left: Poses.StaffFlickLeft,
+        uppercut: Poses.StaffPoke,
+        uppercut_left: Poses.StaffPokeLeft,
+        rising_kick_charge: Poses.StaffRiseCharge,
+        rising_kick_charge_left: Poses.StaffRiseChargeLeft,
+        rising_kick: Poses.StaffRise,
+        rising_kick_left: Poses.StaffRiseLeft,
+        rope_kick: Poses.RopeStaffSweep,
+        rope_kick_left: Poses.RopeStaffSweepLeft,
+        swing_kick_charge: Poses.RopeStaffSpinCharge,
+        swing_kick_charge_left: Poses.RopeStaffSpinChargeLeft,
+        swing_kick: Poses.RopeStaffSpin,
+        swing_kick_left: Poses.RopeStaffSpinLeft,
+        crawl_punch: Poses.LowStaffPoke,
+        crawl_punch_left: Poses.LowStaffPokeLeft,
+        crawl_kick_charge: Poses.LongStaffPokeCharge,
+        crawl_kick_charge_left: Poses.LongStaffPokeChargeLeft,
+        crawl_kick: Poses.LongStaffPoke,
+        crawl_kick_left: Poses.LongStaffPokeLeft
+      }
+    }
+  end
 end
