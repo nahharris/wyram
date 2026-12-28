@@ -10,7 +10,8 @@ defmodule Wyram.Ability.Kick do
     decides. `run_speed` is how fast a creature runs, in blocks per second, and `after_roll` for how many
     seconds it still comes out of a roll.
   - Without any charge `least` is left of that. It grows evenly for `charge` seconds. A full charge knocks
-    open a block that it meets; see `Wyram.Ability.Block`.
+    open a block that it meets, for `opens` seconds or for as long as that block says, whichever is longer; see
+    `Wyram.Ability.Block`.
   - A kick within `cooldown` seconds of the last one is weaker, down to `weakest`.
   - `miss` is for how many seconds a strike that lands on nobody leaves the creature open. Until then this
     ability and `Wyram.Ability.Punch` strike at their weakest and don't recover; see `Wyram.Character.Strike`.
@@ -58,14 +59,15 @@ defmodule Wyram.Ability.Kick do
            crawl: %{reach: 1.7, harm: 0.16, push: 7.0, lift: 5.0},
            roll: %{width: 0.3, harm: 0.22, push: 4.0, lift: 9.0},
            rope: %{reach: 2.4, width: 0.4, push: 13.0}
-         }, Blow.moves(leap: {:number, 0.0, 100.0}, miss: Blow.miss())},
+         }, Blow.moves(leap: {:number, 0.0, 100.0}, miss: Blow.seconds(), opens: Blow.seconds())},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {1.0, {:number, 0.0, 10.0}},
       least: {0.4, {:number, 0.0, 1.0}},
       charge: {0.8, {:number, 0.02, 10.0}},
       cooldown: {0.6, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}},
-      miss: {0.0, Blow.miss()},
+      miss: {0.0, Blow.seconds()},
+      opens: {0.0, Blow.seconds()},
       hand: {:either, Blow.hand()}
     ],
     # `charged` is nil without a charge. A key that was held through something else than a roll has to come

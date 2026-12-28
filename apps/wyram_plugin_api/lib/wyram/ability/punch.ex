@@ -42,13 +42,13 @@ defmodule Wyram.Ability.Punch do
            crawl: %{reach: 1.6, harm: 0.04, push: 2.0, lift: 0.5},
            roll: %{reach: 1.6, width: 0.25, harm: 0.08, push: 1.0, lift: 7.0},
            rope: %{reach: 2.0, width: 0.25, harm: 0.06, push: 5.0}
-         }, Blow.moves(miss: Blow.miss())},
+         }, Blow.moves(miss: Blow.seconds())},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       after_roll: {0.4, {:number, 0.0, 10.0}},
       cooldown: {0.25, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}},
       chain: {1.0, {:number, 0.0, 10.0}},
-      miss: {0.0, Blow.miss()},
+      miss: {0.0, Blow.seconds()},
       hand: {:either, Blow.hand()}
     ],
     # `since` is how long ago the last strike was, `rolled` how long ago the last roll, and `held` whether

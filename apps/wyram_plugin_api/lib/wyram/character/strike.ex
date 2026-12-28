@@ -12,6 +12,8 @@ defmodule Wyram.Character.Strike do
   - `harm`: a fraction of full health, before weak spots and speed.
   - `push` and `lift`: the speed that it gives to a body of weight 1, ahead and up, in blocks per second.
   - `heavy`: whether it knocks open a block that it meets; see `Wyram.Ability.Block`.
+  - `opens`: for how many seconds such a block then stays down at least, if it is a heavy one. A block that stays
+    down longer by itself still does.
   - `miss`: for how many seconds it leaves the striker open if it lands on nobody. Until then every strike of
     a `Wyram.Ability.Punch` or a `Wyram.Ability.Kick` is at its weakest, with any weapon, and doesn't recover.
     Everything else still works. A strike straight down never does this, because it can go on for many steps.
@@ -42,6 +44,7 @@ defmodule Wyram.Character.Strike do
     harm: {0, 10},
     push: {0, 100},
     lift: {-100, 100},
+    opens: {0, 10},
     miss: {0, 10}
   ]
   # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
@@ -56,6 +59,7 @@ defmodule Wyram.Character.Strike do
             push: 0.0,
             lift: 0.0,
             heavy: false,
+            opens: 0.0,
             miss: 0.0
 
   @type t :: %__MODULE__{
@@ -68,6 +72,7 @@ defmodule Wyram.Character.Strike do
           push: number(),
           lift: number(),
           heavy: boolean(),
+          opens: number(),
           miss: number()
         }
 
@@ -153,6 +158,11 @@ defmodule Wyram.Character.Strike do
   def close(open, dt), do: max(open - dt, 0.0)
 
   @doc false
+  # For how long a block still has to stay down after a step in which it was knocked open for `knocked` seconds, or 0
+  # for not at all. No hit makes it shorter. `verification/lean/Strikes.lean` proves it.
+  def down(before, dt, knocked), do: max(close(before, dt), knocked)
+
+  @doc false
   # Where a strike touches a body: the point that its line comes closest to, inside of the body. Nil
   # when it doesn't touch it. The floor below a body and a wall beside it are no cover, so the point is
   # never on its surface.
@@ -212,7 +222,8 @@ defmodule Wyram.Character.Strike do
       speed: gain,
       push: {x, strike.lift * gain, z},
       way: way,
-      heavy: strike.heavy
+      heavy: strike.heavy,
+      opens: strike.opens
     }
   end
 end

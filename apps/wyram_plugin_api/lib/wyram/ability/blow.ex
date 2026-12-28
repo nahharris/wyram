@@ -40,15 +40,15 @@ defmodule Wyram.Ability.Blow do
     push: {:number, 0.0, 100.0},
     lift: {:number, -100.0, 100.0}
   ]
-  @miss {:number, 0.0, 10.0}
+  @seconds {:number, 0.0, 10.0}
 
   @doc false
   # The rules of the settings that make the shape of a strike.
   def shape, do: @shape
 
   @doc false
-  # The rule of the setting `miss`.
-  def miss, do: @miss
+  # The rule of the settings `miss` and `opens`.
+  def seconds, do: @seconds
 
   @doc false
   # The rule of the setting `moves`, where an ability can have `more` settings than the shape.
@@ -159,6 +159,7 @@ defmodule Wyram.Ability.Blow do
       push: settings.push * strength,
       lift: settings.lift * strength,
       heavy: heavy,
+      opens: Map.get(settings, :opens, 0.0),
       miss: Map.get(settings, :miss, 0.0)
     })
   end

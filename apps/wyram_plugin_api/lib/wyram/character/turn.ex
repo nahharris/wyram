@@ -24,6 +24,7 @@ defmodule Wyram.Character.Turn do
   - `hits`: each `Wyram.Character.Hit` the creature takes in this step. An ability can lower them in
     `update/1`. Later phases see what is left.
   - `strike`: what the ability strikes with in this step, in `update/1`; see `strike/2`.
+  - `knocked`: for how long the ability is knocked open in this step, in `update/1`; see `knock/2`.
   - `shot`: what the ability shoots in this step, in `update/1`; see `shoot/2`.
   - `action`: the creature's action, or nil.
   - `shown`: what the ability publishes for presentation; see `show/3`.
@@ -56,6 +57,7 @@ defmodule Wyram.Character.Turn do
     :destination,
     :strike,
     :shot,
+    knocked: 0.0,
     dt: 0.02,
     answers: %{},
     others: [],
@@ -92,6 +94,7 @@ defmodule Wyram.Character.Turn do
           destination: vector() | :stay | nil,
           strike: Strike.t() | nil,
           shot: Shot.t() | nil,
+          knocked: number(),
           dt: float(),
           answers: %{optional(term()) => Query.answer()},
           others: [other()],
@@ -104,7 +107,7 @@ defmodule Wyram.Character.Turn do
     :__struct__
     | [:ability, :creature, :input, :settings, :state, :action, :shown] ++
         [:posture, :pose, :facing, :motion, :contact, :arrival, :destination, :dt] ++
-        [:answers, :others, :hits, :strike, :shot, :free]
+        [:answers, :others, :hits, :strike, :shot, :knocked, :free]
   ]
 
   @doc false
@@ -151,6 +154,15 @@ defmodule Wyram.Character.Turn do
   """
   @spec shoot(t(), Shot.t()) :: t()
   def shoot(turn, shot), do: %{turn | shot: shot}
+
+  @doc """
+  Keep every block of the creature down for that many seconds from this step on, up to 10, in `update/1`.
+
+  `creature.combat.down` says how much of that is left. It belongs to the creature, so nobody gets a shield up
+  sooner by taking it off and on again. A shorter time never replaces a longer one.
+  """
+  @spec knock(t(), number()) :: t()
+  def knock(turn, seconds), do: %{turn | knocked: seconds}
 
   @doc "How many creatures the strike of this ability in the step before landed on."
   @spec landed(t()) :: non_neg_integer()

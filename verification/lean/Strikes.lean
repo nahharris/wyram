@@ -227,6 +227,28 @@ theorem close {left dt r : Term} {o d : Rat} (no : Num left o) (nd : Num dt d)
   cases h
   refine ⟨_, Num.ite (p := 0 ≤ v) nv nought, ?_, ?_, ?_, ?_⟩ <;> (try unfold slack) <;> clear rv <;> grind
 
+/-- `Strike.down/3`: the time that a block still stays down after a step. It is at least what the hits of the step ask
+for, and at least what was left before without the step. So a later hit never makes it shorter. And it is never longer
+than the longest of both. -/
+theorem down {before dt asked r : Term} {b d k : Rat} (nb : Num before b) (nd : Num dt d) (nk : Num asked k)
+    (sb : 0 ≤ b ∧ b ≤ 10) (sd : 0 ≤ d ∧ d ≤ 1) (sk : 0 ≤ k ∧ k ≤ 10)
+    (h : Elixir.Wyram.Character.Strike.«down/3» before dt asked = .ok r) :
+    ∃ v, Num r v ∧ k ≤ v ∧ b - d - slack ≤ v ∧ v ≤ 10 ∧ (v ≤ b ∨ v = k) ∧ (k = 0 → b ≤ d → v = 0) := by
+  simp only [Elixir.Wyram.Character.Strike.«down/3», Elixir.Wyram.Character.Strike.«close/2»,
+    Except.bind_eq_ok] at h
+  obtain ⟨rest, ⟨less, hless, hrest⟩, h⟩ := h
+  have nought := num_nought
+  generalize Term.float ⟨false, 0, 0⟩ = zero at hrest nought
+  obtain ⟨w, nw, rw'⟩ := sub_near nb nd hless (by grind) (by grind)
+  have most := rw'.le nb (by grind)
+  have over : b ≤ d → w ≤ 0 := fun short => rw'.nonpos (by grind)
+  have ew := rw'.error 16 (by grind) (by grind) (by grind)
+  rw [max_num nw nought] at hrest
+  cases hrest
+  rw [max_num (Num.ite (p := 0 ≤ w) nw nought) nk] at h
+  cases h
+  refine ⟨_, .ite (Num.ite (p := 0 ≤ w) nw nought) nk, ?_, ?_, ?_, ?_, ?_⟩ <;> (try unfold slack) <;> clear rw' <;> grind
+
 /-- Nobody stays open forever. After `n` steps that all left some of it, no more is left than what those steps did not
 take, so it is over once their time is longer than the opening. -/
 theorem closes {o d : Rat} (left : Nat → Rat) (start : left 0 = o)

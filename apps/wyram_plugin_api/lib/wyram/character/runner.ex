@@ -209,18 +209,18 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, %{hits: hits}, {wishes, strikes, shots}} =
-      run(creature, turn(creature, input), :update, {[], [], []}, answers, fn
-        turn, next, {wishes, strikes, shots} ->
+    {creature, %{hits: hits}, {wishes, strikes, shots, knocked}} =
+      run(creature, turn(creature, input), :update, {[], [], [], 0.0}, answers, fn
+        turn, next, {wishes, strikes, shots, knocked} ->
           if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
                (next.posture == nil or next.posture in Body.postures()) and
                (next.strike == nil or Strike.valid?(next.strike)) and
-               (next.shot == nil or Shot.valid?(next.shot)),
+               (next.shot == nil or Shot.valid?(next.shot)) and Plain.number?(next.knocked, 0, 10),
              do:
                {:ok, next,
                 {wished(wishes, turn.ability, next.posture),
                  wished(strikes, turn.ability, next.strike),
-                 wished(shots, turn.ability, next.shot)}},
+                 wished(shots, turn.ability, next.shot), max(knocked, next.knocked)}},
              else: :invalid
       end)
 
@@ -229,7 +229,8 @@ defmodule Wyram.Character.Runner do
       | hits: hits,
         strikes: Enum.reverse(strikes),
         shots: Enum.reverse(shots),
-        arms: arms(creature.abilities)
+        arms: arms(creature.abilities),
+        down: Strike.down(creature.combat.down, @dt, knocked)
     }
 
     creature = %{creature | combat: combat}
