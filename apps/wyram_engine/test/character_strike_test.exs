@@ -593,6 +593,56 @@ defmodule Wyram.CharacterStrikeTest do
   defp gap({a, b, c}, %{position: {x, y, z}, radius: r, height: h}),
     do: Enum.max([abs(a - x) - r, abs(c - z) - r, y - b, b - y - h, 0.0])
 
+  test "a level spin hits everybody around once, wherever the look goes, and pushes them away" do
+    spin = %Kick{
+      charge: 0.02,
+      harm: 0.5,
+      push: 8.0,
+      reach: 2.75,
+      width: 0.45,
+      arc: 360.0,
+      aim: :level
+    }
+
+    around = for at <- 0..23, do: {at, at * :math.pi() / 12}
+
+    ring = fn far, up ->
+      Map.new(around, fn {at, turn} ->
+        {at, target({0.5 + far * :math.sin(turn), up, 0.5 - far * :math.cos(turn)})}
+      end)
+    end
+
+    spun = fn bodies, terrain, yaw, pitch ->
+      kick = %{@kick | yaw: yaw, pitch: pitch}
+      bodies = Map.put(bodies, :me, fighter([spin]))
+      bodies = Enum.reduce(1..2, bodies, fn _, bodies -> step(bodies, %{me: kick}, terrain) end)
+      released = %{Input.idle() | yaw: yaw, pitch: pitch}
+      bodies |> step(%{me: released}, terrain) |> step(%{}, terrain) |> step(%{}, terrain)
+    end
+
+    for yaw <- [0.0, 2.0, -3.1], pitch <- [-1.5, 0.0, 1.5], far <- [0.7, 3.0], up <- [0.0, 0.9] do
+      bodies = spun.(ring.(far, up), ground(), yaw, pitch)
+
+      for {at, turn} <- around do
+        assert [%Hit{part: part, push: {x, _, z}}] = taken(bodies[at])
+        assert part != :head
+        assert_in_delta x, 8.0 * :math.sin(turn), 1.0e-6
+        assert_in_delta z, -8.0 * :math.cos(turn), 1.0e-6
+      end
+    end
+
+    # Nobody who is too far away, and nobody behind a wall in the north.
+    assert Enum.all?(around, fn {at, _} ->
+             taken(spun.(ring.(4.0, 0.0), ground(), 0.0, 0.0)[at]) == []
+           end)
+
+    wall = TestTerrain.solid(fn {x, y, z} -> y < 0 or (z == -1 and y < 3 and x in -3..3) end)
+    bodies = spun.(ring.(2.8, 0.0), wall, 0.0, 0.0)
+    struck = for {at, _} <- around, taken(bodies[at]) != [], do: at
+    assert 12 in struck and 6 in struck and 18 in struck
+    assert Enum.all?([0, 1, 2, 22, 23], &(&1 not in struck))
+  end
+
   test "a full charge of all health kills at the body, and anything less doesn't" do
     # Below the eyes, so that no weak spot helps.
     low = fn body -> %{body | pitch: -0.35} end

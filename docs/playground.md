@@ -112,6 +112,20 @@ The one-blade axe leaves a hand free for a shield. Every attack is a steep chop,
 
 It needs 0.75 seconds between two chops, and 0.8 seconds for a full charge.
 
+The two-blade axe takes both hands. Its full charge is a spin that kills every dwarf without armor around you, and pushes the others away:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | wide chop | spin all around |
+| run | wide chop in passing | the same spin out of a leap |
+| are in the air | chop down ahead | heavy chop at whoever is below |
+| slide | low chop at the shins | chop that throws up |
+| crawl | flat chop | long flat chop |
+| come out of a roll | short chop straight down | chop that rises |
+| swing on the hook | wide chop | spin around the rope |
+
+It needs a second between two chops, and a second for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

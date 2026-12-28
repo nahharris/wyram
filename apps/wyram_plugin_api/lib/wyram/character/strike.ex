@@ -4,7 +4,8 @@ defmodule Wyram.Character.Strike do
 
   - `reach`: how far it goes, in blocks.
   - `aim`: where it goes. `:look` is from the eyes along the look, `:low` from just above the feet straight
-    ahead, and `:down` from there straight down.
+    ahead, and `:down` from there straight down. `:level` is from the middle of the body straight ahead, wherever
+    the look goes up or down, and pushes everybody away from there instead of ahead. It is for a spin.
   - `width`: how far beside that line it still touches a body.
   - `arc`: how wide it sweeps to both sides together, in degrees. Each body in it is met by the line that
     comes closest to its middle. 0 is a thrust along one line. A strike straight down has no arc.
@@ -36,7 +37,7 @@ defmodule Wyram.Character.Strike do
   @long 60.0
   # How far inside of a body a strike meets it at least, in blocks.
   @edge 0.01
-  @aims [:look, :low, :down]
+  @aims [:look, :low, :level, :down]
   @limits [
     reach: {0, @farthest},
     width: {0, 2},
@@ -49,6 +50,7 @@ defmodule Wyram.Character.Strike do
   ]
   # How far up a body the strikes begin that don't come from the eyes, as a part of its height.
   @shin 0.2
+  @middle 0.5
 
   defstruct reach: 2.0,
             width: 0.2,
@@ -66,7 +68,7 @@ defmodule Wyram.Character.Strike do
           reach: number(),
           width: number(),
           arc: number(),
-          aim: :look | :low | :down,
+          aim: :look | :low | :level | :down,
           kind: Hit.kind(),
           harm: number(),
           push: number(),
@@ -99,11 +101,12 @@ defmodule Wyram.Character.Strike do
 
   def line(%{aim: aim} = strike, %{position: {x, y, z}} = striker, target) do
     way =
-      if aim == :low,
-        do: Vector.look(striker.yaw + turned(strike, striker, target), 0.0),
-        else: {0.0, -1.0, 0.0}
+      if aim == :down,
+        do: {0.0, -1.0, 0.0},
+        else: Vector.look(striker.yaw + turned(strike, striker, target), 0.0)
 
-    {{x, y + striker.height * @shin, z}, way}
+    from = if aim == :level, do: @middle, else: @shin
+    {{x, y + striker.height * from, z}, way}
   end
 
   # How far a sweep turns away from the middle to meet a target, in radians.
@@ -205,6 +208,9 @@ defmodule Wyram.Character.Strike do
     value |> max(lower + edge) |> min(upper - edge)
   end
 
+  defp pushed(%{aim: :level}, _striker, {x, _, z}, push), do: {x * push, z * push}
+  defp pushed(_strike, striker, _look, push), do: Vector.level(striker.yaw, push, 0.0)
+
   @doc false
   # The hit that a strike gives to a body that it touches here.
   def hit(strike, striker, from, look, target, {_, height, _} = point) do
@@ -213,7 +219,7 @@ defmodule Wyram.Character.Strike do
     way = if far < @tiny, do: look, else: Vector.scale(way, 1 / far)
     gain = gain(Vector.dot(Vector.sub(striker.velocity, target.velocity), way))
     {part, weak} = Body.part(target.body, (height - elem(target.position, 1)) / target.height)
-    {x, z} = Vector.level(striker.yaw, strike.push * gain, 0.0)
+    {x, z} = pushed(strike, striker, look, strike.push * gain)
 
     %Hit{
       part: part,

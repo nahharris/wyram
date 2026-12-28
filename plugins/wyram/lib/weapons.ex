@@ -525,4 +525,69 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # A long haft with a blade on both sides, for both hands.
+  defweapon TwinAxe do
+    %{
+      style: Styles.TwinAxe,
+      second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-2.5), 0.0],
+          size: [Units.pixels(0.62), Units.pixels(0.5), Units.pixels(0.62)],
+          color: [112, 120, 132]
+        },
+        %{
+          center: [0.0, Units.pixels(1.6), 0.0],
+          size: [Units.pixels(0.44), Units.pixels(8.0), Units.pixels(0.44)],
+          color: [104, 72, 46]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.6), 0.0],
+          size: [Units.pixels(0.54), Units.pixels(2.8), Units.pixels(0.54)],
+          color: [66, 42, 30]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), 0.0],
+          size: [Units.pixels(0.72), Units.pixels(2.0), Units.pixels(0.96)],
+          color: [112, 120, 132]
+        },
+        %{
+          center: [0.0, Units.pixels(6.7), 0.0],
+          size: [Units.pixels(0.4), Units.pixels(0.8), Units.pixels(0.4)],
+          color: [150, 118, 66]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(0.95)],
+          size: [Units.pixels(0.46), Units.pixels(1.5), Units.pixels(1.0)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(1.8)],
+          size: [Units.pixels(0.36), Units.pixels(2.6), Units.pixels(0.8)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(2.4)],
+          size: [Units.pixels(0.24), Units.pixels(3.6), Units.pixels(0.5)],
+          color: [214, 220, 226]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(-0.95)],
+          size: [Units.pixels(0.46), Units.pixels(1.5), Units.pixels(1.0)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(-1.8)],
+          size: [Units.pixels(0.36), Units.pixels(2.6), Units.pixels(0.8)],
+          color: [178, 186, 196]
+        },
+        %{
+          center: [0.0, Units.pixels(5.4), Units.pixels(-2.4)],
+          size: [Units.pixels(0.24), Units.pixels(3.6), Units.pixels(0.5)],
+          color: [214, 220, 226]
+        }
+      ]
+    }
+  end
 end

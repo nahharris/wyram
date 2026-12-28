@@ -64,6 +64,11 @@ defmodule Wyram.Playground.Moves do
         ~w(big_chop leaping_chop axe_hook axe_rise elbow_chop drop_chop round_chop)
       ])
 
+      strikes([weapon: weapon("twin_axe"), left_handed: left], :cut, [
+        ~w(twin_chop twin_passing_chop low_twin_chop short_twin_chop flat_twin_chop falling_twin_chop rope_twin_chop),
+        ~w(twin_spin leap_spin sliding_twin_rise twin_rise long_twin_chop twin_drop rope_spin)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -409,7 +414,7 @@ defmodule Wyram.Playground.Moves do
       [stand, run, low, roll, lie, air, rope] = names
 
       down? =
-        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop)
+        air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge drop_chop twin_drop)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -496,6 +501,8 @@ defmodule Wyram.Playground.Moves do
           {weapon("greatsword"), "wyram:greatsword", :cut, 3.65, {"great_slash", 0.42},
            {"overhead_cleave", 0.4}},
           {weapon("axe"), "wyram:axe", :cut, 2.65, {"axe_chop", 0.32}, {"big_chop", 0.24}},
+          {weapon("twin_axe"), "wyram:twin_axe", :cut, 3.15, {"twin_chop", 0.42},
+           {"twin_spin", 0.4}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},

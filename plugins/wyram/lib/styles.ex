@@ -890,4 +890,123 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Wide chops, and a spin that hits everybody around. A full charge of it is worth all of the health of a dwarf without armor.
+  defstyle TwinAxe do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.0,
+          width: 0.2,
+          arc: 110.0,
+          kind: :cut,
+          harm: 0.42,
+          push: 5.5,
+          lift: 0.5,
+          moves: %{
+            run: %{arc: 150.0, harm: 0.44, push: 7.0},
+            air: %{arc: 30.0, harm: 0.48, push: 4.0, lift: -2.5},
+            slide: %{arc: 130.0, aim: :low, harm: 0.36, push: 3.0, lift: 5.0},
+            crawl: %{reach: 2.75, arc: 100.0, harm: 0.34, push: 3.0, lift: 0.0},
+            roll: %{arc: 20.0, harm: 0.4, push: 3.0, lift: -0.5},
+            rope: %{width: 0.3, arc: 160.0, harm: 0.44, push: 7.0}
+          },
+          cooldown: 1.0,
+          chain: 1.8
+        },
+        %Kick{
+          hand: :main,
+          reach: 2.75,
+          width: 0.45,
+          arc: 360.0,
+          aim: :level,
+          kind: :cut,
+          harm: 1.0,
+          push: 8.0,
+          lift: 2.0,
+          moves: %{
+            run: %{push: 10.0, leap: 5.0},
+            air: %{reach: 2.3, width: 0.4, arc: 0.0, aim: :down, push: 4.0, lift: 0.0},
+            slide: %{
+              reach: 3.0,
+              width: 0.25,
+              arc: 60.0,
+              aim: :look,
+              harm: 0.85,
+              push: 5.0,
+              lift: 8.0
+            },
+            crawl: %{
+              reach: 3.0,
+              width: 0.2,
+              arc: 160.0,
+              aim: :look,
+              harm: 0.75,
+              push: 5.0,
+              lift: 0.0
+            },
+            roll: %{
+              reach: 3.0,
+              width: 0.25,
+              arc: 50.0,
+              aim: :look,
+              harm: 0.9,
+              push: 5.0,
+              lift: 8.5
+            },
+            rope: %{reach: 3.0, width: 0.35, aim: :look, harm: 0.9, push: 11.0}
+          },
+          charge: 1.0,
+          cooldown: 1.4
+        }
+      ],
+      poses: %{
+        punch: Poses.TwinChop,
+        punch_left: Poses.TwinChopLeft,
+        punch_back: Poses.TwinChopBack,
+        punch_back_left: Poses.TwinChopBackLeft,
+        kick_charge: Poses.SpinCharge,
+        kick_charge_left: Poses.SpinChargeLeft,
+        kick: Poses.TwinSpin,
+        kick_left: Poses.TwinSpinLeft,
+        shoulder: Poses.TwinPassingChop,
+        shoulder_left: Poses.TwinPassingChopLeft,
+        flying_kick_charge: Poses.SpinCharge,
+        flying_kick_charge_left: Poses.SpinChargeLeft,
+        flying_kick: Poses.LeapSpin,
+        flying_kick_left: Poses.LeapSpinLeft,
+        air_kick: Poses.FallingTwinChop,
+        air_kick_left: Poses.FallingTwinChopLeft,
+        stomp_charge: Poses.TwinDropCharge,
+        stomp_charge_left: Poses.TwinDropChargeLeft,
+        stomp: Poses.TwinDrop,
+        stomp_left: Poses.TwinDropLeft,
+        leg_sweep: Poses.LowTwinChop,
+        leg_sweep_left: Poses.LowTwinChopLeft,
+        two_foot_kick_charge: Poses.TwinRiseSlideCharge,
+        two_foot_kick_charge_left: Poses.TwinRiseSlideChargeLeft,
+        two_foot_kick: Poses.SlidingTwinRise,
+        two_foot_kick_left: Poses.SlidingTwinRiseLeft,
+        uppercut: Poses.ShortTwinChop,
+        uppercut_left: Poses.ShortTwinChopLeft,
+        rising_kick_charge: Poses.TwinRiseCharge,
+        rising_kick_charge_left: Poses.TwinRiseChargeLeft,
+        rising_kick: Poses.TwinRise,
+        rising_kick_left: Poses.TwinRiseLeft,
+        rope_kick: Poses.RopeTwinChop,
+        rope_kick_left: Poses.RopeTwinChopLeft,
+        swing_kick_charge: Poses.RopeSpinCharge,
+        swing_kick_charge_left: Poses.RopeSpinChargeLeft,
+        swing_kick: Poses.RopeSpin,
+        swing_kick_left: Poses.RopeSpinLeft,
+        crawl_punch: Poses.FlatTwinChop,
+        crawl_punch_left: Poses.FlatTwinChopLeft,
+        crawl_kick_charge: Poses.LongTwinChopCharge,
+        crawl_kick_charge_left: Poses.LongTwinChopChargeLeft,
+        crawl_kick: Poses.LongTwinChop,
+        crawl_kick_left: Poses.LongTwinChopLeft
+      }
+    }
+  end
 end
