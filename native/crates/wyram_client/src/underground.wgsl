@@ -104,7 +104,9 @@ fn edge_along(dir: vec3<f32>, reach: f32) -> Edge {
   var next = abs((chunk + max(ahead, vec3<f32>(0.0))) * 16.0 - eye) / max(abs(dir), vec3<f32>(0.000001));
   var distance = 0.0;
   var dark = 0.0;
-  // Goes from chunk to chunk. No line crosses more within the largest distance.
+  // At radius 16, end <= 16 * 16 - 8 + 48 = 296 blocks. A unit ray crosses
+  // at most sqrt(3) * 296 / 16 + 3 chunk planes (round up on each axis).
+  // Even counting the first chunk, 48 iterations leave room for rounding.
   for (var i = 0; i < 48; i++) {
     let place = eye + dir * (distance + 0.05);
     let ground = ground_at(place.xz);

@@ -4,18 +4,18 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::rings;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::rings::MOST_RINGS;
-use crate::rings::least_rings;
 
-pub const NEAR: std::ops::RangeInclusive<i32> = 2..=11;
+pub const NEAR: std::ops::RangeInclusive<i32> = 2..=16;
 pub const FIELD_OF_VIEW: std::ops::RangeInclusive<f32> = 50.0..=110.0;
 /// The step after the last one means no limit.
 pub const FPS_LIMIT: std::ops::RangeInclusive<u16> = 30..=240;
 pub const FPS_STEP: u16 = 10;
 pub const SENSITIVITY: std::ops::RangeInclusive<f32> = 0.1..=3.0;
 /// Files without a version are older than three rings of distant terrain.
-const VERSION: u32 = 1;
+const VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Visibility {
@@ -30,8 +30,14 @@ pub enum Visibility {
 pub struct Settings {
     #[serde(default)]
     pub version: u32,
-    /// Radius of fully detailed terrain in chunks.
+    /// Radius of loaded terrain in chunks.
     pub near: i32,
+    /// Requested full detail in chunks. Until chosen, follow the loaded radius.
+    #[serde(default)]
+    pub detail: Option<i32>,
+    #[cfg(diagnostics)]
+    #[serde(skip)]
+    pub detail_override: Option<i32>,
     /// Wanted rings of coarser terrain, each twice as far as the one before. A small near
     /// radius can need more, see `shown_rings`.
     pub rings: u8,
@@ -71,6 +77,12 @@ impl Default for Settings {
             near: 11,
             #[cfg(target_arch = "wasm32")]
             near: 4,
+            #[cfg(not(target_arch = "wasm32"))]
+            detail: Some(rings::DESKTOP_DETAIL),
+            #[cfg(target_arch = "wasm32")]
+            detail: None,
+            #[cfg(diagnostics)]
+            detail_override: None,
             rings: 3,
             field_of_view: 70.0,
             sensitivity: 1.0,
@@ -126,26 +138,36 @@ impl Settings {
         if let Some(rings) = read("WYRAM_DISTANT_RINGS").and_then(|v| v.parse().ok()) {
             self.rings = rings;
         }
+        self.detail_override = read("WYRAM_FULL_DETAIL")
+            .and_then(|v| v.parse().ok())
+            .filter(|v| (2..=rings::MAX_DETAIL).contains(v));
         self.checked()
+    }
+
+    pub fn detail(&self) -> i32 {
+        let wish = self.detail;
+        #[cfg(diagnostics)]
+        let wish = self.detail_override.or(wish);
+        rings::detail(self.near, wish)
     }
 
     /// Distance to the end of visible terrain in blocks.
     pub fn reach(&self) -> i32 {
-        (self.near * 16) << self.shown_rings()
+        (self.detail() * 16) << self.shown_rings()
     }
 
     /// Rings that are really shown.
     pub fn shown_rings(&self) -> u8 {
-        self.rings
-            .clamp(least_rings(self.near), crate::rings::most_rings(self.near))
+        rings::shown(self.detail(), self.rings)
     }
 
-    /// Gives older settings the new number of rings once, because they hold the old one even
-    /// if the player never chose it. Who wanted to see further still does.
     #[cfg(not(target_arch = "wasm32"))]
     fn updated(mut self) -> Self {
-        if self.version < VERSION {
+        self.detail = rings::upgraded_detail(self.version, self.near, self.detail, self.rings);
+        if self.version == 0 {
             self.rings = self.rings.max(Self::default().rings);
+        }
+        if self.version < VERSION {
             self.version = VERSION;
         }
         self
@@ -161,6 +183,9 @@ impl Settings {
             }
         };
         self.near = self.near.clamp(*NEAR.start(), *NEAR.end());
+        self.detail = self
+            .detail
+            .map(|v| v.clamp(*NEAR.start(), rings::MAX_DETAIL));
         self.rings = self.rings.clamp(1, MOST_RINGS);
         let (low, high) = FPS_LIMIT.into_inner();
         self.fps_limit = self.fps_limit.map(|limit| limit.clamp(low, high));
@@ -210,7 +235,7 @@ mod tests {
         )
         .unwrap();
         let repaired = Settings::load(Some(&path));
-        assert_eq!((repaired.near, repaired.rings), (11, 5));
+        assert_eq!((repaired.near, repaired.rings), (16, 5));
         assert_eq!(repaired.field_of_view, 50.0);
         assert_eq!((repaired.vsync, repaired.fps_limit), (true, Some(30)));
         assert_eq!(repaired.sensitivity, 1.0);
@@ -246,22 +271,29 @@ mod tests {
     #[test]
     fn distant_terrain_always_reaches_at_least_352_blocks() {
         let table = include_str!("../../../../test/fixtures/rings.json");
-        for (near, least, most) in serde_json::from_str::<Vec<(i32, u8, u8)>>(table).unwrap() {
-            assert_eq!(least_rings(near), least);
-            assert_eq!(crate::rings::most_rings(near), most);
-            for rings in 0..=5 {
-                let settings = Settings {
-                    near,
-                    rings,
-                    ..Settings::default()
-                };
-                assert_eq!(settings.shown_rings(), rings.clamp(least, most));
-                assert!(settings.reach() <= 5632);
+        for (detail, least, most) in serde_json::from_str::<Vec<(i32, u8, u8)>>(table).unwrap() {
+            // Older peers can still request radius one, below the slider minimum.
+            assert_eq!(rings::least_rings(detail), least);
+            assert_eq!(rings::most_rings(detail), most);
+            for near in NEAR.filter(|&n| n <= detail) {
+                for rings in 0..=5 {
+                    let settings = Settings {
+                        near,
+                        detail: (near < detail).then_some(detail),
+                        rings,
+                        ..Settings::default()
+                    };
+                    assert_eq!(settings.detail(), detail);
+                    assert_eq!(settings.shown_rings(), rings.clamp(least, most));
+                    assert_eq!(settings.reach(), (detail * 16) << rings.clamp(least, most));
+                    assert!((352..=5632).contains(&settings.reach()));
+                }
             }
         }
         for near in NEAR {
             let mut settings = Settings {
                 near,
+                detail: None,
                 rings: 1,
                 ..Settings::default()
             };
@@ -272,13 +304,98 @@ mod tests {
         }
     }
 
+    #[test]
+    fn old_views_and_constrained_wishes_survive_restart() {
+        let path = std::env::temp_dir().join(format!("view-{}.json", std::process::id()));
+        for near in NEAR {
+            for rings in 1..=5 {
+                std::fs::write(
+                    &path,
+                    format!(r#"{{"version":1,"near":{near},"rings":{rings}}}"#),
+                )
+                .unwrap();
+                let old = Settings::load(Some(&path));
+                assert_eq!(
+                    (old.version, old.near, old.detail(), old.rings),
+                    (
+                        3,
+                        near,
+                        if near == 11 && rings == 3 { 22 } else { near },
+                        rings
+                    )
+                );
+            }
+        }
+        let mut settings = Settings {
+            near: 16,
+            detail: Some(11),
+            rings: 5,
+            ..Settings::default()
+        };
+        settings.save(&path).unwrap();
+        settings = Settings::load(Some(&path));
+        assert_eq!((settings.detail(), settings.shown_rings()), (16, 4));
+        settings.near = 8;
+        assert_eq!((settings.detail(), settings.shown_rings()), (11, 5));
+        for (bad, fixed) in [(-1, 2), (90, 44)] {
+            settings.detail = Some(bad);
+            settings.save(&path).unwrap();
+            assert_eq!(Settings::load(Some(&path)).detail, Some(fixed));
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn only_the_old_desktop_default_moves_and_the_move_survives_a_restart() {
+        let path = std::env::temp_dir().join(format!("new-view-{}.json", std::process::id()));
+        let view = |s: &Settings| (s.near, s.detail, s.rings, s.reach());
+        let new = (11, Some(22), 3, 2816);
+        assert_eq!(view(&Settings::load(None)), new);
+        for saved in [
+            r#"{"near":11,"rings":3}"#,
+            r#"{"version":1,"near":11,"rings":3}"#,
+            r#"{"version":2,"near":11,"rings":3}"#,
+            r#"{"version":2,"near":11,"detail":null,"rings":3}"#,
+        ] {
+            std::fs::write(&path, saved).unwrap();
+            let mut s = Settings::load(Some(&path));
+            assert_eq!(view(&s), new);
+            s.near = 4;
+            assert_eq!(s.detail(), 22);
+            s.near = 11;
+            for choice in [None, Some(11)] {
+                s.detail = choice;
+                s.save(&path).unwrap();
+                assert_eq!(view(&Settings::load(Some(&path))), (11, choice, 3, 1408));
+            }
+        }
+        for (saved, expected) in [
+            (r#"{"version":2,"detail":11}"#, (11, Some(11), 3, 1408)),
+            (r#"{"version":2,"detail":7}"#, (11, Some(7), 3, 1408)),
+            (r#"{"version":2,"rings":4}"#, (11, None, 4, 2816)),
+            (r#"{"near":11,"rings":2}"#, (11, None, 3, 1408)),
+            (r#"{"version":2,"near":6}"#, (6, None, 3, 768)),
+        ] {
+            std::fs::write(&path, saved).unwrap();
+            assert_eq!(view(&Settings::load(Some(&path))), expected);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
     #[cfg(diagnostics)]
     #[test]
     fn the_environment_overrides_view_distances() {
         let read = |name: &str| (name == "WYRAM_DISTANT_RINGS").then(|| "4".to_string());
         let settings = Settings::default().with_environment(read);
         assert_eq!((settings.near, settings.rings), (11, 4));
-        assert_eq!(settings.reach(), 2816);
+        assert_eq!(settings.reach(), 5632);
+        let wide = Settings::default()
+            .with_environment(|name| (name == "WYRAM_FULL_DETAIL").then(|| "11".into()));
+        assert_eq!((wide.near, wide.detail(), wide.reach()), (11, 11, 1408));
+        assert_eq!(
+            serde_json::to_value(wide).unwrap(),
+            serde_json::to_value(Settings::default()).unwrap()
+        );
         let settings = Settings::default().with_environment(|_| Some("far".into()));
         assert_eq!(settings, Settings::default());
     }

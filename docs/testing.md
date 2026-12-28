@@ -99,6 +99,10 @@ mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --lock
 
 Compare `hand-*` and `hidden-*` in all three views. An empty hand should
 leave the first-person view clear and the third-person body intact.
+`the_main_hand_looks_the_same_far_from_the_center_of_the_world` compares the
+held block at the center with the one 3,000 and 30,000 blocks away. Places in
+the world are rounded to more than a pixel of it out there, so its vertices are
+relative to the eye. It saves `held-*` if `WYRAM_VIEW_OUTPUT` is set.
 In `navigation-*`, check both hands at 480×360 and 960×540. The block
 should sit partly below the bottom edge and clear the carousel on the left.
 The top-right map has no label at rest. Check the new name below the map in
@@ -177,11 +181,11 @@ mise run pictures
 mise run pictures -- -Scenes lake,underwater -Views first-person,up
 ```
 
-Eight scenes are drawn: dense Woodland, a cave with an opening, a sealed cave that is dug open, a lake from above and below its surface, a floating island, dusk and a storm. The engine generates them with the real generator and writes down the packets that a client gets, with loaded chunks and distant terrain. It uses an empty world under `.tools/pictures`, and only runs again after something changes that makes the land. The client then draws them offscreen with the renderer of the game, in first person, in third person, straight up, straight down and from inside a block. Each view gives two pictures: the first frame after the camera turned there, and a later one when all shadows have followed. The sealed cave also gives the first frame in which its wall is gone.
+Nine scenes are drawn: dense Woodland with 11 and with 16 loaded chunks, a cave with an opening, a sealed cave that is dug open, a lake from above and below its surface, a floating island, dusk and a storm. The engine generates them with the real generator and writes down the packets that a client gets, with loaded chunks and distant terrain. It uses an empty world under `.tools/pictures`, and only runs again after something changes that makes the land. The client then draws them offscreen with the renderer of the game, in first person, in third person, straight up, straight down and from inside a block. Each view gives two pictures: the first frame after the camera turned there, and a later one when all shadows have followed. The sealed cave also gives the first frame in which its wall is gone.
 
 Then four things change while the camera stays where it is, in third person: the dwarf steps aside, a roof appears above them, the sun moves on by half an hour, and the roof goes. Each gives the first frame after the change and a later one. A shadow that stays behind, or comes late, shows here.
 
-By default the game is compared with itself, which must give the same pixels, and with the way that draws all chunks, also those outside the view. A run without parts also checks that mistakes are found: it takes one visible chunk away, moves shadows too far, and lets the nearest shadow maps forget what changed. Drawing takes about half a minute. The build before it takes longer after a change. `-Keep` also saves the pictures if nothing differs, all of them under `.tools/pictures/out`. Look at them after changing a scene.
+By default the game is compared with itself, which must give the same pixels, and with the way that draws all chunks, also those outside the view. A run without parts also checks that mistakes are found: it takes one visible chunk away, moves shadows too far, and lets the nearest shadow maps forget what changed. It also loads and drops land while drawing, and then compares every texel of the shadow maps with maps that are drawn from the beginning. Drawing takes about half a minute. The build before it takes longer after a change. `-Keep` also saves the pictures if nothing differs, all of them under `.tools/pictures/out`. Look at them after changing a scene.
 
 A difference looks like this, and saves the expected picture, the actual one, and one with the changed pixels in red:
 
@@ -195,7 +199,27 @@ To compare another way of drawing, add a `Way` to `WAYS` in `native/crates/wyram
 mise run pictures -- -Ways game,all-chunks -Scenes woodland
 ```
 
-To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game, with the default view so far. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
+The way `hidden-chunks` also draws chunks that lie hidden behind blocks, which the game leaves out:
+
+```powershell
+mise run pictures -- -Ways game,hidden-chunks
+```
+
+It is not among the usual ways, because a few single pixels differ. The merged faces of the ground leave cracks that are thinner than a pixel, where they meet between two blocks. A line of sight that runs into such a crack shows a face inside the ground, and if its chunk is left out, whatever lies behind that. In the still pictures this changes one pixel in `lake` and one in `underwater` by up to 3 of 255. While the camera moves, one to three pixels change in about one of thirteen frames, and seldom one of them shows the sky for a frame. No line of sight gets there through blocks that hide nothing. A difference of more than such single pixels is a mistake in the search.
+
+The way `all-faces` also sends faces to the graphics card that point away from the eye. Its pictures must be the same. Only high above the ground, with `WYRAM_PICTURE_FLIGHT` set too, single pixels differ in `cave`, and there the game also differs from itself: of two faces at the same depth, the one drawn last wins, and chunks at the same distance have no fixed order.
+
+For fog, compare with `old-fog`. To include 32 consecutive frames of the walk and turn used for timing, set `WYRAM_PICTURE_MOTION` for the picture run. The walk starts in first person after the still views and any digging.
+
+```powershell
+$env:WYRAM_PICTURE_MOTION = '1'
+try { mise run pictures -- -Ways old-fog,game } finally { Remove-Item Env:WYRAM_PICTURE_MOTION }
+mise run pictures -- -Time -Ways old-fog,game
+```
+
+The experimental `float-fog` stores rounded noise values and is expected to fail the exact comparison on the reference laptop. For timing a single omission use `no-walk`, `no-corners` or `no-clouds`. The last keeps lightning and the height where the walk meets clouds.
+
+To add a scene, describe it in `native/crates/wyram_client/src/fixtures/scenes.json`. `feet` is where the player stands and `look` is how many degrees the look points to the right of north and above the horizon. `near`, `rings`, `hour` and `weather` are those of the game. Only `wide-woodland` has more than the default view. `player` replaces parts of what the engine tells about the player. `hollow` is a box that is dug before the first picture, and `dig` one that is dug later. No code changes.
 
 Pictures say nothing about frames while land is still loading, about other graphics cards, or about the interface, which is left out.
 
@@ -216,11 +240,11 @@ woodland, moving camera: 0 of 288 frames have no times, 3.3 s
   World                    1.588       1.690      +0.095   0.008      1.00    1.00  real
 ```
 
-`difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
+`difference` is the median over all turns of what the way took more than the first one, and not the difference of the two medians before it. The first way also takes part twice, and `noise` is how far apart those two may be. A difference is `real` if its whole 95% interval lies beyond the noise. A pass that few turns draw has a median of zero, so look at the passes per frame too. The row `Draws, processor` is what the processor needs to choose and record the draws of a frame, with the draw calls in the place of the passes. `(search)` is the part of it that looks for hidden chunks. The report also names how many chunks each way draws, those with only loose sprays included. A frame counts for no way if one of them has no time for it. If that leaves too few frames, the report says so instead of showing times.
 
 Chunks and distant tiles enter the shadow maps from near to far as the light sees them. The way `shadows-in-any-order` takes them in the order of a hash map instead, as the game did before. That order is random in each game and changes the time of these passes by up to a tenth, so here all ways share one.
 
-The way `shadows-every-frame` draws the land of the two nearest shadow maps in every frame, as the game did before it [kept them](lighting.md#shadow-maps). Its pictures may differ from the game's at the edges of shadows by one texel. Both ways exist in development builds only.
+The way `whole-shadows` draws all land of a shadow map again whenever some of it has changed. Its pictures must be the same. The way `shadows-every-frame` draws the land of the two nearest shadow maps in every frame, as the game did before it [kept them](lighting.md#shadow-maps). Its pictures may differ from the game's at the edges of shadows by one texel. The way `own-buffers` gives each mesh a buffer of its own. These ways exist in development builds only.
 
 The graphics card waits for the processor between two frames here. Compare times with each other, and measure frame rates with `mise run bench:world`.
 

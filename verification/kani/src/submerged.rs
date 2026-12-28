@@ -149,3 +149,29 @@ fn chunks_are_skipped_as_beside_the_source() {
 fn chunks_are_skipped_the_same_with_another_connecting_block() {
     chunks(true);
 }
+
+/// Chunks are skipped only behind blocks that fill their place and show nothing behind them. The
+/// mesher draws no face towards such a block either.
+#[kani::proof]
+#[kani::unwind(8)]
+fn only_whole_opaque_blocks_hide() {
+    let catalog = catalog(false);
+    let (id, beside) = (block(), block());
+    let place = catalog.get(id);
+    // The engine marks only liquids as places with a block inside.
+    kani::assume(place.block == 0 || place.liquid != 0);
+    let side: usize = kani::any();
+    kani::assume(side < 6);
+    if catalog.hides(id) {
+        assert!(
+            id != 0 && id != LIQUID && id != SUBMERGED,
+            "one can see through"
+        );
+        assert!(place.opacity == 255 && place.height == 1.0, "a gap");
+        assert!(catalog.shapes.get(id).is_none(), "a partial block");
+        let face = visible(&catalog, beside, id, FACES[side].0, true);
+        assert_eq!(face, None, "a face towards a block that hides it");
+    }
+    kani::cover!(catalog.hides(id) && beside == LIQUID);
+    kani::cover!(!catalog.hides(id) && id == OTHER);
+}

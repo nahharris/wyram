@@ -46,6 +46,7 @@ pub(super) struct World {
     renderer: Renderer,
     light: light::Light,
     coverage: Coverage,
+    near: i32,
     /// Whether the light is told where it need not search, as in the game.
     pub shortcuts: bool,
     pub hour: f32,
@@ -69,7 +70,7 @@ impl World {
         let painter = Painter::new(&device, &queue, &palette);
         let shared = Shared::new(&device);
         let mut light = light::Light::new(&device, &queue, &shared, &painter.layout);
-        light.set_depths([NEAR * 16 - 8, 256, 1408].map(|v| v as f32));
+        light.set_depths(NEAR, [NEAR * 16 - 8, 256, 1408].map(|v| v as f32));
         let renderer = Renderer::new(
             &device,
             film::FORMAT,
@@ -91,6 +92,7 @@ impl World {
             renderer,
             light,
             coverage: Coverage::new(128, 4),
+            near: NEAR,
             shortcuts: true,
             hour: 10.0,
             weather: Default::default(),
@@ -109,11 +111,11 @@ impl World {
     pub fn load(&mut self, center: Vec3, except: &[[i32; 3]]) {
         self.coverage = Coverage::new(128, 4);
         let middle = center.to_array().map(|v| (v as i32).div_euclid(16));
-        let steps = || -NEAR..=NEAR;
+        let steps = || -self.near..=self.near;
         for x in steps() {
             for (y, z) in steps().flat_map(|y| steps().map(move |z| (y, z))) {
                 let key = [middle[0] + x, middle[1] + y, middle[2] + z];
-                if x * x + y * y + z * z <= NEAR * NEAR && !except.contains(&key) {
+                if x * x + y * y + z * z <= self.near * self.near && !except.contains(&key) {
                     self.coverage.mark(key);
                 }
             }
@@ -137,7 +139,7 @@ impl World {
             up: Vec3::Y,
             reach: [0.1; 2],
         };
-        let drawn = super::super::drawn(coverage, eye, NEAR);
+        let drawn = super::super::drawn(coverage, eye, self.near);
         let highest = f32::from(self.shared.highest_ground());
         let free = [highest, drawn];
         self.light.set_free(if self.shortcuts {
@@ -422,6 +424,20 @@ fn nobody_sees_the_end_of_the_loaded_chunks_underground() {
 
 #[test]
 #[ignore = "requires a graphics adapter"]
+fn the_end_of_a_sixteen_chunk_cave_is_dark() {
+    let mut world = World::new(plain);
+    world.near = 16;
+    world.light.set_depths(16, [248.0, 448.0, 2048.0]);
+    world.load(CENTER, &[]);
+    for ahead in [Vec3::X, Vec3::new(0.61, -0.59, 0.53).normalize()] {
+        assert!(world.see(CENTER, ahead, Some(160.0))[0] > 150);
+        assert_eq!(world.see(CENTER, ahead, Some(300.0)), BLACK);
+        assert_eq!(world.see(CENTER, ahead, None), BLACK);
+    }
+}
+
+#[test]
+#[ignore = "requires a graphics adapter"]
 fn views_over_land_and_out_of_a_cave_stay_bright() {
     // A cliff 24 blocks ahead of a cave 100 blocks below the land above it.
     let mut world = World::new(|z| vec![(if z < 32 { 0 } else { -110 }, 1)]);
@@ -478,7 +494,7 @@ fn no_light_falls_through_ground_that_is_not_loaded() {
     }
     // Games without distant terrain do not know the ground.
     world.hour = 12.0;
-    world.light.set_depths([0.0; 3]);
+    world.light.set_depths(NEAR, [0.0; 3]);
     assert!(world.floor(deep)[0] > 1.0);
     assert!(world.see(CENTER, Vec3::X, None)[0] > 150);
 }
@@ -525,6 +541,7 @@ fn heights_come_and_go_with_their_tiles() {
     };
     let mut world = World::new(plain);
     let config = Config {
+        detail: None,
         near: NEAR,
         shape: Shape::Ball,
         rings: 3,
