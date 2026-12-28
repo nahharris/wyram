@@ -45,7 +45,8 @@ theorem next {up down dt raise r : Term} {u b d s : Rat} (wants : Bool)
   · cases wants
     · simp [Elixir.Wyram.Ability.Block.«next/5», gt_num nb nd, long, Shots.bool, Term.true, Term.false,
         Runner.differ_atoms, Runner.flag, Except.andAlso_eq] at h
-      exact ⟨_, _, 0, 0, h.symm, num_nought, num_nought, by decide, by grind, by decide,
+      subst h
+      exact ⟨_, _, 0, 0, rfl, num_nought, num_nought, by decide, by grind, by decide,
         fun more => absurd more long, fun _ => rfl, fun _ => rfl, by grind⟩
     · have rises : ∃ t, r = .tuple ⟨[t, .float ⟨false, 0, 0⟩]⟩ ∧ ∃ sum,
           Erlang.erlang.«+/2» up dt = .ok sum ∧ Erlang.erlang.«min/2» sum raise = .ok t := by
