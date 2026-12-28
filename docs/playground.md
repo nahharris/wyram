@@ -70,6 +70,90 @@ The spear reaches a block further, but only along a thin line, so it needs a bet
 
 Thrusts that land one after the other while you stand come from the hip and from beside the head in turn. A spear that was just drawn needs a bit more than half a second.
 
+The rapier only thrusts. It is quick, reaches half a block further than the short sword and follows a thin line:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | quick thrust | long lunge with a deep step |
+| run | thrust in passing | lunge out of a leap |
+| are in the air | thrust down ahead | dive with the point down |
+| slide | low thrust at the shins | thrust up under the ribs |
+| crawl | short thrust | long thrust over the ground |
+| come out of a roll | thrust from one knee | rising lunge |
+| swing on the hook | thrust | long thrust with the whole swing |
+
+A lunge that hits nobody leaves you open: for half a second all your attacks are at their weakest and don't recover, also with another weapon. You can still walk, roll and block. The dive from the air is free of that.
+
+The greatsword takes both hands. Its cuts are wide and slow, and a fully charged cleave takes all of the health of a dwarf without armor:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | wide slash | cleave from over the head |
+| run | wide slash in passing | the same cleave out of a leap |
+| are in the air | slash down ahead | plunge with the point down |
+| slide | low sweep | slash that throws up |
+| crawl | flat slash over the ground | long stab |
+| come out of a roll | short stab | slash that rises |
+| swing on the hook | wide slash | cut all around you |
+
+It needs a second between two slashes, and a second for a full charge.
+
+The one-blade axe leaves a hand free for a shield. Every attack is a steep chop, and a full charge keeps the shield of somebody else down for two seconds instead of one:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | chop from the shoulder | chop from over the head |
+| run | chop across in passing | the same chop out of a leap |
+| are in the air | steep chop ahead | chop at whoever is below |
+| slide | low chop at the shins | hook that throws up |
+| crawl | short flat chop | chop from the elbow |
+| come out of a roll | chop upwards from one knee | chop while rising |
+| swing on the hook | chop ahead | big round chop |
+
+It needs 0.75 seconds between two chops, and 0.8 seconds for a full charge.
+
+The two-blade axe takes both hands. Its full charge is a spin that kills every dwarf without armor around you, and pushes the others away:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | wide chop | spin all around |
+| run | wide chop in passing | the same spin out of a leap |
+| are in the air | chop down ahead | heavy chop at whoever is below |
+| slide | low chop at the shins | chop that throws up |
+| crawl | flat chop | long flat chop |
+| come out of a roll | short chop straight down | chop that rises |
+| swing on the hook | wide chop | spin around the rope |
+
+It needs a second between two chops, and a second for a full charge.
+
+The club is plain and quick, and leaves a hand free for a shield. It hits blunt, without a rule of its own:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | knock from the side | blow from over the head |
+| run | knock in passing | the same blow out of a leap |
+| are in the air | knock down ahead | blow at whoever is below |
+| slide | knock at the shins | knock upwards |
+| crawl | short knock | knock up from the ground |
+| come out of a roll | knock at the knee | blow that rises |
+| swing on the hook | knock ahead | blow all around the rope |
+
+It needs 0.6 seconds between two knocks, and 0.8 seconds for a full charge.
+
+The staff takes both hands. It is quick and long and harms little. Light hits in a row alternate its two ends, and its full charge pushes everybody around you away:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | sweep, then the other end | spin all around |
+| run | sweep in passing | leap over the planted staff, feet first |
+| are in the air | strike down ahead | slam at whoever is below |
+| slide | low sweep | flick upwards |
+| crawl | poke | long poke |
+| come out of a roll | poke with the end | strike that rises |
+| swing on the hook | sweep | full round spin |
+
+It needs half a second between two sweeps, and 0.8 seconds for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

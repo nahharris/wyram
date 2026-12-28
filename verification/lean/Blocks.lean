@@ -76,6 +76,26 @@ theorem opens {o b d : Rat} {n : Nat} (sofar : o - n * (d + slack) ≤ b) :
     grind
   grind
 
+set_option linter.unusedSimpArgs false in
+/-- `Block.knocked/5`: a covered heavy hit knocks the shield open for at least as long as it says and as the shield
+says. Any other hit changes nothing. So no hit, in whatever order they come, makes it shorter than the ones before, and
+the time is always one that a hit or the shield asked for. -/
+theorem knocked {before opens own r : Term} {b o s : Rat} (covered heavy : Bool) (nb : Num before b)
+    (no : Num opens o) (ns : Num own s)
+    (h : Elixir.Wyram.Ability.Block.«knocked/5» before (Shots.bool covered) (Shots.bool heavy) opens own = .ok r) :
+    ∃ v, Num r v ∧ b ≤ v ∧ (v = b ∨ v = o ∨ v = s) ∧
+      ((covered && heavy) = Bool.true → o ≤ v ∧ s ≤ v) ∧ ((covered && heavy) = Bool.false → v = b) := by
+  have longer := max_num no ns
+  have nl : Num (if s ≤ o then opens else own) (if s ≤ o then o else s) := .ite no ns
+  have longest := max_num nb nl
+  cases covered <;> cases heavy <;>
+    simp [Elixir.Wyram.Ability.Block.«knocked/5», Shots.bool, Term.true, Term.false, Runner.differ_atoms,
+      Runner.flag, Except.andAlso_eq, longer, longest] at h <;> subst h
+  · exact ⟨b, nb, by grind, by grind, by simp, by simp⟩
+  · exact ⟨b, nb, by grind, by grind, by simp, by simp⟩
+  · exact ⟨b, nb, by grind, by grind, by simp, by simp⟩
+  · exact ⟨_, .ite nb nl, by grind, by grind, fun _ => by grind, by simp⟩
+
 /-- `Block.up?/2`: the shield stops hits once it has come up for the whole time, and not yet when two
 billionths of a second are left. -/
 theorem up {up raise r : Term} {u s : Rat} (nu : Num up u) (ns : Num raise s) (ss : 0 ≤ s ∧ s ≤ 10)

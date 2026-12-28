@@ -209,19 +209,16 @@ defmodule Wyram.Character.Runner do
 
   # Returns the creature and the posture it wants.
   def update(creature, input, answers) do
-    {creature, %{hits: hits}, {wishes, strikes, shots}} =
-      run(creature, turn(creature, input), :update, {[], [], []}, answers, fn
-        turn, next, {wishes, strikes, shots} ->
-          if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
-               (next.posture == nil or next.posture in Body.postures()) and
-               (next.strike == nil or Strike.valid?(next.strike)) and
-               (next.shot == nil or Shot.valid?(next.shot)),
-             do:
-               {:ok, next,
-                {wished(wishes, turn.ability, next.posture),
-                 wished(strikes, turn.ability, next.strike),
-                 wished(shots, turn.ability, next.shot)}},
-             else: :invalid
+    {creature, %{hits: hits}, {wishes, strikes, shots, knocked}} =
+      run(creature, turn(creature, input), :update, {[], [], [], 0.0}, answers, fn
+        turn, next, {wishes, strikes, shots, knocked} ->
+          if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and wishes?(next),
+            do:
+              {:ok, next,
+               {wished(wishes, turn.ability, next.posture),
+                wished(strikes, turn.ability, next.strike),
+                wished(shots, turn.ability, next.shot), max(knocked, next.knocked)}},
+            else: :invalid
       end)
 
     combat = %{
@@ -229,11 +226,19 @@ defmodule Wyram.Character.Runner do
       | hits: hits,
         strikes: Enum.reverse(strikes),
         shots: Enum.reverse(shots),
-        arms: arms(creature.abilities)
+        arms: arms(creature.abilities),
+        down: Strike.down(creature.combat.down, @dt, knocked)
     }
 
     creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
+  end
+
+  # Whether what an ability asks for in `update/1` makes sense.
+  defp wishes?(turn) do
+    (turn.posture == nil or turn.posture in Body.postures()) and
+      (turn.strike == nil or Strike.valid?(turn.strike)) and
+      (turn.shot == nil or Shot.valid?(turn.shot)) and Plain.number?(turn.knocked, 0, 10)
   end
 
   # Whose gesture shows. That of the weapon comes first, like its abilities.
@@ -421,7 +426,12 @@ defmodule Wyram.Character.Runner do
       | velocity: velocity,
         mode: motion.mode || creature.mode,
         grounded: contact.grounded and up <= 0,
-        combat: %{creature.combat | hits: [], landed: []},
+        combat: %{
+          creature.combat
+          | hits: [],
+            landed: [],
+            open: Strike.close(creature.combat.open, @dt)
+        },
         transition: transition,
         transition_time: time
     }
