@@ -73,6 +73,27 @@ defmodule Wyram.Poses.Shield do
     }
   end
 
+  # Lying down. The left shoulder leads, and the shield stands ahead of the face with its long side level, so that a
+  # tall one stays off the ground too. The hips already lean 80 degrees ahead.
+  defsides BlockCrawl, BlockCrawlLeft do
+    %{
+      length: 0.2,
+      blend: 0.1,
+      own_view: %{parts: [:left_arm], raise: 8},
+      others: :move,
+      frames: [
+        {0.0, %{torso: 0, head: 0, left_arm: {80, 10}, left_lower_arm: 40}},
+        {1.0,
+         %{
+           torso: {-38, 20, 42},
+           head: {-44, 15, -44},
+           left_arm: {88, -15, -40},
+           left_lower_arm: 127
+         }}
+      ]
+    }
+  end
+
   # The hand keeps the rope, and the elbow comes down ahead of the face.
   defsides BlockRope, BlockRopeLeft do
     %{

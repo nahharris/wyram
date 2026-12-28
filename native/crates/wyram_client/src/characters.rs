@@ -202,8 +202,11 @@ impl Scene {
                     .filter(|_| !away)
                     .map_or(&[], |weapon| &weapon.boxes[..]),
                 left,
-                // The view stays where it is when the string is let go.
-                both: string.is_some() && busy || second.is_some() && !using_rope,
+                // The view stays where it is when the string is let go. Eyes near the ground are below the
+                // arms of any pose.
+                both: string.is_some() && busy
+                    || second.is_some() && !using_rope
+                    || state.posture == "prone",
                 beside: string.is_some() && second.is_none() && busy,
             };
             let idle =

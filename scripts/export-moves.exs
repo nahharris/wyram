@@ -86,6 +86,7 @@ pull = %{hook | gadget_1_request: 2, gadget_1: true}
 
 # The hook is in the first slot and a shield in the second one.
 block = %{look | gadget_2: true}
+crawl = %{go | crawling: true}
 
 # The name, the blocks as corners of boxes, what comes first, and what is drawn. A move in water also
 # says where that is, and where it starts.
@@ -289,6 +290,12 @@ moves = [
    [{%{slide | gadget_2: true}, 24}, {slide, 16}]},
   {"round-block-rope", beam, [{hook, 16}, {swing, 20}],
    [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
+  {"round-block-crawl", [ground], [{crawl, 40}], [{%{crawl | gadget_2: true}, 60}, {crawl, 20}]},
+  {"round-crawl-block-open", [ground], [{%{crawl | gadget_2: true, forward: 0.0}, 30}],
+   [{%{crawl | gadget_2: true, forward: 0.0}, 150}]},
+  {"buckler-block-crawl", [ground], [{crawl, 40}],
+   [{%{crawl | gadget_2: true}, 40}, {crawl, 20}]},
+  {"tower-block-crawl", [ground], [{crawl, 40}], [{%{crawl | gadget_2: true}, 60}, {crawl, 20}]},
   {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
   {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {look, 3}, {slash, 2}, {look, 26}]},
   {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
