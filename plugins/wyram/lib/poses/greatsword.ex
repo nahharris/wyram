@@ -628,37 +628,37 @@ defmodule Wyram.Poses.Greatsword do
     }
   end
 
-  # Both hands go up over the head, with the point down.
+  # The body leans back, and both hands wait under the chin with the point down.
   defsides GreatPlungeCharge, GreatPlungeChargeLeft do
     %{
       length: 0.28,
       blend: 0.1,
-      own_view: %{parts: [:right_arm, :left_arm], raise: -10},
+      own_view: %{parts: [:right_arm, :left_arm], raise: 2},
       others: :move,
       frames: [
         {0.0,
          %{
            torso: {0, 0, 6},
            head: {0, 0, -6},
-           right_arm: {66, -22, -45},
-           right_lower_arm: 38,
-           right_hand: {-61, 19, 53}
+           right_arm: {68, -30, -43},
+           right_lower_arm: 5,
+           right_hand: {-35, 23, 54}
          }},
         {0.5,
          %{
-           torso: {-4, 0, 3},
-           head: {3, 0, -3},
-           right_arm: {73, -26, -43},
-           right_lower_arm: 45,
-           right_hand: {-99, -17, 49}
+           torso: {-6, 0, 3},
+           head: {4, 0, -3},
+           right_arm: {66, -31, -44},
+           right_lower_arm: 5,
+           right_hand: {-55, -7, 54}
          }},
         {1.0,
          %{
-           torso: {-8, 0},
-           head: {6, 0},
-           right_arm: {90, -32, -38},
-           right_lower_arm: 44,
-           right_hand: {-156, -45, 16}
+           torso: {-12, 0},
+           head: {9, 0},
+           right_arm: {65, -34, -43},
+           right_lower_arm: 5,
+           right_hand: {-83, -36, 41}
          }}
       ]
     }
@@ -674,11 +674,11 @@ defmodule Wyram.Poses.Greatsword do
       frames: [
         {0.0,
          %{
-           torso: {-8, 0},
-           head: {6, 0},
-           right_arm: {90, -32, -38},
-           right_lower_arm: 44,
-           right_hand: {-156, -45, 16}
+           torso: {-12, 0},
+           head: {9, 0},
+           right_arm: {65, -34, -43},
+           right_lower_arm: 5,
+           right_hand: {-83, -36, 41}
          }},
         {0.35,
          %{
