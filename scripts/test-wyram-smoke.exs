@@ -43,13 +43,15 @@ expected = for %{realm: :surface, id: id} <- PluginManager.worldgen().biomes, do
 true = "wyram:red_desert" in expected
 true = Enum.sort(land) == Enum.sort(expected)
 
-# The settings of the world are by far the largest thing that the engine holds. They are kept
-# once, however many processes use them.
+# The settings of the world are by far the largest thing that the engine holds, more than 13 MB.
+# They are kept once, however many processes use them. This counts the heap in use: the room that
+# a process has left over from loading comes and goes, and says nothing about what it holds.
 for server <- [PluginManager, World] do
   pid = Process.whereis(server)
   :erlang.garbage_collect(pid)
-  {:memory, bytes} = Process.info(pid, :memory)
-  if bytes > 25_000_000, do: raise("#{inspect(server)} holds #{div(bytes, 1_000_000)} MB")
+  {:garbage_collection_info, heap} = Process.info(pid, :garbage_collection_info)
+  bytes = (heap[:heap_size] + heap[:old_heap_size]) * :erlang.system_info(:wordsize)
+  if bytes > 12_000_000, do: raise("#{inspect(server)} holds #{div(bytes, 1_000_000)} MB")
 end
 
 blocks = PluginManager.blocks()
