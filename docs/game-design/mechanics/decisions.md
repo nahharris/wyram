@@ -606,3 +606,5 @@ G70. **The heavy attack of the staff.** Picked "Spin that hits all around (Recom
 G71. **Killing in one hit.** Typed: "Remember that we are considering hits of a weapon against a unarmored dwarf. So it’s reasonable for the stronger hits to be insta kill". Settled from that, not asked: a full charge of the greatsword and of the two-blade axe harms 100% at the body, instead of 90% and twice 50%. Armor is what will let somebody live through one.
 
 G72. **What a missed lunge costs.** Settled while building G65, not asked: for half a second every light and heavy attack is at its weakest and doesn't recover, whatever weapon is in the hand. Otherwise putting the rapier away and drawing it again would end the wait. A wall in the way counts as a miss, and somebody who blocks it as a hit. The dive from the air is free of it, and a shield can still bash.
+
+G73. **A shield that was knocked open.** Settled while building G67, not asked: the time belongs to the fighter and not to the shield. Before, taking the shield off and on again brought it up at once. Of several hits the longest time counts, and a later one never makes it shorter.

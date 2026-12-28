@@ -212,16 +212,13 @@ defmodule Wyram.Character.Runner do
     {creature, %{hits: hits}, {wishes, strikes, shots, knocked}} =
       run(creature, turn(creature, input), :update, {[], [], [], 0.0}, answers, fn
         turn, next, {wishes, strikes, shots, knocked} ->
-          if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and
-               (next.posture == nil or next.posture in Body.postures()) and
-               (next.strike == nil or Strike.valid?(next.strike)) and
-               (next.shot == nil or Shot.valid?(next.shot)) and Plain.number?(next.knocked, 0, 10),
-             do:
-               {:ok, next,
-                {wished(wishes, turn.ability, next.posture),
-                 wished(strikes, turn.ability, next.strike),
-                 wished(shots, turn.ability, next.shot), max(knocked, next.knocked)}},
-             else: :invalid
+          if allowed?(turn, next) and Hit.lowered?(turn.hits, next.hits) and wishes?(next),
+            do:
+              {:ok, next,
+               {wished(wishes, turn.ability, next.posture),
+                wished(strikes, turn.ability, next.strike),
+                wished(shots, turn.ability, next.shot), max(knocked, next.knocked)}},
+            else: :invalid
       end)
 
     combat = %{
@@ -235,6 +232,13 @@ defmodule Wyram.Character.Runner do
 
     creature = %{creature | combat: combat}
     {creature, posture(creature, Enum.reverse(wishes))}
+  end
+
+  # Whether what an ability asks for in `update/1` makes sense.
+  defp wishes?(turn) do
+    (turn.posture == nil or turn.posture in Body.postures()) and
+      (turn.strike == nil or Strike.valid?(turn.strike)) and
+      (turn.shot == nil or Shot.valid?(turn.shot)) and Plain.number?(turn.knocked, 0, 10)
   end
 
   # Whose gesture shows. That of the weapon comes first, like its abilities.

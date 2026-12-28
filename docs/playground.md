@@ -98,6 +98,20 @@ The greatsword takes both hands. Its cuts are wide and slow, and a fully charged
 
 It needs a second between two slashes, and a second for a full charge.
 
+The one-blade axe leaves a hand free for a shield. Every attack is a steep chop, and a full charge keeps the shield of somebody else down for two seconds instead of one:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | chop from the shoulder | chop from over the head |
+| run | chop across in passing | the same chop out of a leap |
+| are in the air | steep chop ahead | chop at whoever is below |
+| slide | low chop at the shins | hook that throws up |
+| crawl | short flat chop | chop from the elbow |
+| come out of a roll | chop upwards from one knee | chop while rising |
+| swing on the hook | chop ahead | big round chop |
+
+It needs 0.75 seconds between two chops, and 0.8 seconds for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

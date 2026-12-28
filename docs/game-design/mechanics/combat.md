@@ -166,7 +166,7 @@ The pebble, the sling and the dart come after the melee weapons (G44). The other
 - Some harm always gets through a block (G5).
 - Only a shield blocks (G59). It is a gadget, and protects while the key of its slot is down (G57). It cannot be raised with a two-handed weapon (G9). Without a shield a dwarf evades.
 - A raised shield stops 75% of the harm from the front, around the look (G47, G53). A hit from the side or behind lands whole.
-- A fully charged heavy hit knocks a block open for about a second. Light hits never do (G48).
+- A fully charged heavy hit knocks a block open for about a second, and one with the one-blade axe for two (G67). Light hits never do (G48). Nobody gets out of that by taking the shield off and on again (G73).
 - Every movement except the roll can block, each with its own pose. On the ground a blocker walks at sneaking speed (G49). On the rope the shield is strapped to the arm that holds on, and protects fully (G54).
 - A left click behind a raised shield is a bash: a push with little harm (G52), one in each movement that can block (G62).
 - Three shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield (G50). *Proposed:* they differ in what they cover, how fast they go up and how slowly their bearer walks, and all stop the same share.
