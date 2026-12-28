@@ -627,20 +627,33 @@ defmodule Wyram.Playground.Moves do
         blocks? = &match?(%{id: "wyram:block", part: 1.0}, &1.pose)
         blocked = until(player, @walk, fn _ -> blocks?.(dummy(player, "blocker")) end)
 
-        for %{style: style, projectile: shot} <- PluginManager.weapons(),
-            settings <- style.abilities do
-          harm = Map.get(settings, :harm, 0.4)
-          kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
-          hit = %Hit{kind: kind, harm: harm, way: {0.0, 0.0, -1.0}}
-          lands(blocked, hit, harm / 4)
-          lands(blocked, %{hit | way: {0.0, 0.0, 1.0}}, harm)
-          lands(blocked, %{hit | way: nil}, harm)
-          lands(blocked, %{hit | heavy: true}, harm / 4)
-          lands(blocked, hit, harm)
-          until(blocked, [], fn _ -> blocks?.(dummy(player, "blocker")) end, 90)
-        end
+        hits =
+          for %{style: style, projectile: shot} <- PluginManager.weapons(),
+              settings <- style.abilities,
+              do: {settings, shot}
 
-        near = until(player, @walk ++ [weapon: weapon("short_sword")], &(&1.z < -1.0))
+        blocked =
+          Enum.reduce(hits, blocked, fn {settings, shot}, player ->
+            harm = Map.get(settings, :harm, 0.4)
+            kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
+            hit = %Hit{kind: kind, harm: harm, way: {0.0, 0.0, -1.0}}
+
+            player
+            |> lands(hit, harm / 4)
+            |> lands(%{hit | way: {0.0, 0.0, 1.0}}, harm)
+            |> lands(%{hit | way: nil}, harm)
+            |> lands(%{hit | heavy: true}, harm / 4)
+            |> lands(hit, harm)
+            |> until([], fn _ -> blocks?.(dummy(player, "blocker")) end, 90)
+          end)
+
+        near =
+          until(
+            blocked,
+            @walk ++ [weapon: weapon("short_sword")],
+            &(&1.z - dummy(player, "blocker").z < 1.9)
+          )
+
         IO.puts("  a slash on #{shield}")
 
         slashed =
@@ -664,7 +677,9 @@ defmodule Wyram.Playground.Moves do
 
   defp lands(player, hit, harm) do
     :ok = Characters.hit("dummy_blocker", hit, player.owner)
-    true = abs(struck(dummy(tick(player, []), "blocker")).harm - harm) < 1.0e-6
+    player = tick(player, [])
+    true = abs(struck(dummy(player, "blocker")).harm - harm) < 1.0e-6
+    player
   end
 
   # The striker comes no closer, so the player walks up to it behind each shield.
@@ -673,7 +688,8 @@ defmodule Wyram.Playground.Moves do
       keys = [gadget_2: true, gadget_2_worn: shield && gadget(shield), yaw: 0.0]
 
       play(yard(95.5), "yard", fn player ->
-        :ok = Characters.play_mode(:survival, player.owner)
+        # Survival has no shields yet and Creative no harm, so this player is one of the other creatures.
+        :sys.replace_state(player.owner, &put_in(&1.bodies["player"].play_mode, :mortal))
         up = Enum.reduce(1..40, player, fn _, p -> tick(p, keys) end)
         near = until(up, @walk ++ keys, &(&1.z < -1.4))
         light = until(near, keys, &(&1.health < 1.0))
@@ -734,6 +750,7 @@ defmodule Wyram.Playground.Moves do
   defp strike(player, id, keys, others, name, speed, kind \\ :blunt) do
     others = if is_function(others), do: others, else: fn _ -> others end
 
+    count = hits(player, id) + 1
     aim = aim(player, id)
     pressed = tick(player, &(aim.(&1) ++ keys ++ others.(&1)))
     released = tick(pressed, &(aim.(&1) ++ others.(&1)))
@@ -741,9 +758,9 @@ defmodule Wyram.Playground.Moves do
     ^name = String.replace_suffix(shown, "_left", "")
 
     # A stomp lands on its way down.
-    struck = until(released, others, fn _ -> hit?(player, id) end, 15)
+    struck = until(released, others, fn _ -> hits(player, id) >= count end, 15)
     struck = Enum.reduce(1..10, struck, fn _, struck -> tick(struck, others) end)
-    %{count: 1, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
+    %{count: ^count, kind: ^kind, harm: harm, speed: gain} = struck(dummy(struck, id))
     IO.puts("  #{name}: harm #{Float.round(harm, 3)}, speed #{Float.round(gain, 2)}")
     true = harm > 0 and gain >= speed
     struck
@@ -757,8 +774,10 @@ defmodule Wyram.Playground.Moves do
     end
   end
 
-  defp hit?(player, id),
-    do: Enum.any?(dummy(player, id).shown, &(&1.kind == :hit and &1.data.count > 0))
+  defp hit?(player, id), do: hits(player, id) > 0
+
+  defp hits(player, id),
+    do: Enum.find_value(dummy(player, id).shown, 0, &(&1.kind == :hit && &1.data.count))
 
   defp combinations do
     # A longer run-up to the first swing, with a trampoline and deep water beyond it.

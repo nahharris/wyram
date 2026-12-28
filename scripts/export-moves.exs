@@ -295,6 +295,11 @@ moves = [
   {"buckler-block-open", [ground], [{block, 20}], [{block, 150}]},
   {"tower-block", [ground], [{look, 30}], [{block, 50}, {look, 20}]},
   {"tower-block-walk", [ground], [{go, 30}], [{%{go | gadget_2: true}, 70}, {go, 20}]},
+  {"tower-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-block-slide", [ground], [{run, 45}, {slide, 3}],
+   [{%{slide | gadget_2: true}, 24}, {slide, 16}]},
+  {"tower-block-rope", beam, [{hook, 16}, {swing, 20}],
+   [{%{swing | gadget_2: true}, 50}, {swing, 20}]},
   # The archer of the playground draws and shoots at the one who is filmed.
   {"archer-attack", [ground], [{look, 12}], [{look, 90}]}
 ]
@@ -326,6 +331,7 @@ starts = %{
   "crossbow-rope-load" => {0.5, 2.0, 6.5},
   "crossbow-rope-shot" => {0.5, 2.0, 6.5},
   "round-block-air" => {0.5, 14.5, 0.5},
+  "tower-block-rope" => {0.5, 2.0, 6.5},
   "round-block-rope" => {0.5, 2.0, 6.5},
   "reel" => {0.5, 0.0, 6.5},
   "reel-cliff" => {0.5, 0.0, 5.5},
@@ -374,7 +380,9 @@ steps = fn body, inputs, world, others ->
     input, {body, entities, bodies} ->
       before = Map.put(bodies, "player", body)
       # Whoever can decide gets no input.
-      others = for {id, body} <- bodies, do: {id, body, if(id not in ["archer", "striker"], do: look)}
+      others =
+        for {id, body} <- bodies, do: {id, body, if(id not in ["archer", "striker"], do: look)}
+
       {:ok, after_it} = Step.advance([{"player", body, input} | others], world)
       {entities, after_it} = Entities.advance(entities, before, after_it, world)
       {entities, after_it} = Entities.launch(entities, after_it)
@@ -427,7 +435,14 @@ lines =
 
           String.ends_with?(name, "block-open") ->
             sparrer = struct!(TestPlayground.Sparrer, strikes: true, rest: 0.5)
-            striker = %{player | position: {0.5, 0.0, -1.4}, yaw: :math.pi(), abilities: [sparrer]}
+
+            striker = %{
+              player
+              | position: {0.5, 0.0, -1.4},
+                yaw: :math.pi(),
+                abilities: [sparrer]
+            }
+
             striker = striker |> State.new() |> State.hold(weapons["sword"])
             [{"striker", %{striker | grounded: true}, nil}]
 

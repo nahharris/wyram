@@ -202,6 +202,7 @@ These are the built-in abilities:
 | `Wyram.Ability.Punch` | A light strike at each press, a punch for a creature that stands. Punches that land in a row switch arms | `reach` 1.75, `harm` 0.05, `push` 2.5, `lift` 1.0, `width` 0.2, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either`, or `:main` for something held in one hand, which swings back and forth instead, `cooldown` 0.25 seconds in which the next one is weaker, down to `weakest` 0.2 of its strength, `chain` 1.0 seconds in which the other arm goes on, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Kick` | A heavy strike that charges while the key is held and lands on release, a kick for a creature that stands | `reach` 2.0, `harm` 0.2, `push` 9.0 and `lift` 4.0 at full charge, `width` 0.25, `arc` 0.0 degrees, `aim` `:look`, `kind` `:blunt`, `hand` `:either` or `:main`, `leap` 0.0 blocks per second up, `charge` 0.8 seconds, `least` 0.4 of that without a charge, `cooldown` 0.6 and `weakest` 0.2, and [`moves`](#an-attack-for-every-movement) |
 | `Wyram.Ability.Hook` | Shoot, swing and reel | See the [rope settings](#choosing-abilities) below |
+| `Wyram.Ability.Block` | Holding a shield up against strikes and shots, for a [gadget](#gadgets) | `share` 0.75 of the harm and the push that it stops, `width` 120.0 degrees around the look, `raise` 0.2 seconds to come up, `pace` 2.0 on the ground behind it, `opened` 1.0 second down after a heavy hit |
 
 #### Momentum
 
@@ -643,6 +644,7 @@ The hand is at the origin of the boxes. The weapon points up, to positive Y, and
 
 A weapon for both hands also says where the other one holds it, for example `second_grip: [0.0, -0.2, 0.0]`. That arm then follows the weapon by itself, so your poses turn only the main one. The body carries such a weapon upright ahead of its chest, or as its `carried` says: `%{arm: [arm, lower_arm, hand], raise: 12}`, with the angles of a pose for each and the `raise` of an `own_view`. The other hand lets go for a rope, and while an action that isn't a strike is shown, such as climbing or swimming. In `own_view`, name both arms to show both.
 
+- A strike of a full charge is `heavy`, which knocks a raised shield open. A strike of your own says it with `heavy: true` in `Wyram.Character.Strike`.
 - Weapons of every installed plugin are in the inventory of Creative, beside the blocks. A player holds the one in the selected slot. With a weapon in the hand a player changes no block, and a tap on the right button uses nothing.
 - The abilities of the style run before all others of the creature, and its poses come before those of the creature. The same ability can't be in both.
 - Whoever takes a weapon in the hand or puts it away starts with new abilities of that style. `Punch` and `Kick` then begin on their cooldown and forget a charge. Your own ability says with `drawn: %{...}` what of its `state` is different at that moment.
@@ -672,7 +674,24 @@ end
 - Compare `gadget_request` with the last count in your `state`. Begin with `drawn: %{request: nil}`, or presses from before the gadget was put on count too.
 - The abilities of a gadget run as early as the `before` and `after` of the others allow. They start anew in each slot, and end when the gadget is taken off.
 - A creature has each ability once. A player that already has one of a gadget can't work with it, and the game doesn't start. Of two worn gadgets with the same ability only the one in the first slot works.
+
+A shield is a gadget with `Wyram.Ability.Block`:
+
+```elixir
+defgadget Plank do
+  %{
+    place: :arm,
+    abilities: [%Wyram.Ability.Block{width: 90.0, raise: 0.3}],
+    poses: %{block: Forest.Poses.Brace, block_open: Forest.Poses.Stagger},
+    boxes: [%{center: [0.14, 0.0, 0.0], size: [0.06, 0.5, 0.8], color: [150, 108, 66]}]
+  }
+end
+```
+
 - Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
+- `place: :arm` straps it to the lower arm without the weapon, where everybody sees it. Its boxes then have their origin at the middle of that arm, X out of its outer side, Y towards the elbow and -Z up while the arm carries it. The arm holds it upright at the side by itself, and nobody sees it next to a weapon for both hands. Its player sees it just below the crosshair at most.
+- `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.
+- Strikes, shots and gadgets take turns with the arms. An ability of your own asks `turn.creature.combat.arms`, which says whether a `:weapon` or a `:gadget` used them in the last step.
 - A creature that decides for itself needs no gadget: list the ability in its `abilities`, and set `gadget` and `gadget_request` in `decide/1`.
 
 #### Projectiles

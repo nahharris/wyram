@@ -258,14 +258,15 @@ impl Shown {
 }
 
 /// Where a shot along `way` that hit the space of a body at `at` goes into one of these boxes first. They
-/// are seen from a bone, and can be ahead of that space.
+/// are seen from a bone, and can be ahead of that space, but not on the far side of the body.
 fn met(boxes: &[Cuboid], bone: &Mat4, at: Vec3, way: Vec3) -> Option<Vec3> {
     const REACH: f32 = 1.5;
+    const LONG: f32 = REACH + 0.3;
     let from = at - way * REACH;
     let back = bone.inverse();
     let (start, line) = (
         back.transform_point3(from),
-        back.transform_vector3(way * REACH * 2.),
+        back.transform_vector3(way * LONG),
     );
     let part = boxes.iter().filter_map(|part| {
         let center = Vec3::from_array(part.center);
@@ -278,7 +279,7 @@ fn met(boxes: &[Cuboid], bone: &Mat4, at: Vec3, way: Vec3) -> Option<Vec3> {
         (first <= last && (0. ..=1.).contains(&first)).then_some(first)
     });
     let part = part.min_by(f32::total_cmp)?;
-    Some(from + way * REACH * 2. * part)
+    Some(from + way * LONG * part)
 }
 
 /// The projectile with its point just inside of what it met.

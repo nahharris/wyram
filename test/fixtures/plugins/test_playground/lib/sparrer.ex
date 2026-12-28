@@ -43,7 +43,9 @@ defmodule TestPlayground.Sparrer do
   end
 
   defp strike(%{state: state, settings: settings, dt: dt, input: input} = turn, seen) do
-    near = seen && Vector.size(Vector.sub(seen.position, turn.creature.position)) <= settings.reach
+    near =
+      seen && Vector.size(Vector.sub(seen.position, turn.creature.position)) <= settings.reach
+
     waits = max(state.waits - dt, 0.0)
 
     {keys, state} =

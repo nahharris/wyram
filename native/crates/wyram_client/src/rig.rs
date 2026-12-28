@@ -498,7 +498,9 @@ impl Rig {
             (arm, body.inverse() * first),
             (lower, first.inverse() * second),
         ] {
-            bones[bone].rotation = bones[bone].rotation.slerp(turn, amount).normalize();
+            let from = bones[bone].rotation;
+            bones[bone].rotation =
+                crate::jointed::turn(from, crate::jointed::toward(from, turn), amount);
         }
     }
     /// The lower arm that something is strapped to, and its boxes as seen from that bone.

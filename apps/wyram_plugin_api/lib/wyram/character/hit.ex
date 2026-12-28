@@ -59,9 +59,10 @@ defmodule Wyram.Character.Hit do
   defp push?(_), do: false
 
   defp way?(nil), do: true
-  defp way?({x, y, z}), do: Enum.all?([x, y, z], &Plain.number?(&1, -1.01, 1.01))
+  defp way?({x, y, z}), do: along?(x) and along?(y) and along?(z)
   defp way?(_), do: false
 
+  defp along?(value), do: Plain.number?(value, -1.01, 1.01)
   defp speed?(value), do: Plain.number?(value, -@most_push, @most_push)
 
   @doc "The same hit with only a part of its harm and its push left, each from 0 to 1."

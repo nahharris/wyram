@@ -144,7 +144,7 @@ defmodule Wyram.Gadgets do
   defgadget RoundShield do
     %{
       place: :arm,
-      abilities: [%Wyram.Ability.Block{width: 120.0, raise: 0.2, pace: 2.0}],
+      abilities: [%Wyram.Ability.Block{width: 120.0, raise: 0.2}],
       poses: %{
         block: Poses.Block,
         block_left: Poses.BlockLeft,
@@ -235,37 +235,37 @@ defmodule Wyram.Gadgets do
       },
       boxes: [
         %{
-          center: [Units.pixels(1.15), 0.0, Units.pixels(0.6)],
-          size: [Units.pixels(0.5), Units.pixels(5.4), Units.pixels(8.6)],
+          center: [Units.pixels(1.15), 0.0, Units.pixels(1.2)],
+          size: [Units.pixels(0.5), Units.pixels(5.4), Units.pixels(8.0)],
           color: [124, 132, 142]
         },
         %{
-          center: [Units.pixels(1.3), Units.pixels(-1.6), Units.pixels(0.6)],
-          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.8)],
+          center: [Units.pixels(1.3), Units.pixels(-1.6), Units.pixels(1.2)],
+          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.2)],
           color: [150, 108, 66]
         },
         %{
-          center: [Units.pixels(1.3), 0.0, Units.pixels(0.6)],
-          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.8)],
+          center: [Units.pixels(1.3), 0.0, Units.pixels(1.2)],
+          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.2)],
           color: [118, 82, 50]
         },
         %{
-          center: [Units.pixels(1.3), Units.pixels(1.6), Units.pixels(0.6)],
-          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.8)],
+          center: [Units.pixels(1.3), Units.pixels(1.6), Units.pixels(1.2)],
+          size: [Units.pixels(0.5), Units.pixels(1.5), Units.pixels(7.2)],
           color: [150, 108, 66]
         },
         %{
-          center: [Units.pixels(1.5), 0.0, Units.pixels(-1.7)],
+          center: [Units.pixels(1.5), 0.0, Units.pixels(-1.1)],
           size: [Units.pixels(0.5), Units.pixels(5.0), Units.pixels(0.6)],
           color: [124, 132, 142]
         },
         %{
-          center: [Units.pixels(1.5), 0.0, Units.pixels(2.9)],
+          center: [Units.pixels(1.5), 0.0, Units.pixels(3.5)],
           size: [Units.pixels(0.5), Units.pixels(5.0), Units.pixels(0.6)],
           color: [124, 132, 142]
         },
         %{
-          center: [Units.pixels(1.7), 0.0, Units.pixels(0.6)],
+          center: [Units.pixels(1.7), 0.0, Units.pixels(1.2)],
           size: [Units.pixels(0.9), Units.pixels(1.4), Units.pixels(1.4)],
           color: [176, 184, 192]
         },
