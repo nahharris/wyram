@@ -1,7 +1,7 @@
 # Runs inside the packaged playground. Use the game's character owner and issue one
 # client packet per tick. Only the clock is manual, as in characters_test.exs.
 defmodule Wyram.Playground.Moves do
-  alias Wyram.Character.{Hit, State}
+  alias Wyram.Character.{Hit, State, Weapon}
   alias Wyram.Engine.{Characters, Collision, PluginManager}
   alias Wyram.Playground
   alias Wyram.Playground.Course
@@ -33,6 +33,7 @@ defmodule Wyram.Playground.Moves do
     bolts()
     under_fire()
     behind_a_shield()
+    shield_on_the_back()
     against_a_shield()
     bash_with_a_shield()
 
@@ -690,6 +691,39 @@ defmodule Wyram.Playground.Moves do
       end
 
       play(yard(89.5), "yard", route, [], change)
+    end
+  end
+
+  # With every weapon for both hands the same creature has each shield on the back, also while it holds the key.
+  defp shield_on_the_back do
+    both = Enum.filter(PluginManager.weapons(), &Weapon.both_hands?/1)
+    true = length(both) >= 3
+
+    for shield <- @shields, %{id: id} = held <- both do
+      IO.puts("  #{shield} on the back, with #{id}")
+      worn = Enum.at(PluginManager.gadgets(), gadget(shield))
+
+      change =
+        &if(&1.id == "dummy_blocker", do: %{&1 | gadget: worn, weapon: held}, else: &1)
+
+      play(yard(89.5), "yard", &guarded_behind/1, [], change)
+    end
+  end
+
+  defp guarded_behind(player) do
+    player = Enum.reduce(1..30, player, fn _, player -> tick(player, []) end)
+    true = dummy(player, "blocker").pose == nil
+
+    # It looks along Z.
+    for heavy <- [false, true], reduce: player do
+      player ->
+        hit = %Hit{kind: :cut, harm: 0.4, heavy: heavy}
+
+        player
+        |> lands(%{hit | way: {0.0, 0.0, 1.0}}, 0.24)
+        |> lands(%{hit | way: {0.0, 0.0, -1.0}}, 0.4)
+        |> lands(%{hit | way: {0.0, -1.0, 0.0}}, 0.4)
+        |> lands(%{hit | way: nil}, 0.4)
     end
   end
 

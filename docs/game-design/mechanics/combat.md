@@ -131,7 +131,7 @@ The pebble, the sling and the dart come after the melee weapons (G44). The other
 - Every movement except the roll can block, each with its own pose. On the ground a blocker walks at sneaking speed (G49). On the rope the shield is strapped to the arm that holds on, and protects fully (G54).
 - A left click behind a raised shield is a bash: a push with little harm (G52), one in each movement that can block (G62).
 - Three shields: a small quick buckler, a round shield as the all-rounder, and a large, slow tower shield (G50). *Proposed:* they differ in what they cover, how fast they go up and how slowly their bearer walks, and all stop the same share.
-- With a two-handed weapon the shield hangs on the back, seen by everybody, and stops a part of the harm from behind (G55).
+- With a two-handed weapon the shield hangs on the back, seen by everybody, and stops 40% of the harm from behind (G55, G63).
 - Projectiles stick in a shield (G56).
 - A dwarf has three gadget slots, on the keys Z, X and C (G57), and starts with all of them empty. The hook is worn in one, so Survival has no hook until gadgets can be found or made (G51).
 - The hook pulls a dwarf to a creature, or a creature to the dwarf (G9). The lighter of the two is pulled (Q11). Refusing a hook is a capability of a creature (L7, G16), not an exception to the rules.

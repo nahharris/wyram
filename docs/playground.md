@@ -134,7 +134,9 @@ There are three shields in the inventory. Each is a gadget, so it goes into one 
 | Round shield | 120 degrees | 0.2 seconds | 2, as when you sneak |
 | Tower shield | 170 degrees | 0.35 seconds | 1.2 |
 
-A raised shield stops three quarters of the harm and of the push of whatever comes from where you look. From the side or from behind everything lands. A strike or a throw with a full charge is stopped like any other, but it knocks the shield open, and it stays down for a second. You can block while you walk, run, crawl, jump, fall, slide and swing on the hook, but not in a roll. Any other strike has to wait until the shield is down. Weapons for both hands leave no arm for a shield. Arrows stick in it.
+A raised shield stops three quarters of the harm and of the push of whatever comes from where you look. From the side or from behind everything lands. A strike or a throw with a full charge is stopped like any other, but it knocks the shield open, and it stays down for a second. You can block while you walk, run, crawl, jump, fall, slide and swing on the hook, but not in a roll. Any other strike has to wait until the shield is down. Arrows stick in it.
+
+Weapons for both hands leave no arm for a shield, so it hangs on your back while you hold the battle hammer, the bow or the crossbow. There it stops two fifths of the harm and of the push that come from behind, as wide as it covers in front, during every movement and without a key. A heavy hit doesn't knock it off. When you change the weapon it moves around your side, with the arrows that are stuck in it.
 
 A left click behind a raised shield is a bash. It pushes as hard as a swing of the hammer, harms little and never knocks another shield open. You are still covered during it. A click while the shield comes up waits until it is there. Each movement that can block has its own: running pushes the hardest, and a slide takes the legs and lifts. The buckler is ready for the next full one after 0.5 seconds, the round shield after 0.7 and the tower shield after 1.
 

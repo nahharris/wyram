@@ -78,6 +78,8 @@ roots = [
   {Wyram.Ability.Block, :covers?, 3},
   {Wyram.Ability.Block, :covered?, 2},
   {Wyram.Ability.Block, :bash, 3},
+  {Wyram.Ability.Block, :guards, 2},
+  {Wyram.Ability.Block, :behind, 1},
   {Wyram.Ability.Load, :step, 6},
   {TestPlayground.Archer, :next, 4},
   {TestPlayground.Archer, :step, 4},

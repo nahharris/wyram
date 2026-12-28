@@ -338,6 +338,24 @@ moves = [
    [{%{crawl | gadget_2: true, punching: true}, 2}, {%{crawl | gadget_2: true}, 34}, {crawl, 14}]},
   {"round-bash-rope", beam, [{hook, 16}, {%{swing | gadget_2: true}, 24}],
    [{%{swing | gadget_2: true, punching: true}, 2}, {%{swing | gadget_2: true}, 34}, {swing, 14}]},
+  # With a hammer the shield is on the back. The sword brings it to the arm.
+  {"round-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"buckler-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"tower-back-swap", [ground], [{look, 30, "sword"}],
+   [{look, 10}, {look, 45, "hammer"}, {look, 35, "sword"}]},
+  {"round-back-run-swap", [ground], [{run, 40, "sword"}],
+   [{run, 8}, {run, 36, "hammer"}, {run, 30, "sword"}]},
+  {"round-back-bow", [ground], [{look, 30, "bow"}], [{charge, 58}, {look, 34}]},
+  {"round-back-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-back-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"tower-back-run", [ground], [{run, 40}], [{run, 28}]},
+  {"tower-back-crawl", [ground], [{crawl, 40}], [{crawl, 40}]},
+  {"round-back-roll", [ground], [{go, 30}], [{%{go | rolling: true}, 26}, {look, 14}]},
+  {"round-back-smash", [ground], [{look, 40}], [{charge, 52}, {look, 50}]},
+  {"tower-back-swing", [ground], [{look, 40}], [{slash, 2}, {look, 45}]},
+  {"round-back-struck", [ground], [{look, 30}], [{look, 150}]},
   {"round-block-open", [ground], [{block, 20}], [{block, 150}]},
   {"round-block-slash", [ground], [{look, 30}], [{block, 24}, {look, 3}, {slash, 2}, {look, 26}]},
   {"buckler-block", [ground], [{look, 30}], [{block, 40}, {look, 20}]},
@@ -422,13 +440,22 @@ terrain = fn name, boxes, water ->
   &Collision.sweep(chunks, &1, tables)
 end
 
+# An entry with a name after its count changes the weapon first.
+listed = fn inputs ->
+  Enum.flat_map(inputs, fn
+    {input, count} -> List.duplicate({input, nil}, count)
+    {input, count, name} -> [{input, weapons[name]} | List.duplicate({input, nil}, count - 1)]
+  end)
+end
+
 # Somebody to land a strike on, which is never pushed away. Only then the next slash goes the other way.
 # Each step gives the body, the projectiles and everybody else.
 steps = fn body, inputs, world, others ->
   inputs
-  |> Enum.flat_map(fn {input, count} -> List.duplicate(input, count) end)
+  |> then(listed)
   |> Enum.scan({body, Entities.new(), Map.new(others, &{elem(&1, 0), elem(&1, 1)})}, fn
-    input, {body, entities, bodies} ->
+    {input, weapon}, {body, entities, bodies} ->
+      body = if weapon, do: State.hold(body, weapon), else: body
       before = Map.put(bodies, "player", body)
       # Whoever can decide gets no input.
       others =
@@ -458,7 +485,8 @@ lines =
 
     kind = name |> String.split("-") |> hd()
     start = State.wear(start, [hook_gadget, shields[kind], nil])
-    held = if shields[kind], do: weapons["sword"], else: weapons[kind]
+    worn = if String.contains?(name, "-back"), do: weapons["hammer"], else: weapons["sword"]
+    held = if shields[kind], do: worn, else: weapons[kind]
     start = if held, do: State.hold(start, held), else: start
 
     archer =
@@ -484,13 +512,14 @@ lines =
           name == "archer-attack" ->
             [{"archer", %{archer | grounded: true}, nil}]
 
-          String.ends_with?(name, "block-open") ->
+          String.ends_with?(name, ["block-open", "back-struck"]) ->
             sparrer = struct!(TestPlayground.Sparrer, strikes: true, rest: 0.5)
+            behind = String.ends_with?(name, "struck")
 
             striker = %{
               player
-              | position: {0.5, 0.0, -1.4},
-                yaw: :math.pi(),
+              | position: {0.5, 0.0, if(behind, do: 2.4, else: -1.4)},
+                yaw: if(behind, do: 0.0, else: :math.pi()),
                 abilities: [sparrer]
             }
 

@@ -111,10 +111,16 @@ defmodule Wyram.Character.Runner do
   end
 
   defp recover(creature) do
+    creature = front(creature, facing(creature))
+
     if Enum.any?(creature.abilities, &(&1.failed or &1.pose != nil or &1.facing != nil)),
       do: %{creature | abilities: Enum.map(creature.abilities, &recovered/1)},
       else: creature
   end
+
+  # Where the body is turned is told anew in every step, so hits need what the last one said.
+  defp front(%{combat: %{front: same}} = creature, same), do: creature
+  defp front(creature, yaw), do: put_in(creature.combat.front, yaw)
 
   defp recovered(entry), do: %{entry | failed: false, pose: pass(entry.pose), facing: nil}
 

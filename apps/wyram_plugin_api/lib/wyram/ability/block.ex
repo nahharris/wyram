@@ -10,13 +10,16 @@ defmodule Wyram.Ability.Block do
     `Wyram.Ability.Walk`.
   - A `heavy` hit on it is stopped like any other and knocks it open. Then it stays down for `opened` seconds.
     With the key still held it comes up again after that.
+  - `back` is the part that it stops while it hangs on the back, from 0 to 1. See below.
   - `run_speed` tells a run from a walk, as in `Wyram.Ability.Punch`.
   - `bash` has the shape of the strike with the shield for `:stand`, and what differs for other movements; see
     `Wyram.Ability.Blow`. Settings that you leave out keep their defaults.
   - A bash within `cooldown` seconds of the last one is weaker, down to `weakest` as a part of its strength.
 
   It works during any movement that leaves the arms free, so not while the creature rolls, hangs or climbs.
-  Whoever holds something with both hands can't raise it. It waits for the end of a strike, and a strike has to
+  Whoever holds something with both hands can't raise it, and has it on the back instead. There it stops `back` of
+  what comes from behind the body, as wide as in front but never from ahead, during every movement and without
+  a key. Nothing knocks it open. It waits for the end of a strike, and a strike has to
   wait until it is down; see `gesture` in `Wyram.Ability`.
 
   A press of `punching` behind the raised shield is a bash. It pushes hard, harms little and is never heavy. The
@@ -59,6 +62,7 @@ defmodule Wyram.Ability.Block do
       opened: {1.0, {:number, 0.0, 10.0}},
       run_speed: {7.0, {:number, 0.01, 100.0}},
       bash: {@bash, {:some, Map.keys(@bash), Blow.shape()}},
+      back: {0.4, {:number, 0.0, 1.0}},
       cooldown: {0.7, {:number, 0.02, 10.0}},
       weakest: {0.2, {:number, 0.0, 1.0}}
     ],
@@ -94,14 +98,15 @@ defmodule Wyram.Ability.Block do
 
   @impl true
   def update(%{state: before, settings: settings, input: input} = turn) do
-    free = Blow.free?(turn, :weapon) and not both_hands?(turn)
+    both = both_hands?(turn)
+    free = Blow.free?(turn, :weapon) and not both
     {up, down} = next(input.gadget and free, before.up, before.down, turn.dt, settings.raise)
     since = min(before.since + turn.dt, 60.0)
     asked = before.waits or press?(turn)
     turn = %{turn | state: %{before | up: up, down: down, since: since, held: input.punching}}
 
     raised = up?(up, settings.raise)
-    turn = if raised, do: stop(turn), else: show(turn)
+    turn = turn |> guard(guards(both, raised)) |> show()
     # The shield can go down in the step of a press.
     answer(turn, asked, raised or (free and up?(before.up, settings.raise)))
   end
@@ -122,7 +127,7 @@ defmodule Wyram.Ability.Block do
 
   @doc false
   # For how long it has been coming up after this step, and how long it still stays down.
-  # `verification/lean/Blocks.lean` proves this, `up?/2`, `left/2` and `covered?/2`.
+  # `verification/lean/Blocks.lean` proves this, `up?/2`, `left/2`, `covered?/2` and `behind/1`.
   def next(wants, up, down, dt, raise) do
     cond do
       down > dt -> {0.0, down - dt}
@@ -143,6 +148,21 @@ defmodule Wyram.Ability.Block do
   end
 
   @doc false
+  # Where the shield stops hits now. It is never in two places. `verification/lean/Blocks.lean` proves it.
+  def guards(both, raised) do
+    cond do
+      both -> :back
+      raised -> :front
+      true -> nil
+    end
+  end
+
+  @doc false
+  # On the back it covers nothing ahead of the body, however wide it is. The number is the cosine of the angle
+  # to its edge, and 0 is right beside.
+  def behind(least), do: max(least, 0.0)
+
+  @doc false
   def up?(up, raise), do: up >= raise - @moment
 
   @doc false
@@ -152,24 +172,37 @@ defmodule Wyram.Ability.Block do
   # A creature with a string or a grip for its other hand has none for a shield.
   defp both_hands?(%{creature: %{combat: %{weapon: weapon}}}), do: Weapon.both_hands?(weapon)
 
-  defp stop(%{hits: []} = turn), do: show(turn)
+  defp guard(%{hits: []} = turn, _place), do: turn
+  defp guard(turn, nil), do: turn
 
-  defp stop(%{hits: hits, settings: settings, input: input} = turn) do
-    look = Vector.look(input.yaw, input.pitch)
-    least = :math.cos(settings.width * :math.pi() / 360)
+  defp guard(%{settings: settings, creature: creature} = turn, :back) do
+    way = Vector.look((creature.combat.front || creature.yaw) + :math.pi(), 0.0)
+    {turn, _covered} = stop(turn, way, behind(edge(settings)), settings.back)
+    turn
+  end
+
+  defp guard(%{settings: settings, input: input} = turn, :front) do
+    {turn, covered} =
+      stop(turn, Vector.look(input.yaw, input.pitch), edge(settings), settings.share)
+
+    if Enum.any?(Enum.zip(turn.hits, covered), fn {hit, covered} -> covered and hit.heavy end),
+      do: knock_open(turn),
+      else: turn
+  end
+
+  defp edge(settings), do: :math.cos(settings.width * :math.pi() / 360)
+
+  # Lowers what meets a shield that is held along `look`, and says which hits do.
+  defp stop(%{hits: hits} = turn, look, least, share) do
     covered = Enum.map(hits, &covers?(look, &1.way, least))
 
     hits =
       Enum.zip_with(hits, covered, fn hit, covered ->
-        left = left(covered, settings.share)
+        left = left(covered, share)
         Hit.lower(hit, harm: left, push: left)
       end)
 
-    turn = %{turn | hits: hits}
-
-    if Enum.any?(Enum.zip(hits, covered), fn {hit, covered} -> covered and hit.heavy end),
-      do: knock_open(turn),
-      else: show(turn)
+    {%{turn | hits: hits}, covered}
   end
 
   @doc false
