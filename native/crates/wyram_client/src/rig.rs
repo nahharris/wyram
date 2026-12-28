@@ -538,6 +538,13 @@ impl Rig {
             cuboid(to, part, grip * *place);
         }
     }
+    /// What is strapped to an arm, as seen from the feet.
+    #[cfg(test)]
+    pub fn vertices_of_shield(&self, pose: &Pose, held: &Held) -> Vec<Vertex> {
+        let mut vertices = Vec::new();
+        self.strap(&mut vertices, &self.transforms(pose), held);
+        vertices
+    }
     /// Every box of the body with the name of its part, and those of what it holds, with their places.
     #[cfg(test)]
     pub fn solids(&self, pose: &Pose, held: &Held) -> Vec<(String, Mat4)> {

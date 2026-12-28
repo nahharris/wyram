@@ -125,7 +125,8 @@ shielded =
 |> Task.async_stream(
   fn {name, weapon} ->
     shield = if String.starts_with?(name, "shield"), do: shield
-    attacks = if shield, do: Map.merge(attacks, blocks), else: attacks
+    some = Map.take(attacks, ["tap", "two taps", "charge"])
+    attacks = if shield, do: Map.merge(some, blocks), else: attacks
 
     lines =
       for {world, position, lead, pairs} <- places,

@@ -316,4 +316,64 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_shield_follows_its_arm_without_a_jump_and_never_covers_the_aim() {
+        let text = include_str!("../fixtures/dwarves.json");
+        let mut catalog: rig::Catalog = serde_json::from_str(text).unwrap();
+        let model = Rig::import(catalog.models.remove(0)).unwrap();
+        let tall = [rig::Cuboid {
+            center: [0.14, 0., 0.07],
+            size: [0.06, 0.675, 1.075],
+            color: [7; 3],
+        }];
+        let sizes = [1.375, 1.125];
+        for left in [false, true] {
+            // The weapon is in the other hand.
+            let held = rig::Held {
+                left: !left,
+                strapped: &tall,
+                ..rig::Held::default()
+            };
+            let mut raised = rig::Pose::resting(&model);
+            for (bone, turn) in ShieldArm::bones(&model, left).into_iter().zip([1.8, 1.2]) {
+                raised.bones[bone.unwrap()].rotation = Quat::from_rotation_x(turn);
+            }
+            let mut arm = ShieldArm::default();
+            let mut before: Option<[Vec3; 2]> = None;
+            for step in 0..200 {
+                let up = (step / 40) % 2 == 1;
+                let mut pose = if up {
+                    raised.clone()
+                } else {
+                    rig::Pose::resting(&model)
+                };
+                arm.pose(&model, &mut pose, left, !up, 0.005);
+                let shown = model.vertices_of_shield(&pose, &held);
+                let (view, own) = arm.own(&model, &pose, left, up.then_some(20.), 0.005);
+                let seen = model.own(&view, Mat4::IDENTITY, sizes, &own, Some(&held));
+                let seen: Vec<_> = seen.iter().filter(|v| v.paint == shown[0].paint).collect();
+                assert_eq!(seen.len(), 36, "its player sees it all the time");
+                for vertex in &seen {
+                    let [_, y, z] = vertex.position;
+                    assert!(y <= 0.1 * z + 1e-4, "it covers the aim at {step}: {y} {z}");
+                }
+                let middle = |all: &[&Vertex]| {
+                    let sum: Vec3 = all.iter().map(|v| Vec3::from_array(v.position)).sum();
+                    sum / all.len() as f32
+                };
+                let at = middle(&shown.iter().collect::<Vec<_>>());
+                assert!(
+                    at.x * if left { -1. } else { 1. } > 0.,
+                    "it is on the wrong side"
+                );
+                let now = [at, middle(&seen)];
+                if let Some(before) = before.filter(|_| step % 40 > 0) {
+                    let far = before[0].distance(now[0]).max(before[1].distance(now[1]));
+                    assert!(far < 0.1, "{far} blocks in one step at {step}");
+                }
+                before = Some(now);
+            }
+        }
+    }
 }

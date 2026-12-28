@@ -161,4 +161,37 @@ mod tests {
         let runs: Vec<_> = icon.runs().filter(|run| run.3 == [4, 5, 6]).collect();
         assert_eq!(runs, [(14, 2, 2, [4, 5, 6]), (14, 3, 2, [4, 5, 6])]);
     }
+
+    #[test]
+    fn a_shield_shows_its_front_upright() {
+        // Tall along the front of the arm, with something at its upper end.
+        let part = |center, size, shade| Cuboid {
+            center,
+            size,
+            color: [shade; 3],
+        };
+        let mut shield = Gadget {
+            id: "shield".into(),
+            boxes: vec![
+                part([0.1, 0., 0.], [0.05, 0.4, 1.], 1),
+                part([0.2, 0., -0.45], [0.05, 0.4, 0.1], 2),
+            ],
+            place: Some(Place::Arm),
+        };
+        let shades = |icon: &Icon| -> Vec<(usize, u8)> {
+            let whole = icon.0.iter().enumerate().filter(|(_, pixel)| pixel[3] > 0);
+            whole.map(|(i, pixel)| (i / SIDE, pixel[0])).collect()
+        };
+        let front = shades(&Icon::of_gadget(&shield));
+        let rows = |shade| {
+            front
+                .iter()
+                .filter(move |(_, s)| *s == shade)
+                .map(|(row, _)| *row)
+        };
+        assert!(rows(2).count() > 3);
+        assert!(rows(2).max() < rows(1).max());
+        shield.place = None;
+        assert_eq!(Icon::of_gadget(&shield), Icon::of(&shield.boxes));
+    }
 }

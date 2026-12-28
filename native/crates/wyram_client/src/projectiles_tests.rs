@@ -126,3 +126,68 @@ fn it_follows_the_limb_that_it_is_stuck_in() {
         assert!(depths[0].1 >= 12, "the point is in the limb: {depths:?}");
     }
 }
+
+/// A shot that a shield is in the way of stays in the shield, wherever the arm goes, and goes with it.
+#[test]
+fn it_stays_in_the_shield_that_it_meets() {
+    let text = include_str!("fixtures/dwarves.json");
+    let mut catalog: Catalog = serde_json::from_str(text).unwrap();
+    let model = Rig::import(catalog.models.remove(0)).unwrap();
+    let height = model.source.base_height;
+    let shield = [crate::rig::Cuboid {
+        center: [0.15, 0., 0.],
+        size: [0.05, 0.8, 0.8],
+        color: [1; 3],
+    }];
+    let held = crate::rig::Held {
+        strapped: &shield,
+        ..Default::default()
+    };
+    let arm = model.role("left_lower_arm").unwrap();
+    let mut pose = crate::rig::Pose::resting(&model);
+    // From the left, and from the right through the body.
+    for (way, met) in [([1., 0., 0.], true), ([-1., 0., 0.], false)] {
+        let mut all = shown(told(
+            "in_creature",
+            [-0.375 * way[0], height * 0.4, 0.],
+            way,
+        ));
+        for lift in [0., 1.2] {
+            pose.bones[arm].rotation = Quat::from_rotation_x(lift);
+            let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+            let strapped = model.strapped(&held);
+            let mut vertices = Vec::new();
+            let feet = (Vec3::ZERO, 0.);
+            all.stuck(
+                &mut vertices,
+                "you",
+                &model,
+                &bones,
+                feet,
+                strapped.as_ref(),
+            );
+            assert_eq!(vertices.len(), 36);
+            let (bone, _, outside) = all.shown[&7].bone.unwrap();
+            assert_eq!(outside, met);
+            if met {
+                assert_eq!(bone, arm);
+                let (_, boxes) = strapped.unwrap();
+                let front = boxes[0].center[0] - boxes[0].size[0] * 0.5;
+                let deepest = vertices
+                    .iter()
+                    .map(|v| {
+                        bones[arm]
+                            .inverse()
+                            .transform_point3(Vec3::from_array(v.position))
+                            .x
+                    })
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!((deepest - front - DEEP).abs() < 0.03, "{deepest} {front}");
+            }
+        }
+        let (_, _, bones) = model.drawn(Vec3::ZERO, 0., height, &pose, &held);
+        let mut vertices = Vec::new();
+        all.stuck(&mut vertices, "you", &model, &bones, (Vec3::ZERO, 0.), None);
+        assert_eq!(vertices.is_empty(), met, "the shield was taken off");
+    }
+}

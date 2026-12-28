@@ -32,6 +32,8 @@ defmodule Wyram.Playground.Moves do
     shots()
     bolts()
     under_fire()
+    behind_a_shield()
+    against_a_shield()
 
     for left <- [false, true] do
       strikes([weapon: weapon("short_sword"), left_handed: left], :cut, [
@@ -95,7 +97,8 @@ defmodule Wyram.Playground.Moves do
   defp start("combat"), do: "row"
 
   # `always` are keys that stay down all the way.
-  defp play(course, start, route, always \\ []) do
+  # `change` can give the creatures something else before they come into the world.
+  defp play(course, start, route, always \\ [], change \\ & &1) do
     IO.puts("Playing #{course.id} from #{start}")
     blocks = PluginManager.blocks()
     chunks = Course.terrain(course, &Map.fetch!(blocks, &1))
@@ -106,7 +109,11 @@ defmodule Wyram.Playground.Moves do
 
     # Its creatures, where the course has them instead of the whole playground.
     placed = Map.new(PluginManager.placed(), &{&1.id, &1})
-    others = for {id, _, at, _} <- course.creatures, do: %{Map.fetch!(placed, id) | position: at}
+
+    others =
+      for {id, _, at, _} <- course.creatures,
+          do: change.(%{Map.fetch!(placed, id) | position: at})
+
     definitions = [dwarf | others]
 
     {:ok, owner} =
@@ -160,7 +167,7 @@ defmodule Wyram.Playground.Moves do
       "pitch" => 0.0,
       "jump" => false,
       "jump_request" => player.jumps,
-      "gadget_1_worn" => 0,
+      "gadget_1_worn" => gadget("grappling_hook"),
       "gadget_1" => false,
       "gadget_1_request" => player.hooks,
       "roll_request" => player.rolls,
@@ -607,6 +614,95 @@ defmodule Wyram.Playground.Moves do
     end)
   end
 
+  @shields ~w(buckler round_shield tower_shield)
+
+  # Every blow of every weapon on a creature behind every shield. A quarter lands from ahead, all of it from
+  # behind, and after a heavy one the next lands whole until the shield is up again.
+  defp behind_a_shield do
+    for shield <- @shields do
+      worn = Enum.at(PluginManager.gadgets(), gadget(shield))
+      change = &if(&1.id == "dummy_blocker", do: %{&1 | gadget: worn}, else: &1)
+
+      route = fn player ->
+        blocks? = &match?(%{id: "wyram:block", part: 1.0}, &1.pose)
+        blocked = until(player, @walk, fn _ -> blocks?.(dummy(player, "blocker")) end)
+
+        for %{style: style, projectile: shot} <- PluginManager.weapons(),
+            settings <- style.abilities do
+          harm = Map.get(settings, :harm, 0.4)
+          kind = Map.get_lazy(settings, :kind, fn -> shot.kind end)
+          hit = %Hit{kind: kind, harm: harm, way: {0.0, 0.0, -1.0}}
+          lands(blocked, hit, harm / 4)
+          lands(blocked, %{hit | way: {0.0, 0.0, 1.0}}, harm)
+          lands(blocked, %{hit | way: nil}, harm)
+          lands(blocked, %{hit | heavy: true}, harm / 4)
+          lands(blocked, hit, harm)
+          until(blocked, [], fn _ -> blocks?.(dummy(player, "blocker")) end, 90)
+        end
+
+        near = until(player, @walk ++ [weapon: weapon("short_sword")], &(&1.z < -1.0))
+        IO.puts("  a slash on #{shield}")
+
+        slashed =
+          strike(
+            near,
+            "blocker",
+            [punching: true],
+            [weapon: weapon("short_sword")],
+            "slash",
+            0.5,
+            :cut
+          )
+
+        true = struck(dummy(slashed, "blocker")).harm < 0.1
+        slashed
+      end
+
+      play(yard(89.5), "yard", route, [], change)
+    end
+  end
+
+  defp lands(player, hit, harm) do
+    :ok = Characters.hit("dummy_blocker", hit, player.owner)
+    true = abs(struck(dummy(tick(player, []), "blocker")).harm - harm) < 1.0e-6
+  end
+
+  # The striker comes no closer, so the player walks up to it behind each shield.
+  defp against_a_shield do
+    for shield <- [nil | @shields] do
+      keys = [gadget_2: true, gadget_2_worn: shield && gadget(shield), yaw: 0.0]
+
+      play(yard(95.5), "yard", fn player ->
+        :ok = Characters.play_mode(:survival, player.owner)
+        up = Enum.reduce(1..40, player, fn _, p -> tick(p, keys) end)
+        near = until(up, @walk ++ keys, &(&1.z < -1.4))
+        light = until(near, keys, &(&1.health < 1.0))
+        first = 1.0 - light.view.health
+        heavy = until(light, keys, &(&1.health < light.view.health - 0.05))
+        second = light.view.health - heavy.view.health
+
+        IO.puts(
+          "  behind #{shield || "nothing"}: harm #{Float.round(first, 3)}, #{Float.round(second, 3)}"
+        )
+
+        if shield do
+          true = first < 0.1 and second < 0.2
+          "wyram:block_open" = heavy.view.pose.id
+          until(heavy, keys, &match?(%{id: "wyram:block", part: 1.0}, &1.pose), 100)
+        else
+          true = first > 0.2 and second > 0.4
+          heavy
+        end
+      end)
+    end
+  end
+
+  # The yard with its start in front of one of the two.
+  defp yard(x) do
+    course = Playground.course("combat")
+    %{course | starts: [{"yard", {x, 0.0, 2.5}} | List.keydelete(course.starts, "yard", 0)]}
+  end
+
   defp arrows(player), do: Enum.filter(entities(player), &(&1.kind == "wyram:arrow"))
 
   defp loaded(player, others \\ []) do
@@ -620,6 +716,8 @@ defmodule Wyram.Playground.Moves do
 
   # Its place in the list that the client gets.
   defp weapon(id), do: Enum.find_index(PluginManager.weapons(), &(&1.id == "wyram:" <> id))
+
+  defp gadget(id), do: Enum.find_index(PluginManager.gadgets(), &(&1.id == "wyram:" <> id))
 
   defp entities(player), do: Wyram.Entities.snapshots(:sys.get_state(player.owner).entities)
   defp draw(view), do: Enum.find(view.shown, &(&1.kind == :draw)).data
