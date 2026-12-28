@@ -39,7 +39,7 @@ defmodule Wyram.Character.Gadget do
       not some?(abilities, @max_abilities) ->
         {:error, "a gadget needs a list of 1 to #{@max_abilities} abilities"}
 
-      not (some?(boxes, @max_boxes) and Enum.all?(boxes, &Model.box?/1)) ->
+      not boxes?(boxes) ->
         {:error,
          "a gadget needs 1 to #{@max_boxes} boxes, each with a center, a size and a color"}
 
@@ -56,6 +56,7 @@ defmodule Wyram.Character.Gadget do
 
   def validate(_), do: {:error, "invalid gadget"}
 
+  defp boxes?(boxes), do: some?(boxes, @max_boxes) and Enum.all?(boxes, &Model.box?/1)
   defp some?(list, most), do: is_list(list) and length(list) in 1..most
 
   @doc "Whether a creature with these abilities could wear it."
@@ -67,8 +68,8 @@ defmodule Wyram.Character.Gadget do
   end
 
   @doc false
-  # An ability of a gadget runs as early as those that must run before it allow, and behind gestures. `module` tells which one an
-  # element of the list is.
+  # An ability of a gadget runs as early as those that must run before it allow, and behind gestures.
+  # `module` tells which one an element of the list is.
   def put_in_order(ability, abilities, module) do
     place = abilities |> Enum.map(module) |> Ability.place(module.(ability))
     List.insert_at(abilities, place, ability)
