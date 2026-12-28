@@ -693,4 +693,106 @@ defmodule Wyram.Styles do
       }
     }
   end
+
+  # Wide cuts that take their time. A full charge of the cleave is worth all of the health of a dwarf without armor.
+  defstyle Greatsword do
+    %{
+      abilities: [
+        %Punch{
+          hand: :main,
+          reach: 3.5,
+          width: 0.2,
+          arc: 120.0,
+          kind: :cut,
+          harm: 0.42,
+          push: 5.0,
+          lift: 1.0,
+          moves: %{
+            run: %{arc: 160.0, harm: 0.44, push: 6.5},
+            air: %{arc: 60.0, harm: 0.46, push: 4.0, lift: -1.5},
+            slide: %{arc: 150.0, aim: :low, harm: 0.36, push: 3.0, lift: 5.0},
+            crawl: %{reach: 3.0, arc: 100.0, harm: 0.34, push: 3.0, lift: 0.0},
+            roll: %{reach: 3.25, width: 0.15, arc: 0.0, kind: :pierce, harm: 0.38, push: 3.0},
+            rope: %{width: 0.3, arc: 170.0, harm: 0.44, push: 7.0}
+          },
+          cooldown: 1.0,
+          chain: 1.8
+        },
+        %Kick{
+          hand: :main,
+          reach: 3.5,
+          width: 0.25,
+          arc: 30.0,
+          kind: :cut,
+          harm: 1.0,
+          push: 7.0,
+          lift: 1.5,
+          moves: %{
+            run: %{reach: 3.75, push: 9.0, leap: 5.0},
+            air: %{
+              reach: 2.6,
+              width: 0.4,
+              arc: 0.0,
+              aim: :down,
+              kind: :pierce,
+              push: 3.0,
+              lift: 0.0
+            },
+            slide: %{arc: 90.0, harm: 0.85, push: 5.0, lift: 7.0},
+            crawl: %{width: 0.15, arc: 0.0, kind: :pierce, harm: 0.8, push: 5.0},
+            roll: %{arc: 80.0, harm: 0.9, push: 4.0, lift: 8.0},
+            rope: %{width: 0.35, arc: 360.0, harm: 0.9, push: 10.0}
+          },
+          charge: 1.0,
+          cooldown: 1.3
+        }
+      ],
+      poses: %{
+        punch: Poses.GreatSlash,
+        punch_left: Poses.GreatSlashLeft,
+        punch_back: Poses.GreatSlashBack,
+        punch_back_left: Poses.GreatSlashBackLeft,
+        kick_charge: Poses.CleaveCharge,
+        kick_charge_left: Poses.CleaveChargeLeft,
+        kick: Poses.OverheadCleave,
+        kick_left: Poses.OverheadCleaveLeft,
+        shoulder: Poses.GreatPassingSlash,
+        shoulder_left: Poses.GreatPassingSlashLeft,
+        flying_kick_charge: Poses.CleaveCharge,
+        flying_kick_charge_left: Poses.CleaveChargeLeft,
+        flying_kick: Poses.LeapingCleave,
+        flying_kick_left: Poses.LeapingCleaveLeft,
+        air_kick: Poses.FallingGreatSlash,
+        air_kick_left: Poses.FallingGreatSlashLeft,
+        stomp_charge: Poses.GreatPlungeCharge,
+        stomp_charge_left: Poses.GreatPlungeChargeLeft,
+        stomp: Poses.GreatPlunge,
+        stomp_left: Poses.GreatPlungeLeft,
+        leg_sweep: Poses.GreatLowSweep,
+        leg_sweep_left: Poses.GreatLowSweepLeft,
+        two_foot_kick_charge: Poses.GreatRiseSlideCharge,
+        two_foot_kick_charge_left: Poses.GreatRiseSlideChargeLeft,
+        two_foot_kick: Poses.SlidingGreatRise,
+        two_foot_kick_left: Poses.SlidingGreatRiseLeft,
+        uppercut: Poses.GreatShortStab,
+        uppercut_left: Poses.GreatShortStabLeft,
+        rising_kick_charge: Poses.GreatRiseCharge,
+        rising_kick_charge_left: Poses.GreatRiseChargeLeft,
+        rising_kick: Poses.GreatRise,
+        rising_kick_left: Poses.GreatRiseLeft,
+        rope_kick: Poses.RopeGreatSlash,
+        rope_kick_left: Poses.RopeGreatSlashLeft,
+        swing_kick_charge: Poses.RoundCutCharge,
+        swing_kick_charge_left: Poses.RoundCutChargeLeft,
+        swing_kick: Poses.RoundCut,
+        swing_kick_left: Poses.RoundCutLeft,
+        crawl_punch: Poses.CrawlingGreatSlash,
+        crawl_punch_left: Poses.CrawlingGreatSlashLeft,
+        crawl_kick_charge: Poses.CrawlingGreatStabCharge,
+        crawl_kick_charge_left: Poses.CrawlingGreatStabChargeLeft,
+        crawl_kick: Poses.CrawlingGreatStab,
+        crawl_kick_left: Poses.CrawlingGreatStabLeft
+      }
+    }
+  end
 end

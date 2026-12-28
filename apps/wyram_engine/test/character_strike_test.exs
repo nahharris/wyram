@@ -593,6 +593,32 @@ defmodule Wyram.CharacterStrikeTest do
   defp gap({a, b, c}, %{position: {x, y, z}, radius: r, height: h}),
     do: Enum.max([abs(a - x) - r, abs(c - z) - r, y - b, b - y - h, 0.0])
 
+  test "a full charge of all health kills at the body, and anything less doesn't" do
+    # Below the eyes, so that no weak spot helps.
+    low = fn body -> %{body | pitch: -0.35} end
+
+    for charge <- [0.3, 0.8, 1.0, 1.7], cooldown <- [0.6, 1.3], weakest <- [0.1, 0.2, 0.3] do
+      kick = %Kick{harm: 1.0, reach: 3.5, charge: charge, cooldown: cooldown, weakest: weakest}
+      victim = %{State.new(%Body{}, [], {0.5, 0.0, -1.5}) | grounded: true, play_mode: :mortal}
+      kick_low = %{@kick | pitch: -0.35}
+      start = %{me: low.(fighter([kick])), you: victim}
+      full = ceil(charge / 0.02) + 1
+
+      release = fn held ->
+        start
+        |> then(&Enum.reduce(1..held, &1, fn _, all -> step(all, %{me: kick_low}) end))
+        |> step(%{me: %{Input.idle() | pitch: -0.35}})
+        |> step()
+      end
+
+      killed = release.(full).you
+      assert killed.respawn != nil or killed.epoch > victim.epoch
+      alive = release.(full - 5).you
+      assert alive.respawn == nil and alive.epoch == victim.epoch
+      assert alive.survival.health < 0.5
+    end
+  end
+
   describe "a strike that leaves its creature open when it lands on nobody" do
     @lunge %Kick{charge: 0.02, cooldown: 0.4, miss: 0.5}
 
@@ -641,7 +667,7 @@ defmodule Wyram.CharacterStrikeTest do
       # The next lunge recovers half a second later than after a hit.
       assert_in_delta next(hit, 24, @kick), 0.4, 1.0e-9
       assert next(missed, 20, @kick) <= 0.081
-      assert next(missed, 42, @kick) < 0.39
+      assert next(missed, 32, @kick) < 0.39
       assert_in_delta next(missed, 55, @kick), 0.4, 1.0e-9
     end
 

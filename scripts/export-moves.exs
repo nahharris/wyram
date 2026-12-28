@@ -30,7 +30,8 @@ weapons = %{
   "knife" => weapon.("wyram:throwing_knife"),
   "bow" => weapon.("wyram:bow"),
   "crossbow" => weapon.("wyram:crossbow"),
-  "rapier" => weapon.("wyram:rapier")
+  "rapier" => weapon.("wyram:rapier"),
+  "greatsword" => weapon.("wyram:greatsword")
 }
 
 # Block 1 is stone, and block 2 is water as deep as a whole block.
@@ -316,6 +317,32 @@ moves = [
    [{%{swing | kicking: true}, 16}, {swing, 34}]},
   {"rapier-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
   {"rapier-crawl-heavy", [ground], [{crawl, 40}], [{%{crawl | kicking: true}, 44}, {crawl, 32}]},
+  {"greatsword-walk", [ground], [{go, 40}], [{go, 28}]},
+  {"greatsword-light", [ground], [{look, 40}], [{slash, 2}, {look, 40}]},
+  {"greatsword-light-back", [ground], [{look, 40}, {slash, 2}, {look, 52}],
+   [{slash, 2}, {look, 40}]},
+  {"greatsword-heavy", [ground], [{look, 40}], [{charge, 54}, {look, 48}]},
+  {"greatsword-run-light", [ground], [{run, 40}], [{%{run | punching: true}, 2}, {run, 40}]},
+  {"greatsword-run-heavy", [ground], [{run, 20}], [{%{run | kicking: true}, 46}, {run, 48}]},
+  {"greatsword-air-light", [ground], [{look, 40}, {%{look | jump: true}, 8}],
+   [{slash, 2}, {look, 40}]},
+  {"greatsword-air-heavy", [ground], [{look, 4}], [{charge, 16}, {look, 40}]},
+  {"greatsword-slide-light", [ground], [{run, 45}, {slide, 6}],
+   [{%{slide | punching: true}, 2}, {slide, 40}]},
+  {"greatsword-slide-heavy", [ground], [{run, 45}, {slide, 4}],
+   [{%{slide | kicking: true}, 14}, {slide, 44}]},
+  {"greatsword-roll-light", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 6}],
+   [{slash, 2}, {look, 40}]},
+  {"greatsword-roll-heavy", [ground], [{go, 40}, {%{go | rolling: true}, 26}, {look, 2}],
+   [{charge, 32}, {look, 48}]},
+  {"greatsword-rope-light", beam, [{hook, 16}, {swing, 40}],
+   [{%{swing | punching: true}, 2}, {swing, 40}]},
+  {"greatsword-rope-heavy", beam, [{hook, 16}, {swing, 30}],
+   [{%{swing | kicking: true}, 16}, {swing, 48}]},
+  {"greatsword-crawl-light", [ground], [{crawl, 40}],
+   [{%{crawl | punching: true}, 2}, {crawl, 40}]},
+  {"greatsword-crawl-heavy", [ground], [{crawl, 40}],
+   [{%{crawl | kicking: true}, 56}, {crawl, 48}]},
   {"hands-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
   {"sword-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
   {"spear-crawl-light", [ground], [{crawl, 40}], [{%{crawl | punching: true}, 2}, {crawl, 26}]},
@@ -425,6 +452,9 @@ starts = %{
   "rapier-air-dive" => {0.5, 11.0, 0.5},
   "rapier-rope-thrust" => {0.5, 2.0, 6.5},
   "rapier-rope-lunge" => {0.5, 2.0, 6.5},
+  "greatsword-air-heavy" => {0.5, 11.0, 0.5},
+  "greatsword-rope-light" => {0.5, 2.0, 6.5},
+  "greatsword-rope-heavy" => {0.5, 2.0, 6.5},
   "round-bash-air" => {0.5, 14.5, 0.5},
   "round-bash-rope" => {0.5, 2.0, 6.5},
   "round-block-air" => {0.5, 14.5, 0.5},
@@ -533,6 +563,7 @@ lines =
            "spear-thrust-back",
            "knife-stab-back",
            "rapier-thrust-back",
+           "greatsword-light-back",
            "crossbow-blow-back"
          ] do
         [{"dummy", %{State.new(%{player | position: {0.5, 0.0, -1.2}}) | grounded: true}, look}]

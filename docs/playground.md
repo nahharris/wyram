@@ -84,6 +84,20 @@ The rapier only thrusts. It is quick, reaches half a block further than the shor
 
 A lunge that hits nobody leaves you open: for half a second all your attacks are at their weakest and don't recover, also with another weapon. You can still walk, roll and block. The dive from the air is free of that.
 
+The greatsword takes both hands. Its cuts are wide and slow, and a fully charged cleave takes all of the health of a dwarf without armor:
+
+| You | Left click | Hold and let go of right click |
+| --- | --- | --- |
+| stand or walk | wide slash | cleave from over the head |
+| run | wide slash in passing | the same cleave out of a leap |
+| are in the air | slash down ahead | plunge with the point down |
+| slide | low sweep | slash that throws up |
+| crawl | flat slash over the ground | long stab |
+| come out of a roll | short stab | slash that rises |
+| swing on the hook | wide slash | cut all around you |
+
+It needs a second between two slashes, and a second for a full charge.
+
 The battle hammer takes both hands. It is the slowest and hits the hardest, and what it hits flies off:
 
 | You | Left click | Hold and let go of right click |

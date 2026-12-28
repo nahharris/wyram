@@ -411,4 +411,64 @@ defmodule Wyram.Weapons do
       ]
     }
   end
+
+  # As long as its bearer is tall, with a grip for both hands.
+  defweapon Greatsword do
+    %{
+      style: Styles.Greatsword,
+      second_grip: [0.0, Units.pixels(-1.3), 0.0],
+      boxes: [
+        %{
+          center: [0.0, Units.pixels(-2.45), 0.0],
+          size: [Units.pixels(0.7), Units.pixels(0.6), Units.pixels(0.7)],
+          color: [150, 118, 66]
+        },
+        %{
+          center: [0.0, Units.pixels(-0.6), 0.0],
+          size: [Units.pixels(0.44), Units.pixels(3.1), Units.pixels(0.52)],
+          color: [58, 40, 34]
+        },
+        %{
+          center: [0.0, Units.pixels(1.2), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(0.4), Units.pixels(2.8)],
+          color: [120, 128, 140]
+        },
+        %{
+          center: [0.0, Units.pixels(1.2), Units.pixels(1.35)],
+          size: [Units.pixels(0.54), Units.pixels(0.46), Units.pixels(0.24)],
+          color: [150, 118, 66]
+        },
+        %{
+          center: [0.0, Units.pixels(1.2), Units.pixels(-1.35)],
+          size: [Units.pixels(0.54), Units.pixels(0.46), Units.pixels(0.24)],
+          color: [150, 118, 66]
+        },
+        %{
+          center: [0.0, Units.pixels(2.2), 0.0],
+          size: [Units.pixels(0.5), Units.pixels(1.6), Units.pixels(1.0)],
+          color: [120, 128, 140]
+        },
+        %{
+          center: [0.0, Units.pixels(6.6), 0.0],
+          size: [Units.pixels(0.34), Units.pixels(7.6), Units.pixels(1.6)],
+          color: [182, 190, 200]
+        },
+        %{
+          center: [0.0, Units.pixels(6.0), 0.0],
+          size: [Units.pixels(0.42), Units.pixels(6.4), Units.pixels(0.44)],
+          color: [120, 128, 140]
+        },
+        %{
+          center: [0.0, Units.pixels(10.7), 0.0],
+          size: [Units.pixels(0.28), Units.pixels(0.7), Units.pixels(1.1)],
+          color: [204, 210, 216]
+        },
+        %{
+          center: [0.0, Units.pixels(11.3), 0.0],
+          size: [Units.pixels(0.24), Units.pixels(0.6), Units.pixels(0.55)],
+          color: [214, 220, 226]
+        }
+      ]
+    }
+  end
 end

@@ -54,6 +54,11 @@ defmodule Wyram.Playground.Moves do
         ~w(long_lunge running_lunge rising_thrust rising_lunge crawling_long_point point_dive swinging_lunge)
       ])
 
+      strikes([weapon: weapon("greatsword"), left_handed: left], :cut, [
+        ~w(great_slash great_passing_slash great_low_sweep great_short_stab crawling_great_slash falling_great_slash rope_great_slash),
+        ~w(overhead_cleave leaping_cleave sliding_great_rise great_rise crawling_great_stab great_plunge round_cut)
+      ])
+
       strikes([weapon: weapon("battle_hammer"), left_handed: left], :blunt, [
         ~w(hammer_swing running_swing hammer_sweep hammer_jab crawling_hammer_jab hammer_chop rope_swing),
         ~w(overhead_smash ram upward_swing rising_swing crawling_ram ground_smash rope_smash)
@@ -397,7 +402,7 @@ defmodule Wyram.Playground.Moves do
           |> Enum.zip(attacks)
           |> Enum.zip(kinds(kinds)) do
       [stand, run, low, roll, lie, air, rope] = names
-      down? = air in ~w(stomp downward_stab downward_plunge ground_smash point_dive)
+      down? = air in ~w(stomp downward_stab downward_plunge ground_smash point_dive great_plunge)
 
       play = fn start, name, route ->
         if name, do: play(course, start, &route.(prepare.(&1)), always)
@@ -467,7 +472,8 @@ defmodule Wyram.Playground.Moves do
   end
 
   # A sword also stabs.
-  defp kind(name, :cut) when name in ["quick_stab", "crawling_stab", "downward_stab"], do: :pierce
+  @stabs ~w(quick_stab crawling_stab downward_stab great_short_stab crawling_great_stab great_plunge)
+  defp kind(name, :cut) when name in @stabs, do: :pierce
   defp kind(_, kind), do: kind
 
   # Both strikes of a weapon on the body, from further away than anything shorter reaches. A tap on the
@@ -480,6 +486,8 @@ defmodule Wyram.Playground.Moves do
            {"overhead_stab", 0.18}},
           {weapon("rapier"), "wyram:rapier", :pierce, 3.4, {"rapier_thrust", 0.18},
            {"long_lunge", 0.18}},
+          {weapon("greatsword"), "wyram:greatsword", :cut, 3.65, {"great_slash", 0.42},
+           {"overhead_cleave", 0.4}},
           {weapon("battle_hammer"), "wyram:battle_hammer", :blunt, 2.9, {"hammer_swing", 0.35},
            {"overhead_smash", 0.28}},
           {weapon("throwing_knife"), "wyram:throwing_knife", :pierce, 2.15, {"knife_stab", 0.2},
