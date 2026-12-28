@@ -184,6 +184,7 @@ theorem «open» {since cooldown weakest left : Term} {o : Rat} (no : Num left o
 
 theorem num_sixty : Num (.float ⟨false, 1028, 3940649673949184⟩) 60 := .inl ⟨_, rfl, by decide +kernel⟩
 
+set_option linter.unusedSimpArgs false in
 /-- `Strike.rest/3`: a rest stands exactly still while its creature is open. Otherwise it never shrinks, and grows by no
 more than the step, up to a minute. So a miss never makes a strike ready sooner. -/
 theorem rest {since dt left r : Term} {s d o : Rat} (ns : Num since s) (nd : Num dt d) (no : Num left o)
