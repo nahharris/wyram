@@ -73,7 +73,11 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                 2 => {
                     views += 1;
                     let (near, rings) = (views, 1);
-                    ClientPacket::View { near, rings }
+                    ClientPacket::View {
+                        near,
+                        rings,
+                        detail: None,
+                    }
                 }
                 3 => {
                     wishes += 1;

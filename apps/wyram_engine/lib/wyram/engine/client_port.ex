@@ -339,10 +339,15 @@ defmodule Wyram.Engine.ClientPort do
     })
   end
 
-  defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings}, state)
-       when near in 1..11 and rings in 0..5 do
-    rings = if state.shape == :ball, do: DistantTerrain.fit(near, rings), else: 0
-    distant = DistantTerrain.resize(state.distant, near, rings)
+  defp handle_packet(%{"type" => "view", "near" => near, "rings" => rings} = packet, state)
+       when near in 1..16 and rings in 0..5 and
+              (not is_map_key(packet, "detail") or
+                 (is_integer(:erlang.map_get("detail", packet)) and
+                    :erlang.map_get("detail", packet) >= near and
+                    :erlang.map_get("detail", packet) <= 44)) do
+    detail = Map.get(packet, "detail", near)
+    rings = if state.shape == :ball, do: DistantTerrain.fit(detail, rings), else: 0
+    distant = DistantTerrain.resize(state.distant, near, rings, detail)
     state = %{state | view_radius: near, distant: distant}
     send_packet(state.port, %{type: "view", distant: distant_view(state)})
     if state.center, do: stream(state, state.center), else: state
@@ -490,8 +495,12 @@ defmodule Wyram.Engine.ClientPort do
   defp distant_view(state) do
     {low, high} = state.bounds
     layers = [Integer.floor_div(low, @chunk_side), Integer.floor_div(high, @chunk_side)]
-    rings = length(state.distant.rings)
-    %{near: state.view_radius, shape: state.shape, rings: rings, layers: layers}
+    view = %{near: state.view_radius, shape: state.shape, layers: layers}
+
+    case state.distant.rings do
+      [{1, 0, detail} | coarse] -> Map.merge(view, %{detail: detail, rings: length(coarse)})
+      coarse -> Map.put(view, :rings, length(coarse))
+    end
   end
 
   # Loaded chunks come first. One task at a time keeps the horizon growing meanwhile.

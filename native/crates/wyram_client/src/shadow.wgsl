@@ -1,20 +1,40 @@
-// Draws the land into a shadow map. Uses distant/coverage.wgsl.
+// Draws the land into a shadow map. Uses distant/coverage.wgsl, distant/packed.wgsl and
+// chunk_faces.wgsl.
 @group(1) @binding(0) var<uniform> map: mat4x4<f32>;
 
 @vertex fn vs_near(@location(0) position: vec3<f32>) -> @builtin(position) vec4<f32> {
   return map * vec4<f32>(position, 1.0);
 }
 
+@vertex fn vs_chunk(
+  @builtin(vertex_index) vertex: u32,
+  @builtin(instance_index) chunk: u32,
+) -> @builtin(position) vec4<f32> {
+  return map * vec4<f32>(chunk_corner(vertex, chunk).world, 1.0);
+}
+
 // Water depth for surfaces and fog uses this map to find the lake bed.
 // Clip submerged solids here only. They still cast shadows towards the sun.
-@vertex fn vs_near_overhead(
-  @location(0) position: vec3<f32>,
-  @location(1) paint: u32,
-) -> @builtin(position) vec4<f32> {
+fn overhead(position: vec3<f32>, paint: u32) -> vec4<f32> {
   let plain = 0x80000000u;
   let submerged = 0x100000u;
   if (paint & (plain | submerged)) == submerged { return vec4<f32>(0.0, 0.0, -1.0, 1.0); }
   return map * vec4<f32>(position, 1.0);
+}
+
+@vertex fn vs_near_overhead(
+  @location(0) position: vec3<f32>,
+  @location(1) paint: u32,
+) -> @builtin(position) vec4<f32> {
+  return overhead(position, paint);
+}
+
+@vertex fn vs_chunk_overhead(
+  @builtin(vertex_index) vertex: u32,
+  @builtin(instance_index) chunk: u32,
+) -> @builtin(position) vec4<f32> {
+  let corner = chunk_corner(vertex, chunk);
+  return overhead(corner.world, corner.paint);
 }
 
 // Distant tiles only cast where they are shown, as in distant/far.wgsl.
@@ -25,12 +45,15 @@ struct Output {
   @location(2) @interpolate(flat) ring: u32,
 }
 
+fn shown(corner: Corner) -> Output {
+  return Output(map * vec4<f32>(corner.world, 1.0), corner.world, corner.paint, corner.ring);
+}
+
 @vertex fn vs_far(
-  @location(0) position: vec3<f32>,
-  @location(1) paint: u32,
-  @builtin(instance_index) ring: u32,
+  @builtin(vertex_index) vertex: u32,
+  @builtin(instance_index) tile: u32,
 ) -> Output {
-  return Output(map * vec4<f32>(position, 1.0), position, paint, ring);
+  return shown(corner_of(vertex, tile));
 }
 
 @fragment fn fs_far(input: Output) {

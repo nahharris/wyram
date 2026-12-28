@@ -12,6 +12,7 @@ mod animation;
 mod bearing;
 mod camera;
 mod characters;
+mod chunk_faces;
 mod chunk_mesh;
 mod chunk_wire;
 mod clear;
@@ -22,6 +23,8 @@ mod double_tap;
 mod effects;
 #[cfg(diagnostics)]
 mod events;
+mod faces;
+mod facing;
 mod film;
 mod fog;
 mod frustum;
@@ -41,7 +44,9 @@ mod navigation;
 mod outbound;
 mod overlay;
 mod packet;
+mod pages;
 mod paint;
+mod passages;
 #[cfg(diagnostics)]
 mod picture;
 mod pixel;
@@ -61,8 +66,10 @@ mod refresh;
 mod replica;
 mod rig;
 mod rings;
+mod rooms;
 mod rope;
 mod settings;
+mod sight;
 mod sky;
 #[cfg(diagnostics)]
 mod stacks;
@@ -105,6 +112,7 @@ use crate::double_tap::DoubleTap;
 use crate::hud::Screen;
 use crate::meshing::MeshPipeline;
 use crate::packet::{ClientPacket, Intent, Presses};
+use crate::passages::Passages;
 use crate::replica::{Replica, Snapshot};
 use crate::settings::Settings;
 #[cfg(diagnostics)]
@@ -340,6 +348,9 @@ pub(crate) const DEPTH_COMPARE: wgpu::CompareFunction = wgpu::CompareFunction::G
 /// How long the right button can be down and still count as a tap.
 const TAP: Duration = Duration::from_millis(200);
 
+/// Nothing that is closer to the eye is drawn.
+const NEAREST: f32 = 0.05;
+
 /// Most drops of rain at once. `rain.wgsl` tells both kinds apart by their number.
 const DROPS: u32 = 6000;
 const SPLASHES: u32 = 1500;
@@ -375,7 +386,11 @@ struct Graphics {
     device: crate::gpu::Device,
     queue: crate::gpu::Queue,
     config: wgpu::SurfaceConfiguration,
+    /// Solid faces of chunks, and then everything solid that has whole corners.
+    chunk_pipeline: crate::gpu::RenderPipeline,
     pipeline: crate::gpu::RenderPipeline,
+    /// For what the player holds in first person, see `characters::Scene::foreground`.
+    hand_pipeline: crate::gpu::RenderPipeline,
     blended_pipeline: crate::gpu::RenderPipeline,
     spray_pipeline: crate::gpu::RenderPipeline,
     blended: transparency::BlendedMeshes,
@@ -391,11 +406,23 @@ struct Graphics {
     film: film::Film,
     distant_shared: distant::Shared,
     chunk_indices: quads::Indices,
-    meshes: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    /// Where `meshes` are. In a development build, it can hold whole corners instead of records, to
+    /// compare the two. Change it before any land arrives.
+    solid_faces: pages::Pages,
+    /// Where `sprays` are.
+    spray_faces: pages::Pages,
+    meshes: HashMap<[i32; 3], quads::Mesh>,
     /// The sprays of the same chunks. They cast no shadow, so only the world pass draws them.
-    sprays: HashMap<[i32; 3], (crate::gpu::Buffer, u32)>,
+    sprays: HashMap<[i32; 3], quads::Mesh>,
+    sight: sight::Sight,
     #[cfg(diagnostics)]
     culling: bool,
+    /// Whether to leave out chunks that are hidden behind blocks.
+    #[cfg(diagnostics)]
+    hiding: bool,
+    /// Whether to leave out faces that point away from the eye.
+    #[cfg(diagnostics)]
+    facing: bool,
     /// Whether to read the next frame back, and the result of that.
     #[cfg(diagnostics)]
     picture_wanted: bool,
@@ -449,6 +476,15 @@ impl Graphics {
             trace: wgpu::Trace::Off,
         }))
         .map_err(|error| error.to_string())?;
+        device.set_device_lost_callback(|reason, message| {
+            // The game drops its device when it ends.
+            if reason != wgpu::DeviceLostReason::Destroyed {
+                eprintln!("graphics device lost: {message}");
+                // The call that found out tells more than the message does.
+                #[cfg(diagnostics)]
+                eprintln!("{}", std::backtrace::Backtrace::force_capture());
+            }
+        });
         #[cfg(diagnostics)]
         let (device, queue) = gpu::watch(
             (device, queue),
@@ -495,13 +531,18 @@ impl Graphics {
         #[cfg(diagnostics)]
         let culling = std::env::var("WYRAM_FRUSTUM_CULLING").as_deref() != Ok("0");
         #[cfg(diagnostics)]
+        let hiding = std::env::var("WYRAM_SKIP_HIDDEN").as_deref() != Ok("0");
+        #[cfg(diagnostics)]
+        let facing = facing::wanted();
+        #[cfg(diagnostics)]
         if let Some(path) = std::env::var_os("WYRAM_CLIENT_METRICS") {
             let info = device.adapter_info();
             let metadata = serde_json::json!({ "adapter": info.name, "vendor": info.vendor,
                 "device": info.device, "backend": format!("{:?}", info.backend), "driver": info.driver,
                 "driver_info": info.driver_info, "width": config.width, "height": config.height,
                 "present_mode": format!("{:?}", config.present_mode), "timestamp_queries": timing,
-                "culling": culling, "mesh_upload_limit": meshing::upload_limit(),
+                "culling": culling, "skip_hidden": hiding, "skip_back_faces": facing,
+                "mesh_upload_limit": meshing::upload_limit(),
                 "chunk_protocol": std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0") });
             let path = std::path::Path::new(&path).with_extension("adapter.json");
             match std::fs::File::create_new(path)
@@ -514,7 +555,7 @@ impl Graphics {
         let overlay = overlay::Renderer::new(&device, screen);
         let camera = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("Camera matrix"),
-            contents: bytemuck::cast_slice(&Mat4::IDENTITY.to_cols_array()),
+            contents: bytemuck::cast_slice(&[Mat4::IDENTITY.to_cols_array(); 2]),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -525,7 +566,7 @@ impl Graphics {
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
-                    min_binding_size: wgpu::BufferSize::new(64),
+                    min_binding_size: wgpu::BufferSize::new(128),
                 },
                 count: None,
             }],
@@ -560,20 +601,36 @@ impl Graphics {
         // stale bindings when the last visible geometry was a spray.
         let backdrop = Self::backdrop(&device, &layout);
         let rain = Self::rain(&device, &layout);
-        let shader = light::shader(&device, "Voxel shader", include_str!("shader.wgsl"));
-        let make_pipeline = |blended, spray| {
+        let chunk_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Chunk pipeline layout"),
+            bind_group_layouts: &[
+                Some(&camera_layout),
+                Some(&painter.layout),
+                Some(&light.layout),
+                Some(&distant_shared.faces),
+            ],
+            immediate_size: 0,
+        });
+        let shader = light::shader(&device, "Voxel shader", quads::SHADER);
+        let corners = [Some(Vertex::layout())];
+        let make_pipeline = |vertex: &'static str, blended, spray| {
+            let chunk = vertex == "vs_chunk";
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("Voxel pipeline"),
-                layout: Some(&layout),
+                layout: Some(if chunk { &chunk_layout } else { &layout }),
                 vertex: wgpu::VertexState {
                     module: &shader,
-                    entry_point: Some("vs_main"),
+                    entry_point: Some(vertex),
                     compilation_options: Default::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: if chunk { &[] } else { &corners },
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if spray { "fs_spray" } else { "fs_main" }),
+                    entry_point: Some(match vertex {
+                        "vs_hand" => "fs_hand",
+                        _ if spray => "fs_spray",
+                        _ => "fs_main",
+                    }),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: film::FORMAT,
@@ -604,21 +661,33 @@ impl Graphics {
                 cache: None,
             })
         };
-        let pipeline = make_pipeline(false, false);
-        let blended_pipeline = make_pipeline(true, false);
-        let spray_pipeline = make_pipeline(false, true);
+        let chunk_pipeline = make_pipeline("vs_chunk", false, false);
+        let pipeline = make_pipeline("vs_main", false, false);
+        let hand_pipeline = make_pipeline("vs_hand", false, false);
+        let blended_pipeline = make_pipeline("vs_main", true, false);
+        let spray_pipeline = make_pipeline("vs_main", false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
             usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let kind = distant::records("Chunk faces", &distant_shared.faces);
+        #[cfg(diagnostics)]
+        let kind = if quads::loose_wanted() {
+            quads::corners("Chunk faces")
+        } else {
+            kind
+        };
+        let solid_faces = pages::Pages::new(kind);
         Ok(Self {
             target,
             device,
             queue,
             config,
+            chunk_pipeline,
             pipeline,
+            hand_pipeline,
             blended_pipeline,
             spray_pipeline,
             blended: transparency::BlendedMeshes::default(),
@@ -634,10 +703,17 @@ impl Graphics {
             film,
             distant_shared,
             chunk_indices: quads::Indices::default(),
+            solid_faces,
+            spray_faces: pages::Pages::new(quads::corners("Chunk sprays")),
             meshes: HashMap::new(),
             sprays: HashMap::new(),
+            sight: sight::Sight::default(),
             #[cfg(diagnostics)]
             culling,
+            #[cfg(diagnostics)]
+            hiding,
+            #[cfg(diagnostics)]
+            facing,
             #[cfg(diagnostics)]
             picture_wanted: false,
             #[cfg(diagnostics)]
@@ -770,35 +846,43 @@ impl Graphics {
         }
     }
 
-    fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex]) {
-        self.land_changed(key);
+    /// Draws this mesh of a chunk from now on, and looks through the chunk along these passages.
+    fn replace_mesh(&mut self, key: [i32; 3], vertices: &[Vertex], passages: Passages) {
+        self.sight.set(key, passages);
+        self.land_changed(key, vertices);
         if let Some(distant) = &mut self.distant {
             distant.mark(key);
         }
         self.blended.replace(key, vertices);
-        let [opaque, sprays] = quads::split(vertices);
-        for (label, meshes, vertices) in [
-            ("Chunk mesh", &mut self.meshes, opaque),
-            ("Chunk sprays", &mut self.sprays, sprays),
-        ] {
-            if vertices.is_empty() {
-                meshes.remove(&key);
-                continue;
+        let [solid, sprays] = quads::split(vertices);
+        let gpu = (&self.device, &self.queue);
+        let most = solid.len().max(sprays.len()) as u32;
+        if most > 0 {
+            self.chunk_indices
+                .reserve(&self.device, &self.queue, most, "Chunk quad indices");
+        }
+        let solid = (!solid.is_empty())
+            .then(|| quads::Mesh::solid(gpu, &mut self.solid_faces, key, &solid));
+        let sprays =
+            (!sprays.is_empty()).then(|| quads::Mesh::loose(gpu, &mut self.spray_faces, &sprays));
+        self.set_meshes(key, [solid, sprays]);
+    }
+
+    /// Replaces the solid faces and the sprays of a chunk. The old ones keep their room until the new
+    /// ones have theirs.
+    fn set_meshes(&mut self, key: [i32; 3], new: [Option<quads::Mesh>; 2]) {
+        let kinds = [
+            (&mut self.meshes, &mut self.solid_faces),
+            (&mut self.sprays, &mut self.spray_faces),
+        ];
+        for ((meshes, pages), new) in kinds.into_iter().zip(new) {
+            let old = match new {
+                Some(new) => meshes.insert(key, new),
+                None => meshes.remove(&key),
+            };
+            if let Some(old) = old {
+                pages.give(old.place);
             }
-            self.chunk_indices.reserve(
-                &self.device,
-                &self.queue,
-                vertices.len() as u32,
-                "Chunk quad indices",
-            );
-            let buffer = self
-                .device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some(label),
-                    contents: bytemuck::cast_slice(&vertices),
-                    usage: wgpu::BufferUsages::VERTEX,
-                });
-            meshes.insert(key, (buffer, vertices.len() as u32 * 6));
         }
     }
 
@@ -810,27 +894,31 @@ impl Graphics {
         }
     }
 
-    /// Tells the light that a chunk casts another shadow now.
-    fn land_changed(&mut self, key: [i32; 3]) {
+    /// Tells the light that a chunk casts another shadow from now on. Call this while its old faces
+    /// are still there. Most chunks are only air or buried rock and never have any.
+    fn land_changed(&mut self, key: [i32; 3], vertices: &[Vertex]) {
+        if vertices.is_empty() && !self.meshes.contains_key(&key) && !self.blended.holds(&key) {
+            return;
+        }
         let low = key.map(|chunk| chunk as f32 * 16.0);
         self.light.changed(low, low.map(|v| v + 16.0));
     }
 
     fn remove_mesh(&mut self, key: [i32; 3]) {
-        self.land_changed(key);
-        self.meshes.remove(&key);
-        self.sprays.remove(&key);
+        self.land_changed(key, &[]);
+        self.sight.forget(key);
+        self.set_meshes(key, [None, None]);
         self.blended.replace(key, &[]);
     }
 
     fn render(
         &mut self,
-        view: &camera::View,
-        field_of_view: f32,
+        (view, field_of_view): (&camera::View, f32),
         feel: &effects::Feel,
         mood: sky::Mood,
         (characters, seen, foreground): (&[Vertex], usize, std::ops::Range<u32>),
         mut interface: overlay::Frame,
+        hides: impl Fn([i32; 3]) -> bool,
     ) {
         let (position, direction) = (view.position, view.direction);
         let up = feel.up(direction);
@@ -854,14 +942,15 @@ impl Graphics {
         self.film.expose(&self.queue, &mood, clouds_first);
         let aspect = self.config.width as f32 / self.config.height as f32;
         let height = (field_of_view.to_radians() / 2.0).tan();
-        let matrix =
-            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, 0.05)
-                * Mat4::look_to_rh(position, direction, up);
+        let picture =
+            Mat4::perspective_infinite_reverse_rh(field_of_view.to_radians(), aspect, NEAREST);
+        let matrix = picture * Mat4::look_to_rh(position, direction, up);
+        let around_eye = picture * Mat4::look_to_rh(Vec3::ZERO, direction, up);
         let frustum = frustum::Frustum::new(matrix);
         self.queue.write_buffer(
             &self.camera,
             0,
-            bytemuck::cast_slice(&matrix.to_cols_array()),
+            bytemuck::cast_slice(&[matrix, around_eye].map(|matrix| matrix.to_cols_array())),
         );
         if let Some(distant) = &mut self.distant {
             let (changed, released) = distant.prepare(
@@ -870,7 +959,7 @@ impl Graphics {
                 &self.distant_shared,
                 (matrix, position),
             );
-            self.light.set_depths(distant.depths());
+            self.light.set_depths(distant.near(), distant.depths());
             self.light.set_free(distant.free());
             released.into_iter().for_each(|key| self.remove_mesh(key));
             for [low, high] in changed {
@@ -878,8 +967,33 @@ impl Graphics {
             }
         }
         #[cfg(diagnostics)]
-        if let Some(distant) = &self.distant {
-            distant.report_prepared(&mut self.sample);
+        {
+            let mut held = vec![self.solid_faces.held(), self.spray_faces.held()];
+            if let Some(distant) = &self.distant {
+                distant.report_prepared(&mut self.sample);
+                held.push(distant.held());
+            }
+            for [buffers, bytes] in held {
+                self.sample.face_buffers += buffers;
+                self.sample.face_buffer_bytes += bytes;
+            }
+        }
+        #[cfg(diagnostics)]
+        let sight_start = Instant::now();
+        // What is cut off reaches farthest in the corners of the picture. Large coordinates are
+        // rounded.
+        let corner = NEAREST * Vec3::new(height * aspect, height, 1.0).length();
+        let around = corner + position.abs().max_element() * f32::EPSILON * 8.0;
+        let chunk = position
+            .to_array()
+            .map(|v| (v.floor() as i32).div_euclid(16));
+        let open = sight::in_the_open(position.to_array(), around, hides);
+        #[cfg(diagnostics)]
+        let open = open && self.hiding;
+        self.sight.look(chunk, open);
+        #[cfg(diagnostics)]
+        {
+            self.sample.sight_cpu_ms = sight_start.elapsed().as_secs_f64() * 1000.0;
         }
         let view = light::View {
             eye: position,
@@ -967,9 +1081,9 @@ impl Graphics {
                         let low = key.map(|chunk| chunk as f32 * 16.0);
                         ([low, low.map(|v| v + 16.0)], mesh)
                     });
-                    for (buffer, count) in reach.nearest_first(chunks) {
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw_indexed(0..*count, 0, 0..1);
+                    let mut bound = None;
+                    for mesh in reach.nearest_first(chunks) {
+                        mesh.draw(pass, &self.solid_faces, &mut bound);
                     }
                 }
                 if reach.moving && !characters.is_empty() {
@@ -1015,7 +1129,11 @@ impl Graphics {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            pass.set_pipeline(&self.chunk_pipeline);
+            #[cfg(diagnostics)]
+            if !self.solid_faces.has_records() {
+                pass.set_pipeline(&self.pipeline);
+            }
             pass.set_bind_group(0, &self.camera_group, &[]);
             pass.set_bind_group(1, &self.painter.group, &[]);
             pass.set_bind_group(2, &self.light.group, &[]);
@@ -1025,9 +1143,9 @@ impl Graphics {
                 .filter(|(key, _)| {
                     #[cfg(diagnostics)]
                     if !self.culling {
-                        return true;
+                        return self.sight.reaches(**key);
                     }
-                    frustum.intersects_chunk(**key)
+                    frustum.intersects_chunk(**key) && self.sight.reaches(**key)
                 })
                 .map(|(key, mesh)| {
                     let low = key.map(|chunk| chunk as f32 * 16.0);
@@ -1036,13 +1154,22 @@ impl Graphics {
                 })
                 .collect();
             self.chunk_indices.bind(&mut pass);
-            for (buffer, count) in frustum::nearest_first(in_sight) {
-                pass.set_vertex_buffer(0, buffer.slice(..));
-                pass.draw_indexed(0..*count, 0, 0..1);
+            let mut bound = None;
+            for mesh in frustum::nearest_first(in_sight) {
+                let runs = mesh.runs(position.into());
                 #[cfg(diagnostics)]
-                {
-                    self.sample.opaque_draws += 1;
-                    self.sample.opaque_vertices += *count as usize / 6 * 4;
+                let runs = if self.facing {
+                    runs
+                } else {
+                    facing::all(0..mesh.quads)
+                };
+                for quads in runs.into_iter().filter(|quads| !quads.is_empty()) {
+                    #[cfg(diagnostics)]
+                    {
+                        self.sample.opaque_draws += 1;
+                        self.sample.opaque_vertices += quads.len() * 4;
+                    }
+                    mesh.draw_some(&mut pass, quads, &self.solid_faces, &mut bound);
                 }
                 #[cfg(target_arch = "wasm32")]
                 {
@@ -1050,8 +1177,19 @@ impl Graphics {
                 }
             }
             if seen > 0 {
+                pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(0, self.characters.slice(..));
-                pass.draw(0..seen as u32, 0..1);
+                let seen = seen as u32;
+                let hand = foreground.start.min(seen)..foreground.end.min(seen);
+                for others in [0..hand.start, hand.end..seen] {
+                    if !others.is_empty() {
+                        pass.draw(others, 0..1);
+                    }
+                }
+                if !hand.is_empty() {
+                    pass.set_pipeline(&self.hand_pipeline);
+                    pass.draw(hand, 0..1);
+                }
             }
             if let Some(distant) = &self.distant {
                 distant.draw(&mut pass, (&frustum, position));
@@ -1064,14 +1202,14 @@ impl Graphics {
                 pass.set_pipeline(&self.spray_pipeline);
                 // Distant terrain binds its own index buffer.
                 self.chunk_indices.bind(&mut pass);
-                for (key, (buffer, count)) in &self.sprays {
-                    if frustum.intersects_chunk(*key) {
-                        pass.set_vertex_buffer(0, buffer.slice(..));
-                        pass.draw_indexed(0..*count, 0, 0..1);
+                let mut bound = None;
+                for (key, mesh) in &self.sprays {
+                    if frustum.intersects_chunk(*key) && self.sight.reaches(*key) {
+                        mesh.draw(&mut pass, &self.spray_faces, &mut bound);
                         #[cfg(diagnostics)]
                         {
                             self.sample.opaque_draws += 1;
-                            self.sample.opaque_vertices += *count as usize / 6 * 4;
+                            self.sample.opaque_vertices += mesh.quads as usize * 4;
                         }
                     }
                 }
@@ -1630,7 +1768,24 @@ impl Game {
         let settings = Settings::load(self.settings_file.as_deref());
         #[cfg(diagnostics)]
         let settings = settings.with_environment(|name| std::env::var(name).ok());
+        // Development can compare the packed protocol with the one before it.
+        #[cfg(diagnostics)]
+        let packed = std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0");
+        #[cfg(not(diagnostics))]
+        let packed = true;
+        self.start_desktop(settings, packed);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_desktop(&mut self, settings: Settings, packed: bool) {
         self.install_settings(settings);
+        if packed {
+            self.send_packet(ClientPacket::Capabilities {
+                chunk_protocol: 2,
+                forget_protocol: 1,
+                distant_protocol: 1,
+            });
+        }
     }
 
     fn install_settings(&mut self, settings: Settings) {
@@ -1639,6 +1794,7 @@ impl Game {
         self.send_packet(ClientPacket::View {
             near: settings.near,
             rings: settings.shown_rings(),
+            detail: (settings.detail() > settings.near).then_some(settings.detail()),
         });
         self.hud = hud::Hud::new(settings);
     }
@@ -1649,10 +1805,15 @@ impl Game {
         if settings == self.applied {
             return;
         }
-        let distance = |settings: &Settings| (settings.near, settings.shown_rings());
+        let distance =
+            |settings: &Settings| (settings.near, settings.shown_rings(), settings.detail());
         if distance(&settings) != distance(&self.applied) {
-            let (near, rings) = distance(&settings);
-            self.send_packet(ClientPacket::View { near, rings });
+            let (near, rings, detail) = distance(&settings);
+            self.send_packet(ClientPacket::View {
+                near,
+                rings,
+                detail: (detail > near).then_some(detail),
+            });
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = &self.settings_file
@@ -1758,9 +1919,9 @@ impl Game {
                 self.meshing
                     .receipts
                     .present(&self.world, drawn.frame_id, &view, |key| {
-                        graphics.meshes.contains_key(key)
-                            || graphics.sprays.contains_key(key)
-                            || graphics.blended.draws(key)
+                        let solid =
+                            graphics.meshes.contains_key(key) || graphics.sprays.contains_key(key);
+                        solid && graphics.sight.reaches(*key) || graphics.blended.draws(key)
                     });
             }
         }
@@ -1897,8 +2058,8 @@ impl Game {
             return;
         };
         self.meshing
-            .update(&mut self.world, center, |key, vertices| {
-                graphics.replace_mesh(key, vertices)
+            .update(&mut self.world, center, |key, vertices, passages| {
+                graphics.replace_mesh(key, vertices, passages)
             });
         self.glow
             .update(&mut self.world, self.position, |key, brick| {
@@ -1924,12 +2085,12 @@ impl Game {
             graphics.picture_wanted = self.play.wants_picture();
         }
         graphics.render(
-            view,
-            self.hud.settings.field_of_view,
+            (view, self.hud.settings.field_of_view),
             feel,
             self.sky.mood(view.position.y),
             (characters, seen, self.characters.foreground.clone()),
             interface,
+            |place| self.meshing.may_hide(&self.world, place),
         );
     }
 
@@ -2270,18 +2431,6 @@ fn main() {
     });
     game.outbound = Some(outbound);
     game.load_settings();
-    // Development can compare the packed protocol with the one before it.
-    #[cfg(diagnostics)]
-    let packed = std::env::var("WYRAM_CHUNK_PROTOCOL").as_deref() != Ok("0");
-    #[cfg(not(diagnostics))]
-    let packed = true;
-    if packed {
-        game.send_packet(ClientPacket::Capabilities {
-            chunk_protocol: 2,
-            forget_protocol: 1,
-            distant_protocol: 1,
-        });
-    }
     event_loop
         .run_app(&mut game)
         .expect("game event loop failed");
@@ -2448,6 +2597,49 @@ mod tests {
         assert!(serde_json::from_value::<super::ServerPacket>(packet).is_ok());
     }
     use super::*;
+    #[test]
+    fn desktop_requests_its_view_before_enabling_tile_delivery() {
+        let (outbound, worker) =
+            outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+        let mut game = Game::new();
+        game.outbound = Some(outbound);
+        game.start_desktop(Settings::default(), true);
+        drop(game);
+        let bytes = worker.join().unwrap().unwrap();
+        let end = 4 + u32::from_be_bytes(bytes[..4].try_into().unwrap()) as usize;
+        let view: serde_json::Value = serde_json::from_slice(&bytes[4..end]).unwrap();
+        assert_eq!(
+            view,
+            serde_json::json!({"type":"view","near":11,"detail":22,"rings":3})
+        );
+        let capabilities: serde_json::Value = serde_json::from_slice(&bytes[end + 4..]).unwrap();
+        assert_eq!(capabilities["distant_protocol"], 1);
+    }
+
+    #[test]
+    fn changing_full_detail_sends_the_fitted_view_without_reloading() {
+        for (wish, rings) in [(11, 5), (22, 4), (44, 3)] {
+            let (outbound, worker) =
+                outbound::Outbound::start(Vec::<u8>::new(), |_| panic!("write failed"));
+            let mut game = Game::new();
+            game.outbound = Some(outbound);
+            game.hud.settings.detail = Some(wish);
+            game.hud.settings.rings = 5;
+            game.apply_settings();
+            game.apply_settings();
+            drop(game);
+            let bytes = worker.join().unwrap().unwrap();
+            let packet: serde_json::Value = serde_json::from_slice(&bytes[4..]).unwrap();
+            assert_eq!(packet["type"], "view");
+            assert_eq!(packet["near"], 11);
+            assert_eq!(packet["rings"], rings);
+            assert_eq!(
+                packet.get("detail").and_then(|v| v.as_i64()),
+                (wish > 11).then_some(i64::from(wish))
+            );
+        }
+    }
+
     #[test]
     fn empty_hand_sends_the_look_at_the_click_before_an_input_tick() {
         let (outbound, worker) =

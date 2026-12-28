@@ -85,6 +85,7 @@ impl Dusk {
         let post = quad(away * 6.0, POST, side);
 
         let mut light = Light::new(device, queue, &self.shared, &self.painter.layout);
+        light.loose_chunks = true;
         light.set_lasting(lasting);
         let eye = Vec3::new(away * 5.0, WIDE / 2.0, WIDE / 2.0);
         let view = View {
@@ -123,7 +124,7 @@ impl Dusk {
             ],
             immediate_size: 0,
         });
-        let module = shader(device, "Bark", include_str!("shader.wgsl"));
+        let module = shader(device, "Bark", crate::quads::SHADER);
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: None,
             layout: Some(&layout),

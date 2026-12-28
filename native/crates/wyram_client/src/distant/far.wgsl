@@ -1,4 +1,4 @@
-// Draws distant terrain. Uses coverage.wgsl.
+// Draws distant terrain. Uses coverage.wgsl and packed.wgsl.
 struct View {
   view_projection: mat4x4<f32>,
   // Eye position, then the distance where fog starts.
@@ -16,19 +16,21 @@ struct Output {
   @location(3) @interpolate(flat) water: u32,
 }
 
-@vertex fn vs_main(
-  @location(0) position: vec3<f32>,
-  @location(1) paint: u32,
-  @location(2) water: u32,
-  @builtin(instance_index) ring: u32,
-) -> Output {
+fn shown(corner: Corner) -> Output {
   var output: Output;
-  output.position = view.view_projection * vec4<f32>(position, 1.0);
-  output.world = position;
-  output.paint = paint;
-  output.ring = ring;
-  output.water = water;
+  output.position = view.view_projection * vec4<f32>(corner.world, 1.0);
+  output.world = corner.world;
+  output.paint = corner.paint;
+  output.ring = corner.ring;
+  output.water = corner.water;
   return output;
+}
+
+@vertex fn vs_main(
+  @builtin(vertex_index) vertex: u32,
+  @builtin(instance_index) tile: u32,
+) -> Output {
+  return shown(corner_of(vertex, tile));
 }
 
 fn fogged(color: vec3<f32>, world: vec3<f32>) -> vec3<f32> {

@@ -819,7 +819,7 @@ fn a_tapered_cut_breaks_a_trunk_off_flat_and_wear_keeps_its_layers_nested() {
 fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
     let g = Generator::new(2026, settings(trunk(0.0))).unwrap();
     let [ax, ay, az] = g.structure_anchors([-2048; 2], [2048; 2])[0];
-    for cell in [2, 4, 8, 16, 32] {
+    for cell in [1, 2, 4, 8, 16, 32] {
         let mut tiles = std::collections::HashMap::new();
         let mut at = |cx: i32, cz: i32, y: i32| {
             let key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
@@ -838,6 +838,9 @@ fn distant_cells_at_the_surface_of_a_layered_trunk_show_its_outer_layer() {
             for cz in mz - reach..=mz + reach {
                 for y in [ay + 30, ay + 44, ay + 58] {
                     let found = at(cx, cz, y);
+                    if cell == 1 {
+                        assert_eq!(found, g.voxel([cx, y, cz]), "single block at {cx} {y} {cz}");
+                    }
                     if ![BONE, MARROW, HEART].contains(&found) {
                         continue;
                     }

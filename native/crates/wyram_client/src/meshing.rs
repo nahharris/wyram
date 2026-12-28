@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 #[cfg(target_arch = "wasm32")]
 use web_time::{Duration, Instant};
 
+use crate::passages::Passages;
 use crate::world::{MeshJob, Vertex, VoxelWorld};
 
 // Includes queued jobs, active jobs and completed results awaiting admission.
@@ -43,6 +44,7 @@ struct MeshResult {
     key: [i32; 3],
     generation: u64,
     vertices: Vec<Vertex>,
+    passages: Passages,
     #[cfg(diagnostics)]
     mesh_ms: f64,
     #[cfg(diagnostics)]
@@ -124,6 +126,7 @@ pub fn build(bytes: &[u8], descriptors: &std::sync::Arc<crate::world::Descriptor
         key: job.key,
         generation: job.generation,
         vertices: job.build(),
+        passages: job.passages(),
     })
     .expect("chunk mesh")
 }
@@ -156,12 +159,14 @@ impl MeshPipeline {
                             #[cfg(diagnostics)]
                             let start = Instant::now();
                             let vertices = job.build();
+                            let passages = job.passages();
                             let result = MeshResult {
                                 key: job.key,
                                 generation: job.generation,
                                 #[cfg(diagnostics)]
                                 revision: job.revision(),
                                 vertices,
+                                passages,
                                 #[cfg(diagnostics)]
                                 mesh_ms: start.elapsed().as_secs_f64() * 1000.0,
                             };
@@ -195,11 +200,18 @@ impl MeshPipeline {
         self.in_flight.len()
     }
 
+    /// Whether nothing can be seen through a block, as far as the present meshes show. One may
+    /// be where an older mesh still has a block, so nothing is certain until the new one is here.
+    pub fn may_hide(&self, world: &VoxelWorld, cell: [i32; 3]) -> bool {
+        let key = cell.map(|v| v.div_euclid(16));
+        world.hides(cell) || world.awaits_mesh(key) || self.in_flight.contains_key(&key)
+    }
+
     pub fn update(
         &mut self,
         world: &mut VoxelWorld,
         center: [i32; 3],
-        mut upload: impl FnMut([i32; 3], &[Vertex]),
+        mut upload: impl FnMut([i32; 3], &[Vertex], Passages),
     ) {
         let mut budget = UploadBudget::new();
         #[cfg(diagnostics)]
@@ -242,7 +254,7 @@ impl MeshPipeline {
             self.in_flight.remove(&result.key);
             #[cfg(diagnostics)]
             let start = Instant::now();
-            upload(result.key, &result.vertices);
+            upload(result.key, &result.vertices, result.passages);
             #[cfg(diagnostics)]
             {
                 if crate::events::enabled() {
@@ -262,7 +274,7 @@ impl MeshPipeline {
         let available = MAX_JOBS - self.in_flight.len();
         let work = world.next_mesh_jobs(center, &busy, available);
         for key in work.empty {
-            upload(key, &[]);
+            upload(key, &[], world.passages(key));
             #[cfg(diagnostics)]
             if let Some((rev, generation)) = world.mesh_stamp(key) {
                 self.receipts.upload(key, rev, generation, 0);
@@ -321,7 +333,7 @@ mod tests {
             world.receive_chunk([x, 0, 0], 0, &block());
         }
         let mut pipeline = MeshPipeline::new();
-        pipeline.update(&mut world, [0, 0, 0], |_, _| {
+        pipeline.update(&mut world, [0, 0, 0], |_, _, _| {
             panic!("first update only dispatches")
         });
         assert_eq!(pipeline.in_flight(), 3);
@@ -337,7 +349,7 @@ mod tests {
         while pipeline.in_flight() != 0 || world.dirty_count() != 0 {
             assert!(Instant::now() < deadline, "workers did not finish");
             let mut uploads = 0;
-            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices, _| {
                 uploads += usize::from(!vertices.is_empty());
                 uploaded.insert(key, vertices.len());
             });
@@ -376,13 +388,37 @@ mod tests {
     }
 
     #[test]
+    fn a_dug_block_may_hide_until_its_new_mesh_is_drawn() {
+        let mut world = VoxelWorld::default();
+        let mut pipeline = MeshPipeline::new();
+        let settle = |world: &mut VoxelWorld, pipeline: &mut MeshPipeline| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
+                assert!(Instant::now() < deadline, "bounded queue did not drain");
+                assert!(pipeline.may_hide(world, [0; 3]));
+                pipeline.update(world, [0; 3], |_, _, _| {});
+                std::thread::yield_now();
+            }
+        };
+        world.receive_chunk([0; 3], 0, &block());
+        settle(&mut world, &mut pipeline);
+        assert!(pipeline.may_hide(&world, [0; 3]));
+        assert!(!pipeline.may_hide(&world, [1, 0, 0]));
+        assert!(!pipeline.may_hide(&world, [-1, 0, 0]));
+        world.receive_packed([0; 3], 1, vec![0; BYTE_COUNT]);
+        assert!(!world.hides([0; 3]));
+        settle(&mut world, &mut pipeline);
+        assert!(!pipeline.may_hide(&world, [0; 3]));
+    }
+
+    #[test]
     fn one_admission_keeps_workers_busy_between_redraws() {
         let mut world = VoxelWorld::default();
         for x in 0..8 {
             world.receive_chunk([x * 4, 0, 0], 0, &block());
         }
         let mut pipeline = MeshPipeline::new();
-        pipeline.update(&mut world, [0, 0, 0], |_, _| panic!("admission only"));
+        pipeline.update(&mut world, [0, 0, 0], |_, _, _| panic!("admission only"));
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut completed = 0;
         while completed < 8 {
@@ -414,13 +450,14 @@ mod tests {
                 #[cfg(diagnostics)]
                 revision: job.revision(),
                 vertices: Vec::new(),
+                passages: job.passages(),
                 #[cfg(diagnostics)]
                 mesh_ms: 0.0,
             };
             sender.send(result).unwrap();
         }
         pipeline.receiver = receiver;
-        pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
+        pipeline.update(&mut world, [0, 0, 0], |_, vertices, _| {
             assert!(vertices.is_empty())
         });
         #[cfg(diagnostics)]
@@ -439,7 +476,7 @@ mod tests {
         }
         let mut pipeline = MeshPipeline::new();
         let mut cleared = 0;
-        pipeline.update(&mut world, [0, 0, 0], |_, vertices| {
+        pipeline.update(&mut world, [0, 0, 0], |_, vertices, _| {
             assert!(vertices.is_empty());
             cleared += 1;
         });
@@ -455,7 +492,7 @@ mod tests {
             world.receive_chunk([x * 4, 0, 0], 0, &block());
         }
         let mut pipeline = MeshPipeline::new();
-        pipeline.update(&mut world, [0, 0, 0], |_, _| {});
+        pipeline.update(&mut world, [0, 0, 0], |_, _, _| {});
         assert_eq!(pipeline.in_flight(), MAX_JOBS);
         assert_eq!(world.dirty_count(), CHUNKS - MAX_JOBS);
         let mut meshes = HashMap::new();
@@ -463,7 +500,7 @@ mod tests {
         while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
             assert!(Instant::now() < deadline, "bounded queue did not drain");
             let mut uploads = 0;
-            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices, _| {
                 uploads += usize::from(!vertices.is_empty());
                 meshes.insert(key, vertices.len());
             });
@@ -479,7 +516,7 @@ mod tests {
         world.receive_chunk([0, 0, 0], 1, &air);
         while pipeline.in_flight() > 0 || world.dirty_count() > 0 {
             assert!(Instant::now() < deadline, "empty revision did not drain");
-            pipeline.update(&mut world, [0, 0, 0], |key, vertices| {
+            pipeline.update(&mut world, [0, 0, 0], |key, vertices, _| {
                 assert!(vertices.is_empty());
                 meshes.insert(key, vertices.len());
             });
