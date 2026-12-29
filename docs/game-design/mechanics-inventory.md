@@ -23,8 +23,8 @@ Design: [Collect, carry, make](mechanics/collect-carry-make.md).
 
 | Mechanic | Where it stands | Source |
 | --- | --- | --- |
-| Collecting: what breaking gives you, time, tools, yields | Open | [Roadmap](roadmap.md), F0.2 |
-| Owned inventory: quantities, stacks, saving | A contract is required and not designed | [Roadmap](roadmap.md), F0.2 |
+| Collecting: what breaking gives you, time, tools, yields | Decided on 2026-12-29, in work | [Decisions](mechanics/decisions.md#survival-mechanics-session-2026-12-29), SV2 and SV6 |
+| Owned inventory: quantities, stacks, saving | Decided on 2026-12-29, in work | [Decisions](mechanics/decisions.md#survival-mechanics-session-2026-12-29), SV5 and SV12 |
 | Creative versus progression play | Open | [Roadmap](roadmap.md) |
 | Items that are not blocks: tools, the grappling hook as an item, containers for water | No plugin contract exists | [Plugins](../plugins.md), [#90](https://github.com/nahharris/wyram/issues/90) |
 | Crafting: recipes, interface, stations for firing, sawing, weaving and dye | "Remain open" | [Resources and creation](resources-and-creation.md) |

@@ -211,25 +211,45 @@ _Avoid_: Shape, type
 A **Form** worked into a building shape of its own, such as a slab, a stair or a post. A cut is made ahead and carried, and what it does not use is lost.
 _Avoid_: Variant, offcut
 
+**Item**:
+A kind of thing that can be carried, declared by a plugin and made of **Traits**. A **Block**, a **Weapon** and a food are all items.
+_Avoid_: Object, resource
+
+**Trait**:
+One thing that an **Item** can do or undergo, such as being placed, eaten, worn out or used as a tool. Any item can have it.
+_Avoid_: Item type, category
+
 **Piece**:
-A **Material** in a **Form**: one thing a creature carries or places. A piece can carry data of its own, such as how worn it is. Pieces that are equal in every way are counted together.
-_Avoid_: Item stack, object
+One of an **Item**. It can carry data of its own, such as how worn it is.
+_Avoid_: Object
+
+**Stack**:
+Equal **Pieces** in one **Slot**. Each **Item** says how many fit, at most 128.
+_Avoid_: Bundle
+
+**Slot**:
+A place in the **Pack**, the **Hot bar** or the gadgets that holds one **Stack**.
+_Avoid_: Shortcut, cell
+
+**Wear**:
+How much of its use a **Piece** has spent. At its end the piece is gone.
+_Avoid_: Durability, damage
+
+**Toughness**:
+How long a block takes to break with bare hands.
+_Avoid_: Hardness, strength
 
 **Part**:
-An eighth of a block of a **Material**. A **Piece** holds a whole number of parts, and that number is the room it takes.
+An eighth of a block of a **Material**. A **Cut** holds a whole number of parts, so no step returns more than it took.
 _Avoid_: Unit, volume
 
 **Pack**:
-Where a creature carries its **Pieces**. Its room is counted in **Parts**, and no kind has a limit of its own.
-_Avoid_: Bag, pocket, stack
+Where a creature carries its **Pieces**: 27 **Slots** and the nine of the **Hot bar**.
+_Avoid_: Bag, pocket
 
 **Pile**:
-**Pieces** of one kind lying loose in the world, where they were dropped or where something broke.
-_Avoid_: Drop, item
-
-**Shortcut**:
-A place in the hot bar linked to one kind of **Piece**. It shows the amount carried and can use all of it.
-_Avoid_: Slot, stack
+A **Stack** lying loose in the world, where it was dropped or where something broke.
+_Avoid_: Drop
 
 **Gadget**:
 A made thing worn in one of a creature's three gadget slots, such as a **Grappling hook**, a glider, a lamp or a shield.
@@ -300,7 +320,7 @@ What a **Dwarf** is while its hunger or thirst is below a third. A tired dwarf c
 _Avoid_: Stamina, exhausted, fatigue
 
 **Camp**:
-The bed or hearth a **Dwarf** slept at last. A dwarf whose health runs out comes back there.
+The bed or hearth a **Dwarf** slept at last, or its original start without one. A dwarf whose health runs out comes back there.
 _Avoid_: Spawn point, respawn
 
 ## Weather
@@ -318,7 +338,7 @@ The way of playing in which a **Dwarf** faces harm and must meet its needs. Also
 The way of playing that waives costs, harm, hunger and thirst in the same world. A player can switch between this and **Progression play** from the menu.
 
 **Hot bar**:
-A vertical carousel of nine shortcuts. The selected shortcut occupies the center. Each shortcut keeps its number as it moves.
+A vertical carousel of nine **Slots**. The selected slot occupies the center. Each slot keeps its number as it moves.
 
 **Main hand**:
 The hand a player chooses for their **Dwarf** to hold the selected item in, either left or right.
