@@ -86,9 +86,9 @@ and compares the combined results with the shared inventory including duplicates
 successful parts of the same run stay valid on a partial retry.
 
 To refresh estimates, open **Kani verification times** in the `verification`
-summary of a complete run, because others leave out the checks they skipped. Copy the first block, including the run
-link, into [kani-times.tsv](kani-times.tsv). Review outliers, additions and
-removals before committing. Keep one full name, a tab and a positive integer
+summary of a complete run. Others leave out the checks that they skipped. Copy
+the first block, including the run link, into [kani-times.tsv](kani-times.tsv).
+Review outliers, additions and removals before committing. Keep one full name, a tab and a positive integer
 in milliseconds per row. Lines starting with `#` record the source. Each
 `proof-*` Kani artifact also has a `timings.tsv` to compare with its `ran`
 file. The runner and CI reporter use the [same parser](../scripts/kani_timings.py)
