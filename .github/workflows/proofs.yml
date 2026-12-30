@@ -44,6 +44,8 @@ jobs:
       jobs: ${{ needs.plan.outputs.jobs }}
 
   verification:
+    # A few named proofs must not look like the whole verification of this commit.
+    name: ${{ needs.plan.outputs.named == 'true' && 'named proofs' || 'verification' }}
     needs: [plan, parts]
     if: always()
     runs-on: ubuntu-24.04

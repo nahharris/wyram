@@ -89,7 +89,10 @@ distribute() {
   local ordered=$1 weight name i least group
   shift
   local -a groups=("$@") load=()
-  for i in "${!groups[@]}"; do load[i]=0; done
+  for i in "${!groups[@]}"; do
+    load[i]=0
+    : > "$scratch/${groups[i]}.ordered"
+  done
   while read -r weight name; do
     least=0
     for i in "${!groups[@]}"; do

@@ -86,7 +86,7 @@ and compares the combined results with the shared inventory including duplicates
 successful parts of the same run stay valid on a partial retry.
 
 To refresh estimates, open **Kani verification times** in the `verification`
-summary of a successful hosted run. Copy the first block, including the run
+summary of a complete run, because others leave out the checks they skipped. Copy the first block, including the run
 link, into [kani-times.tsv](kani-times.tsv). Review outliers, additions and
 removals before committing. Keep one full name, a tab and a positive integer
 in milliseconds per row. Lines starting with `#` record the source. Each

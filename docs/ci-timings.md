@@ -1,7 +1,7 @@
 # Compare CI and Proofs runs
 
 Open **measurement** in the summary of a complete CI run for a first look at the
-completed jobs. Complete runs happen each night and when someone starts CI by hand.
+completed jobs. Complete runs happen at night if main has changed and when someone starts CI by hand.
 Other runs skip checks that already passed, so their times are not comparable.
 The job starts after the required results. A superseded
 run may have no summary. CI uses `--windows-logs` to include cache evidence

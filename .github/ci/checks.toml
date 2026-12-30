@@ -10,7 +10,6 @@
 unread = [
   ".agents/",
   ".editorconfig",
-  ".github/actions/close-proofs/",
   ".github/ci/",
   ".github/workflows/proofs.yml",
   ".github/workflows/web.yml",
@@ -103,6 +102,7 @@ group = "proofs"
 helpers = ["@timings"]
 inputs = [
   "@proving",
+  ".github/actions/close-proofs/",
   "native/crates/wyram_client/src/clouds/heights.rs",
   "native/crates/wyram_client/src/distant/ground.rs",
   "native/crates/wyram_client/src/distant/place.rs",

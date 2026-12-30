@@ -32,10 +32,10 @@ Hannah picked reuse on 2026-12-29. The replay ran the history of those 387 runs 
 | `kani-client`: 72 harnesses | The included client files, `wyram_core`, `verification/kani` | 1 |
 | `engine`: format, Credo, Dialyzer, plugins, ExUnit | `apps`, `plugins`, `test`, `scripts`, `bench`, `config`, `wyram_core`, `wyram_nif`, a few client files, `docs/plugins.md` | 1 |
 | `rust`: format, Clippy, workspace and optimized tests | `native`, the files outside it that Rust includes | 1, shared with `game` |
-| `game`: launchers, agent sessions, survival smoke test, model import | Everything that `engine` and `rust` read | with `rust` |
+| `game`: launchers, agent sessions, playground, survival smoke test, model import | Everything that `engine` and `rust` read | with `rust` |
 | `package`: the Windows release and its audit | What ships, and the packaging scripts | 1 |
 
-The survival smoke test and the model import move from the engine job to `game`. They are its only two steps that need the client.
+The playground test, the survival smoke test and the model import move from the engine job to `game`. They are its only steps that need the client.
 
 A complete run is 10 working jobs. The longest should take about 27 minutes. Today the Kani shards take between 21 and 29, because 41 of the 233 harnesses are newer than the committed timings. Those are refreshed too.
 

@@ -101,7 +101,7 @@ jobs:
         id: analysis
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Suite engine
         shell: pwsh
-      - name: Plugins, playground, ExUnit and benchmark
+      - name: Plugins, ExUnit and benchmark
         id: tests
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite engine
         shell: pwsh
@@ -181,7 +181,7 @@ jobs:
           MIX_ENV: dev
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled -EngineOnly
         shell: pwsh
-      - name: Launchers, agent sessions, survival smoke test and model import
+      - name: Launchers, agent sessions, playground, survival smoke test and model import
         id: game
         if: env.GAME == 'true'
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite game

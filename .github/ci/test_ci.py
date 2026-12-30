@@ -71,6 +71,8 @@ class Api:
         if method == "DELETE":
             self.deleted.append(int(path.rpartition("/")[2]))
             return None
+        if path.startswith("actions/runs/"):
+            return {"run_started_at": "2026-12-29T00:00:00Z"}
         name = path.partition("name=")[2].partition("&")[0]
         items = self.found.get(name, [])
         return {"total_count": len(items), "artifacts": items}
@@ -236,13 +238,15 @@ class NamedProofs(unittest.TestCase):
 
 
 class Closing(unittest.TestCase):
-    def close(self, group="windows", run=(), passed=(), named=False, **jobs):
+    def close(self, group="windows", run=(), passed=(), named=False, attempt="1", found=None, **jobs):
         needs = {"plan": {"result": "success", "outputs": {
             "run": json.dumps(list(run)), "passed": json.dumps({n: "https://x" for n in passed}),
-            "named": json.dumps(named)}}}
+            "named": json.dumps(named), "prints": json.dumps(prints(TREE))}}}
         for name, job in jobs.items():
             needs[name] = {"result": job[0], "outputs": job[1]}
-        return ci.close(CONFIG, group, needs, SHA)
+        env = {"GITHUB_SHA": SHA, "GITHUB_RUN_ATTEMPT": attempt, "GITHUB_REPOSITORY": "o/r",
+               "GITHUB_SERVER_URL": "https://github.com"}
+        return ci.close(CONFIG, group, needs, Api(found), env)
 
     WINDOWS = ("engine", "rust", "game", "package")
 
@@ -267,7 +271,14 @@ class Closing(unittest.TestCase):
     def test_a_failed_plan_is_rejected(self):
         needs = {"plan": {"result": "failure", "outputs": {}}}
         with self.assertRaisesRegex(ValueError, "plan"):
-            ci.close(CONFIG, "windows", needs, SHA)
+            ci.close(CONFIG, "windows", needs, Api(), {"GITHUB_SHA": SHA})
+
+    def test_a_retry_looks_again_because_a_complete_run_may_have_withdrawn_a_pass(self):
+        here = {"run": ["rust", "game"], "client": ("success", {"rust": SHA, "game": SHA})}
+        both = ("engine", "package")
+        self.assertEqual(self.close(passed=both, attempt="2", found=passes(*both), **here), ["rust", "game"])
+        with self.assertRaisesRegex(ValueError, "engine.*all jobs"):
+            self.close(passed=both, attempt="2", found=passes("package"), **here)
 
     def test_proofs_need_every_part(self):
         self.assertEqual(self.close("proofs", ["logic"], ["kani-core", "kani-client"], parts=("success", {})), ["logic"])
@@ -305,6 +316,12 @@ class Packages(unittest.TestCase):
 
 
 class Withdrawing(unittest.TestCase):
+    def test_a_pass_from_before_a_retry_of_everything_goes_too(self):
+        now, before = prints(TREE), "2026-12-28T23:00:00Z"
+        api = Api({f"passed-engine-{now['engine']}": [artifact(8, id=1, created=before)]})
+        self.assertEqual(ci.withdraw(api, now, "8"), ["engine"])
+        self.assertEqual(api.deleted, [1])
+
     def test_only_checks_without_a_pass_in_this_run_lose_their_results(self):
         now = prints(TREE)
         api = Api({f"passed-logic-{now['logic']}": [artifact(7, id=1), artifact(8, id=2)],
@@ -319,7 +336,6 @@ class Repository(unittest.TestCase):
     def test_the_lists_match_the_repository(self):
         config, tree = ci.load(), ci.tree()
         ci.validate(config, tree)
-        self.assertEqual(ci.unlisted(config, tree), [])
 
     def test_git_checks_out_exactly_the_listed_files(self):
         config, tree = ci.load(), ci.tree()

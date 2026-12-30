@@ -219,12 +219,13 @@ def plan(config, files, api, env, group=None, message=""):
     return result
 
 
-def close(config, group, needs, sha):
+def close(config, group, needs, api, env):
     """Return the checks that passed here. Fail unless every other one passed earlier."""
     if needs["plan"]["result"] != "success":
         raise ValueError(f"The plan has no result ({needs['plan']['result']})")
+    sha = env["GITHUB_SHA"]
     planned = {key: json.loads(value) for key, value in needs["plan"]["outputs"].items()
-               if key in ("run", "passed", "named")}
+               if key in ("run", "passed", "named", "prints")}
     parts = needs.get("parts", {}).get("result")
     if planned["named"]:
         if parts != "success":
@@ -242,6 +243,9 @@ def close(config, group, needs, sha):
             here.append(name)
         elif not planned["passed"].get(name):
             raise ValueError(f"{name} neither ran nor passed earlier")
+        # A retry of single jobs keeps its old plan. A complete run may have withdrawn the pass since.
+        elif env["GITHUB_RUN_ATTEMPT"] != "1" and not earlier(api, env, f"passed-{name}-{planned['prints'][name]}"):
+            raise ValueError(f"The earlier pass of {name} is gone. Run all jobs again")
     return here
 
 
@@ -257,11 +261,16 @@ def check_package(outputs, api, env):
 
 
 def withdraw(api, prints, run_id):
-    """Forget earlier passes of every check that this complete run could not repeat."""
+    """Forget earlier passes of every check that this complete run could not repeat.
+
+    A retry counts only its own passes, since a check that passed at first may have failed now.
+    """
+    started = api(f"actions/runs/{run_id}")["run_started_at"]
     withdrawn = []
     for name, value in prints.items():
         found = results(api, f"passed-{name}-{value}")
-        if found and all(str(item["workflow_run"]["id"]) != run_id for item in found):
+        if found and not any(str(item["workflow_run"]["id"]) == run_id and item["created_at"] >= started
+                             for item in found):
             for item in found:
                 api(f"actions/artifacts/{item['id']}", "DELETE")
             withdrawn.append(name)
@@ -301,7 +310,7 @@ def main(args):
         append("GITHUB_OUTPUT", "".join(f"{key}={json.dumps(value)}\n" for key, value in result.items()))
     elif args in (["close", "windows"], ["close", "verification"]):
         needs = json.loads(env["NEEDS"])
-        here = close(config, WINDOWS if args[1] == "windows" else PROOFS, needs, env["GITHUB_SHA"])
+        here = close(config, WINDOWS if args[1] == "windows" else PROOFS, needs, github(env), env)
         if "package" in here:
             check_package(needs["package"]["outputs"], github(env), env)
         print("Passed here: " + (", ".join(here) or "nothing had to run"))
