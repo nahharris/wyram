@@ -559,6 +559,22 @@ defmodule Wyram.Plugin.ContentCompiler do
     checked_struct(Item, fields |> Map.put_new(:stack, stack) |> Map.put(:id, id))
   end
 
+  # A name without a plugin is of the one that declares the tab.
+  defp build_creature(:tab, fields, id) do
+    only!(fields, [:title, :items, :shows, :order], "tabs")
+    [plugin, _] = String.split(id, ":", parts: 2)
+    own = &if(is_binary(&1) and not String.contains?(&1, ":"), do: plugin <> ":" <> &1, else: &1)
+
+    fields =
+      case fields do
+        %{items: items} when is_list(items) -> %{fields | items: Enum.map(items, own)}
+        _ -> fields
+      end
+
+    fields = if is_map_key(fields, :shows), do: Map.update!(fields, :shows, own), else: fields
+    checked_struct(Item.Tab, Map.put(fields, :id, id))
+  end
+
   defp build_creature(:character, fields, id), do: build_character(fields, id)
 
   defp worldgen_fields!(fields) do

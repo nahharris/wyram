@@ -913,6 +913,39 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
              compile_plugin(String.replace(item_source(), "defitem Creeper", "defitem Moss"))
   end
 
+  test "the tab of the guide compiles, and mistakes in it name it" do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Tabs do.*?)```/s, guide)
+
+    source =
+      String.replace(
+        item_source(),
+        "  catalog Forest.Items\n",
+        "  catalog Forest.Items\n  catalog Forest.Tabs\n"
+      ) <> "\n" <> String.replace(listing, "\r\n", "\n")
+
+    content = compile_plugin!(source).catalog.content
+
+    assert Enum.find(content, &(&1.kind == :tab)).data == %Item.Tab{
+             id: "forest:undergrowth",
+             title: "Undergrowth",
+             items: ["forest:moss", "forest:*_fern", "wyram:bracken"],
+             shows: "forest:moss"
+           }
+
+    for {from, to, message} <- [
+          {~s(title: "Undergrowth"), ~s(name: "Undergrowth"), "tabs have no :name"},
+          {~s(title: "Undergrowth", ), "", "needs a title"},
+          {~s(shows: "moss"), "shows: 5", "shows the item"},
+          {~s(shows: "moss"), "order: 1.5", "whole number"}
+        ] do
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.message =~ "Forest.Tabs.Undergrowth"
+      assert found.message =~ message
+    end
+  end
+
   test "an item can't both place and strike" do
     item = %Item{
       id: "forest:torch",

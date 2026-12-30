@@ -243,6 +243,10 @@ _Avoid_: Hardness, strength
 An eighth of a block of a **Material**. A **Cut** holds a whole number of parts, so no step returns more than it took.
 _Avoid_: Unit, volume
 
+**Item picker**:
+The panel of Creative that has every **Item**, sorted into tabs. A **Stack** taken from it comes from nowhere.
+_Avoid_: Creative inventory, catalog
+
 **Pack**:
 Where a creature carries its **Pieces**: 27 **Slots** and the nine of the **Hot bar**.
 _Avoid_: Bag, pocket

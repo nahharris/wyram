@@ -1,6 +1,7 @@
 //! Pictures of what a player sees at different speeds and after impacts, drawn as in the game but
 //! without a window. All of them are taken from the same spot. See `docs/testing.md`.
 use crate::effects::Feel;
+use crate::hud::inventory::Layout;
 use crate::replica::Snapshot;
 use crate::world::Vertex;
 use crate::{Game, Graphics, Target, camera, decode_packet, hud, overlay, pose_sheets};
@@ -62,6 +63,59 @@ fn draw_the_controls() {
         SIZE,
         &player.draw(&view, &feel, &characters, seen, frame),
     );
+}
+
+/// `WYRAM_HELLO` is the first packet of a real session, for its items and tabs.
+#[test]
+#[ignore = "needs a graphics adapter, WYRAM_HELLO and WYRAM_VIEW_OUTPUT"]
+fn draw_the_inventory() {
+    let hello = std::fs::read(std::env::var("WYRAM_HELLO").unwrap()).unwrap();
+    for (size, scale) in [([1280, 720], 2), ([480, 360], 1)] {
+        let mut player = Player::at_size(size, block);
+        player.see(&json!({}), 0.2);
+        let mut told = Game::new();
+        told.apply_server_packet(decode_packet(&hello).unwrap());
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(size[0] as f32, size[1] as f32) / scale as f32,
+        );
+        for (name, survival, tab, column) in [
+            ("stone", false, 0, 3),
+            ("plants", false, 4, 14),
+            ("combat", false, 7, 5),
+            ("search", false, 9, 11),
+            ("survival", true, 0, 12),
+        ] {
+            let hud = &mut told.hud;
+            let mut slots = vec![None; 39];
+            for (i, number) in [0_u16, 20, 40, 95, 120, 200, 260].into_iter().enumerate() {
+                slots[i] = Some((number, if number < 16 { 1 } else { 128 }));
+                slots[9 + i * 2] = Some((number + 30, 7 + 13 * i as u16));
+            }
+            slots[36] = Some((13, 1));
+            hud.set_slots(&slots);
+            hud.survival = survival;
+            hud.screen = hud::Screen::Inventory;
+            hud.picker.open = tab;
+            let layout = Layout::new(screen, (!survival).then_some(hud.picker.tabs.len()));
+            let panel = if survival { layout.pack } else { layout.picker };
+            let mut events = vec![];
+            if name == "search" {
+                events.push(egui::Event::Text("oak".into()));
+            }
+            events.push(egui::Event::PointerMoved(
+                Layout::cell(panel, column).center(),
+            ));
+            let (view, feel, (characters, seen)) = player.game.look(0.);
+            let frame =
+                overlay::Frame::with_events(&mut told.hud, size.map(|side| side as u32), events);
+            save(
+                &format!("inventory-{name}-{}.png", size[0]),
+                size,
+                &player.draw(&view, &feel, &characters, seen, frame),
+            );
+        }
+    }
 }
 
 #[test]

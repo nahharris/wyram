@@ -98,6 +98,9 @@ defmodule Wyram.Plugin.Content do
   defp valid_data?(:item, data, id),
     do: Schema.complete?(data, Item) and Item.validate(data) == :ok and data.id == id
 
+  defp valid_data?(:tab, data, id),
+    do: Schema.complete?(data, Item.Tab) and Item.Tab.validate(data) == :ok and data.id == id
+
   defp valid_data?(:character, data, id),
     do: Schema.complete?(data, Definition) and Definition.valid?(data) and data.id == id
 
@@ -114,7 +117,7 @@ defmodule Wyram.Plugin.Content do
   defp fields?(_value, _fields), do: false
 
   defp bindings_valid?(kind, _data, references)
-       when kind in [:model, :pose, :projectile, :shaping],
+       when kind in [:model, :pose, :projectile, :shaping, :tab],
        do: references == []
 
   defp bindings_valid?(:biome, data, references) do

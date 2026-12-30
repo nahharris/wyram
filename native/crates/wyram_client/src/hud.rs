@@ -10,6 +10,9 @@ use crate::pixel;
 use crate::rings;
 use crate::settings::{self, Settings};
 
+#[path = "inventory.rs"]
+pub mod inventory;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Screen {
     #[default]
@@ -124,6 +127,9 @@ pub struct Hud {
     pub navigation: crate::navigation::Navigation,
     /// Every item of the game.
     pub items: Vec<Entry>,
+    pub picker: inventory::Picker,
+    /// The name of what is under the mouse in the inventory, and a second line.
+    tip: std::cell::RefCell<Option<(String, String)>>,
     pub crosshair: bool,
     /// How much of a full draw a bow or an arm has.
     pub draw: Option<f32>,
@@ -302,6 +308,12 @@ impl Hud {
 
     /// Handles a key for the interface. Other keys belong to the game while playing.
     pub fn press(&mut self, key: KeyCode) {
+        let before = self.screen;
+        // Every other key writes in the search.
+        let searching = !self.survival && self.picker.searches();
+        if before == Screen::Inventory && searching && key != KeyCode::Escape {
+            return;
+        }
         if key == KeyCode::F1 && self.screen == Screen::Play {
             self.hidden = !self.hidden;
         }
@@ -327,6 +339,9 @@ impl Hud {
             (KeyCode::KeyB, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
+        if self.screen == Screen::Inventory && before != Screen::Inventory {
+            self.picker.show();
+        }
         if matches!(self.screen, Screen::Play | Screen::Inventory)
             && let Some(slot) = DIGITS.iter().position(|digit| *digit == key)
         {
@@ -462,10 +477,11 @@ impl Hud {
             }
             Screen::Map => self.navigation.draw(ui, screen, &self.settings, true),
             Screen::Inventory => {
-                self.draw_inventory(ui, screen);
+                self.draw_inventory(ui, screen, seconds.is_some());
                 self.draw_hotbar(ui, screen);
                 self.draw_gadgets(ui, screen);
                 self.draw_dragged(ui);
+                self.draw_tip(ui, screen);
             }
             Screen::Menu => self.draw_menu(ui),
             Screen::Settings => self.draw_settings(ui),
@@ -733,10 +749,12 @@ impl Hud {
         let stack = self.stack(slot);
         let entry = stack.and_then(|stack| self.entry(stack.item));
         pixel::slot(painter, rect, entry.map(|entry| &entry.icon), hovered);
+        if let Some(entry) = entry.filter(|_| hovered) {
+            self.tip.replace(Some((entry.label(), String::new())));
+        }
         if let Some(Stack { amount: 2.., .. }) = stack {
-            let amount = stack.map_or(0, |stack| stack.amount).to_string();
-            let place = rect.right_bottom() - vec2(2., 0.);
-            pixel::text(painter, place, Align2::RIGHT_BOTTOM, &amount, pixel::TEXT);
+            let amount = stack.map_or(0, |stack| stack.amount);
+            pixel::amount(painter, rect.max - Vec2::splat(3.), amount);
         }
         entry
     }
@@ -769,78 +787,6 @@ impl Hud {
         self.hotbar.triggered |= slot < SLOTS;
         let item = Some(item.number);
         self.asks.push(Ask::Take { item, slot });
-    }
-
-    /// The 27 slots that are not at hand, in three rows.
-    fn draw_pack(&mut self, ui: &mut Ui) {
-        const COLUMNS: usize = 9;
-        // Neighbours share their outline.
-        let step = pixel::SLOT - 1.;
-        let rows = PACK / COLUMNS;
-        let size = vec2(COLUMNS as f32, rows as f32) * step + Vec2::splat(1.);
-        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y), Sense::hover());
-        let corner = (row.center() - size / 2.).round();
-        for i in 0..PACK {
-            let cell = vec2((i % COLUMNS) as f32, (i / COLUMNS) as f32) * step;
-            let rect = Rect::from_min_size(corner + cell, Vec2::splat(pixel::SLOT));
-            let id = ui.scope_id().with(("pack", i));
-            let response = ui.interact(rect, id, Sense::click_and_drag());
-            let hovered = response.contains_pointer();
-            self.draw_slot(ui.painter(), rect, SLOTS + i, hovered);
-            self.change_slot(SLOTS + i, &response);
-        }
-    }
-
-    fn draw_inventory(&mut self, ui: &mut Ui, screen: Rect) {
-        const COLUMNS: usize = 3;
-        const CELL: Vec2 = vec2(123.0, pixel::SLOT);
-        let mut chosen = None;
-        let width = COLUMNS as f32 * (CELL.x + 2.0);
-        pixel::panel(ui, "inventory", "Inventory", width, |ui| {
-            self.draw_pack(ui);
-            if self.survival {
-                pixel::note(ui, "Drag a stack to move it.", pixel::QUIET);
-                return;
-            }
-            let number = self.hotbar.selected + 1;
-            let hint = format!("Click one to put it in slot {number}, or drag it to any slot.");
-            pixel::note(ui, &hint, pixel::QUIET);
-            let hint = "Gadgets go to the slots on the right. Right-click a slot to empty it.";
-            pixel::note(ui, hint, pixel::QUIET);
-            ui.add_space(4.0);
-            egui::ScrollArea::vertical()
-                .max_height(screen.height() - 220.0)
-                .show(ui, |ui| {
-                    for row in self.items.chunks(COLUMNS) {
-                        ui.horizontal(|ui| {
-                            for entry in row {
-                                let (rect, response) =
-                                    ui.allocate_exact_size(CELL, Sense::click_and_drag());
-                                let icon = Rect::from_min_size(rect.min, Vec2::splat(pixel::SLOT));
-                                let hovered = response.hovered();
-                                pixel::slot(ui.painter(), icon, Some(&entry.icon), hovered);
-                                let color = if hovered { pixel::ACCENT } else { pixel::TEXT };
-                                let place = icon.right_center() + vec2(4.0, 0.0);
-                                let painter = ui.painter().with_clip_rect(rect);
-                                let label = entry.label();
-                                pixel::text(&painter, place, Align2::LEFT_CENTER, &label, color);
-                                response.dnd_set_drag_payload(Drag::Item(entry.item));
-                                if response.clicked() {
-                                    chosen = Some(entry.item);
-                                }
-                            }
-                        });
-                    }
-                });
-        });
-        let Some(item) = chosen else {
-            return;
-        };
-        if item.fits_the_hand() {
-            self.take(item, self.hotbar.selected);
-        } else if !self.gadgets.wears(item) {
-            self.take(item, FIRST_GADGET + self.gadgets.next());
-        }
     }
 
     fn draw_dragged(&self, ui: &Ui) {

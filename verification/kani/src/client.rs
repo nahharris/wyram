@@ -1,7 +1,7 @@
 //! The rules of the client for keys, prediction and camera effects.
 use crate::double_tap::DoubleTap;
 use crate::effects::{Effects, Feel};
-use crate::hotbar::{Hotbar, Item, SLOTS, Stack};
+use crate::hotbar::{Hotbar, Item, SLOTS, Stack, last_row};
 use crate::replica::{Action, Replica, Snapshot};
 use crate::world::VoxelWorld;
 use glam::Vec3;
@@ -110,6 +110,21 @@ fn every_item_has_a_slot_where_it_belongs() {
     kani::cover!(!places && !strikes && !worn, "an item without a trait");
     kani::cover!(places && worn, "a block that can be worn");
     kani::cover!(!item.fits_the_hand(), "an item that is only worn");
+}
+
+/// Every place in the item picker can be scrolled to, and not past the end.
+#[kani::proof]
+fn every_item_can_be_scrolled_to() {
+    const COLUMNS: usize = 9;
+    let items = usize::from(kani::any::<u16>());
+    let item: usize = kani::any();
+    let rows = usize::from(kani::any::<u8>());
+    kani::assume(item < items && rows > 0);
+    let last = last_row(items, COLUMNS, rows);
+    let end = (last + rows) * COLUMNS;
+    assert!(item < end, "an item that no row shows");
+    assert!(last == 0 || end < items + COLUMNS, "an empty row at the end");
+    kani::cover!(last > 0 && item >= last * COLUMNS, "seen only at the end");
 }
 
 /// One input between HUD frames, including a second input before the first is drawn.

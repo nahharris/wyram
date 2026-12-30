@@ -74,6 +74,11 @@ impl Hotbar {
     }
 }
 
+/// The first row of a list when it is scrolled to its end, with this many rows of the screen.
+pub fn last_row(items: usize, columns: usize, rows: usize) -> usize {
+    items.div_ceil(columns).saturating_sub(rows)
+}
+
 /// Turns wheel movement into whole steps, also for wheels that report small parts.
 #[derive(Default)]
 pub struct Wheel(f32);

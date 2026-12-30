@@ -184,6 +184,8 @@ enum ServerPacket {
         /// The place in this list is the number of an item.
         #[serde(default)]
         items: Vec<ToldItem>,
+        #[serde(default)]
+        tabs: Vec<hud::inventory::Tab>,
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
@@ -1410,6 +1412,7 @@ impl Game {
                 connecting,
                 refusing_hooks,
                 items,
+                tabs,
                 characters,
                 models,
                 poses,
@@ -1487,6 +1490,7 @@ impl Game {
                 };
                 self.hud
                     .set_items((0..).zip(items).filter_map(entry).collect());
+                self.hud.picker = hud::inventory::Picker::new(tabs);
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();

@@ -12,6 +12,8 @@ use egui::{
 
 pub const TEXT: Color32 = Color32::from_rgb(240, 240, 232);
 pub const QUIET: Color32 = Color32::from_rgb(176, 178, 180);
+/// For less important words in a tip.
+pub const BLUE: Color32 = Color32::from_rgb(134, 170, 240);
 pub const ACCENT: Color32 = Color32::from_rgb(255, 214, 102);
 const SHADOW: Color32 = Color32::from_rgb(24, 25, 30);
 
@@ -48,6 +50,23 @@ const HOLE_HOVERED: Shades = Shades([
     Color32::from_rgb(62, 66, 77),
     Color32::from_rgb(28, 29, 35),
     Color32::from_rgb(76, 80, 91),
+]);
+
+/// Behind the window.
+const TAB: Shades = Shades([
+    Color32::from_rgb(42, 44, 52),
+    Color32::from_rgb(62, 65, 75),
+    Color32::from_rgb(33, 35, 41),
+]);
+const TAB_HOVERED: Shades = Shades([
+    Color32::from_rgb(52, 55, 64),
+    Color32::from_rgb(82, 86, 98),
+    Color32::from_rgb(40, 42, 49),
+]);
+const TIP: Shades = Shades([
+    Color32::from_rgb(27, 27, 38),
+    Color32::from_rgb(82, 84, 122),
+    Color32::from_rgb(58, 58, 92),
 ]);
 
 /// Height of one line of text, without room for more around it.
@@ -275,12 +294,144 @@ pub fn slider(
     if at == before { value } else { low + at * step }
 }
 
+/// A window at a known place.
+pub fn window(painter: &Painter, rect: Rect) {
+    painter.add(raised(rect, PANEL, SHADOW));
+}
+
+/// A tab on the upper edge of a window, which it overlaps by two lines. An open one is part of the window.
+pub fn tab(painter: &Painter, rect: Rect, open: bool, hovered: bool) {
+    let colors = match (open, hovered) {
+        (true, _) => PANEL,
+        (_, true) => TAB_HOVERED,
+        _ => TAB,
+    };
+    painter.add(raised(rect, colors, SHADOW));
+    if open {
+        let Shades([face, light, shade]) = PANEL;
+        let seam = |left: f32, right: f32, color| {
+            let from = pos2(rect.left() + left, rect.bottom() - 2.);
+            let to = pos2(rect.right() - right, rect.bottom() + 1.);
+            fill(painter, Rect::from_min_max(from, to), color);
+        };
+        seam(2., 2., face);
+        seam(1., rect.width() - 2., light);
+        seam(rect.width() - 2., 1., shade);
+    }
+}
+
+/// A sunken field with what the player typed and a line where it goes on.
+pub fn field(painter: &Painter, rect: Rect, typed: &str) {
+    painter.add(raised(rect, HOLE, SHADOW));
+    let galley = layout(painter, typed, 1., f32::INFINITY, TEXT);
+    let room = rect.shrink2(vec2(4., 1.));
+    // The end shows if not all of it fits.
+    let left = room.left().min(room.right() - 2. - galley.size().x);
+    let end = left + galley.size().x;
+    let place = pos2(left, rect.center().y - galley.size().y / 2.);
+    let inside = painter.with_clip_rect(room);
+    paint_text(&inside, place, galley, 1.);
+    let line = Rect::from_center_size(pos2(end + 1., rect.center().y), vec2(1., 10.));
+    fill(painter, line, TEXT);
+}
+
+pub fn scroll_bar(painter: &Painter, track: Rect, handle: Rect, hovered: bool) {
+    painter.add(raised(track, HOLE, SHADOW));
+    let colors = if hovered { BUTTON_HOVERED } else { BUTTON };
+    painter.add(raised(handle, colors, SHADOW));
+}
+
+/// A glass with a handle, as large as an icon.
+pub fn magnifier(painter: &Painter, center: Pos2) {
+    const ROWS: [&str; 12] = [
+        "...####.....",
+        "..#oooo#....",
+        ".#o++ooo#...",
+        ".#o+oooo#...",
+        ".#oooooo#...",
+        ".#oooooo#...",
+        "..#oooo#....",
+        "...#####....",
+        "......=##...",
+        ".......=##..",
+        "........=##.",
+        ".........=#.",
+    ];
+    let corner = center.round() - Vec2::splat(6.);
+    for (y, row) in ROWS.iter().enumerate() {
+        for (x, letter) in row.chars().enumerate() {
+            let color = match letter {
+                '#' => Color32::from_rgb(214, 218, 226),
+                'o' => Color32::from_rgb(96, 142, 176),
+                '+' => Color32::from_rgb(196, 226, 240),
+                '=' => Color32::from_rgb(140, 100, 62),
+                _ => continue,
+            };
+            let place = corner + vec2(x as f32, y as f32);
+            fill(painter, Rect::from_min_size(place, Vec2::splat(1.)), color);
+        }
+    }
+}
+
+/// A small box beside the mouse, inside of the screen. Empty lines are left out.
+pub fn tip(painter: &Painter, at: Pos2, screen: Rect, lines: &[(String, Color32)]) {
+    let lines = lines.iter().filter(|(line, _)| !line.is_empty());
+    let galleys: Vec<_> = lines
+        .map(|(line, color)| layout(painter, line, 1., f32::INFINITY, *color))
+        .collect();
+    let width = galleys.iter().map(|g| g.size().x).fold(0., f32::max).ceil();
+    let size = vec2(width + 10., galleys.len() as f32 * LINE + 4.);
+    let corner = at + vec2(10., -size.y / 2. - 8.);
+    let corner = corner.min(screen.max - size).max(screen.min).round();
+    let rect = Rect::from_min_size(corner, size);
+    painter.add(raised(rect, TIP, SHADOW));
+    for (i, galley) in galleys.into_iter().enumerate() {
+        // A line is higher than what it needs.
+        let place = corner + vec2(5., i as f32 * LINE);
+        paint_text(painter, place, galley, 1.);
+    }
+}
+
 /// A sunken square for one block.
 pub fn slot(painter: &Painter, rect: Rect, block: Option<&Icon>, hovered: bool) {
     let colors = if hovered { HOLE_HOVERED } else { HOLE };
     painter.add(raised(rect, colors, SHADOW));
     if let Some(icon) = block {
         self::icon(painter, rect.center(), icon);
+    }
+}
+
+/// A number in small digits with a dark edge, which leave most of an icon free. It ends at this corner.
+pub fn amount(painter: &Painter, corner: Pos2, number: u16) {
+    // Five rows of three squares for each digit.
+    const DIGITS: [u16; 10] = [
+        0b111_101_101_101_111,
+        0b010_110_010_010_111,
+        0b111_001_111_100_111,
+        0b111_001_111_001_111,
+        0b101_101_111_001_001,
+        0b111_100_111_001_111,
+        0b111_100_111_101_111,
+        0b111_001_001_010_010,
+        0b111_101_111_101_111,
+        0b111_101_111_001_111,
+    ];
+    let text = number.to_string();
+    let corner = corner.round() - vec2(4. * text.len() as f32 - 1., 5.);
+    let squares: Vec<Pos2> = text
+        .bytes()
+        .enumerate()
+        .flat_map(|(i, digit)| {
+            let rows = DIGITS[usize::from(digit - b'0')];
+            let set = (0..15).filter(move |at| rows >> (14 - at) & 1 == 1);
+            set.map(move |at| corner + vec2((4 * i + at % 3) as f32, (at / 3) as f32))
+        })
+        .collect();
+    for (grow, color) in [(1., SHADOW), (0., Color32::WHITE)] {
+        for place in &squares {
+            let rect = Rect::from_min_size(*place, Vec2::splat(1.)).expand(grow);
+            fill(painter, rect, color);
+        }
     }
 }
 

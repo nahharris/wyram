@@ -104,6 +104,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
 | `:gadget` | `defgadget` | `Wyram.Character.Gadget`, the [abilities](#gadgets) that it gives and its look |
 | `:item` | `defitem` | `Wyram.Item`, something to [carry](#items) and its traits |
+| `:tab` | `deftab` | `Wyram.Item.Tab`, a [tab](#tabs-of-the-item-picker) of the item picker |
 | `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
@@ -729,6 +730,25 @@ end
 - An item with the ID of a block, a weapon or a gadget of your plugin takes the place of the one that it has by itself. It then needs the trait that names it. A block and a weapon with the same ID don't compile, because they would be two items of one name.
 - Any item can lie in the hotbar and the pack. A gadget slot takes only one that is worn.
 - `Wyram.Inventory` is what a creature carries: nine slots of the hotbar, 27 of the pack and three for gadgets. The engine owns the one of the player and saves it with the world, and Creative and Survival share it. In Survival a placed block costs one piece. In Creative it costs none, and any item can be taken.
+
+##### Tabs of the item picker
+
+In Creative the item picker sorts all items into tabs. A plugin can add its own:
+
+```elixir
+defmodule Forest.Tabs do
+  use Wyram.Plugin.Catalog, kind: :tab
+
+  deftab Undergrowth do
+    %{title: "Undergrowth", items: ["moss", "*_fern", "wyram:bracken"], shows: "moss"}
+  end
+end
+```
+
+- `items` are names, and the tab has them in this order. A `*` stands for anything. A name without a plugin is of your own. Names that nothing has are left out, and so is a tab without items.
+- `shows` names the item whose picture is on the tab. Without it that is the first one.
+- `order` is a whole number, 0 by default. Tabs with a smaller one come first.
+- An item can be in several tabs. One that is in none goes to Combat, Gadgets, Blocks or Other, depending on its traits, so you don't need tabs at all.
 
 #### Projectiles
 

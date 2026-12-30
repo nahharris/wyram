@@ -59,6 +59,7 @@ defmodule Wyram.Engine.PluginCatalog do
          weapons: weapons(content),
          gadgets: gadgets(content),
          items: items,
+         tabs: Item.Tab.fill(for(%{kind: :tab, data: tab} <- content, do: tab), items),
          projectiles: for(%{kind: :projectile, data: projectile} <- content, do: projectile),
          package_order: graph.order,
          versions:
