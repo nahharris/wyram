@@ -10,6 +10,7 @@
 unread = [
   ".agents/",
   ".editorconfig",
+  ".github/actions/close-proofs/",
   ".github/ci/",
   ".github/workflows/proofs.yml",
   ".github/workflows/web.yml",
@@ -23,7 +24,7 @@ unread = [
 ]
 
 [shared]
-every = [".gitattributes"]
+every = [".gitattributes", ".github/actions/record/"]
 proving = [
   "@every",
   ".github/actions/prove/",

@@ -1,0 +1,25 @@
+name: Record
+description: Keeps a passing result under the fingerprint of the files that the check read.
+inputs:
+  name:
+    description: passed-CHECK-FINGERPRINT or complete-COMMIT
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        FILE: ${{ runner.temp }}/${{ inputs.name }}.txt
+      run: |
+        if [[ ! $NAME =~ ^(passed-[a-z-]+-[0-9a-f]{64}|complete-[0-9a-f]{40})$ ]]; then
+          echo "Not a result: $NAME" >&2
+          exit 1
+        fi
+        echo "$GITHUB_SHA $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$FILE"
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ runner.temp }}/${{ inputs.name }}.txt
+        if-no-files-found: error
+        overwrite: true
