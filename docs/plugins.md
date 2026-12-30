@@ -103,6 +103,7 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
 | `:gadget` | `defgadget` | `Wyram.Character.Gadget`, the [abilities](#gadgets) that it gives and its look |
+| `:item` | `defitem` | `Wyram.Item`, something to [carry](#items) and its traits |
 | `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
@@ -699,6 +700,34 @@ end
 - `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.
 - Strikes, shots and gadgets take turns with the arms. An ability of your own asks `turn.creature.combat.arms`, which says whether a `:weapon` or a `:gadget` used them in the last step.
 - A creature that decides for itself needs no gadget: list the ability in its `abilities`, and set `gadget` and `gadget_request` in `decide/1`.
+
+#### Items
+
+An item is a kind of thing that a player carries. It has a look, a stack size and traits, which say what it can do. Every block, weapon and gadget is an item already, so you only declare one for something else, or to change it:
+
+```elixir
+defmodule Forest.Items do
+  use Wyram.Plugin.Catalog, kind: :item
+  alias Wyram.Item.{Places, Worn}
+
+  # In a gadget slot it is a vine to swing on. In the hand it is planted.
+  defitem Creeper do
+    %{stack: 16, traits: [%Places{block: Forest.Blocks.Moss}, %Worn{gadget: Forest.Gadgets.Vine}]}
+  end
+end
+```
+
+| Trait | Setting | Says |
+| --- | --- | --- |
+| `Wyram.Item.Places` | `block:` | Which block it becomes |
+| `Wyram.Item.Strikes` | `weapon:` | Which [weapon](#weapons-and-fighting-styles) it is in the hand |
+| `Wyram.Item.Worn` | `gadget:` | Which [gadget](#gadgets) it is in a gadget slot |
+
+- `stack` is how many pieces fit in one slot, from 1 to 128. Without it that is 128, or 1 for an item that strikes or is worn. The inventory doesn't count pieces yet.
+- `look` is a `Wyram.Block.Icon`, drawn like the [icon of a block](#textures). Without it the item looks like its weapon, its gadget or its block, in this order. An item without a trait needs a look.
+- An item has each trait at most once. `Places` and `Strikes` don't go together, because both use the right button.
+- An item with the ID of a block, a weapon or a gadget of your plugin takes the place of the one that it has by itself. It then needs the trait that names it. A block and a weapon with the same ID don't compile, because they would be two items of one name.
+- An item goes into the hotbar unless it can only be worn.
 
 #### Projectiles
 

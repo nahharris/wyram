@@ -4,6 +4,7 @@ defmodule Wyram.Engine.ClientPort do
   alias Wyram.Character.{Gadget, Weapon}
   alias Wyram.Engine.Play, warn: false
   alias Wyram.Engine.Trace, warn: false
+  alias Wyram.Item
   require Logger
 
   alias Wyram.Engine.{
@@ -46,9 +47,10 @@ defmodule Wyram.Engine.ClientPort do
   @doc "The first packet of a session: the blocks, the characters and how far land reaches."
   @spec hello(map()) :: map()
   def hello(distant) do
+    {weapons, gadgets} = {PluginManager.weapons(), PluginManager.gadgets()}
+
     %{
       type: "hello",
-      blocks: PluginManager.blocks(),
       colors: PluginManager.block_colors(),
       textures: PluginManager.block_textures(),
       icons: PluginManager.block_icons(),
@@ -56,17 +58,30 @@ defmodule Wyram.Engine.ClientPort do
       noncolliding: PluginManager.noncolliding(),
       connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
       refusing_hooks: PluginManager.refusing_hooks(),
-      placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
       world_start: Characters.world_start(),
       distant: distant,
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),
-      weapons: Enum.map(PluginManager.weapons(), &Weapon.to_wire/1),
-      gadgets: Enum.map(PluginManager.gadgets(), &Gadget.to_wire/1),
+      weapons: Enum.map(weapons, &Weapon.to_wire/1),
+      gadgets: Enum.map(gadgets, &Gadget.to_wire/1),
+      items: items(weapons, gadgets),
       projectiles: Enum.map(PluginManager.projectiles(), &Map.take(&1, [:id, :boxes, :spin])),
       notices: WorldSave.notices(PluginManager.world())
     }
+  end
+
+  # The client knows blocks, weapons and gadgets by number.
+  defp items(weapons, gadgets) do
+    places = fn all -> Map.new(Enum.with_index(all), fn {%{id: id}, place} -> {id, place} end) end
+
+    numbers = %{
+      block: PluginManager.placeable(),
+      weapon: places.(weapons),
+      gadget: places.(gadgets)
+    }
+
+    Enum.map(PluginManager.items(), &Item.to_wire(&1, numbers))
   end
 
   @spec await_exit() :: {:ok, non_neg_integer()} | {:error, :client_unavailable}

@@ -194,7 +194,10 @@ fn before_a_block(game: &mut Game) {
     bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
     let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
     game.world.receive_chunk([0, 0, 0], 1, &bytes);
-    game.hud.hotbar.fill([1].into_iter());
+    game.hud.hotbar.slots[0] = Some(crate::hotbar::Item {
+        places: Some(1),
+        ..Default::default()
+    });
     game.position = glam::Vec3::new(8.5, 3.5, 8.5);
     (game.yaw, game.pitch) = (0., 0.);
 }

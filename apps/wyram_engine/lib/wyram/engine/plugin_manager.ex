@@ -43,6 +43,10 @@ defmodule Wyram.Engine.PluginManager do
                               Wyram.Character.Weapon,
                               Wyram.Character.Gadget,
                               Wyram.Entity.Projectile,
+                              Wyram.Item,
+                              Wyram.Item.Places,
+                              Wyram.Item.Strikes,
+                              Wyram.Item.Worn,
                               Wyram.Engine.PluginCatalog,
                               Wyram.Game.Config,
                               Wyram.WorldGen.Config,
@@ -160,6 +164,9 @@ defmodule Wyram.Engine.PluginManager do
   @doc "Every gadget of the game. A client names one by its place in this list."
   def gadgets(server \\ __MODULE__), do: GenServer.call(server, :gadgets)
 
+  @doc "Every `Wyram.Item` of the game, in the order of the inventory. A client names one by its place in this list."
+  def items(server \\ __MODULE__), do: GenServer.call(server, :items)
+
   @doc "Everything that can be shot or thrown in the game."
   def projectiles(server \\ __MODULE__), do: GenServer.call(server, :projectiles)
 
@@ -214,6 +221,8 @@ defmodule Wyram.Engine.PluginManager do
 
   def handle_call(:weapons, _from, state), do: {:reply, Map.get(state, :weapons, []), state}
   def handle_call(:gadgets, _from, state), do: {:reply, Map.get(state, :gadgets, []), state}
+
+  def handle_call(:items, _from, state), do: {:reply, Map.get(state, :items, []), state}
 
   def handle_call(:projectiles, _from, state),
     do: {:reply, Map.get(state, :projectiles, []), state}

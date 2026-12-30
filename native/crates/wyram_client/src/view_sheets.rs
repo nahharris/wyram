@@ -105,7 +105,9 @@ fn draw_the_gadgets() {
     let weapons = catalog["weapons"].as_array().unwrap().clone();
     for size in [[480, 360], SIZE] {
         let mut player = Player::build(catalog.clone(), block, size);
-        player.game.hud.gadgets.wear(0, 0);
+        let mut worn = player.game.hud.items.iter().map(|entry| entry.item);
+        let first = worn.find(|item| item.worn == Some(0)).unwrap();
+        player.game.hud.gadgets.wear(0, first);
         for (hand, left) in [("right", false), ("left", true)] {
             player.game.hud.settings.left_handed = left;
             for weapon in &weapons {
@@ -214,8 +216,11 @@ fn equip_grass(player: &mut Player) {
         GRASS,
         crate::paint::Piece::new([top, side, bottom], 1., false),
     );
-    player.game.hud.set_blocks(vec![hud::Block {
-        id: GRASS.into(),
+    player.game.hud.set_items(vec![hud::Entry {
+        item: crate::hotbar::Item {
+            places: Some(GRASS),
+            ..Default::default()
+        },
         name: "wyram:forest_loam_grass".into(),
         icon: crate::icon::Icon::enlarged(&top),
     }]);
@@ -392,8 +397,15 @@ impl Player {
         let mut game = Game::new();
         game.graphics = Some(graphics(size));
         let water = json!({"opacity":180,"emissive":false,"height":1.,"liquid":WATER});
+        let named = |list: &str, trait_name: &str| -> Vec<Value> {
+            let all = catalog.get(list).and_then(Value::as_array);
+            let all = all.into_iter().flatten().enumerate();
+            all.map(|(number, one)| json!({"id":one["id"],trait_name:number}))
+                .collect()
+        };
+        let items = [named("weapons", "strikes"), named("gadgets", "worn")].concat();
         let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
-            "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
+            "items":items,"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
             "models":catalog["models"],"poses":catalog["poses"],"characters":[],
             "weapons":catalog.get("weapons").cloned().unwrap_or(json!([])),
@@ -976,7 +988,7 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
             "connecting":[[REED, 8, []], [MUD, 23, []]],
             "colors":{"3":[122,122,120],"7":[250,10,10],"8":[90,70,50]},
             "textures":{"7":{"upright":true,"motion":0.,"top":face,"side":face,"bottom":face}},
-            "placeable":[],"characters":[]});
+            "characters":[]});
         let packet = decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap();
         player.game.apply_server_packet(packet);
         for x in -4..4 {

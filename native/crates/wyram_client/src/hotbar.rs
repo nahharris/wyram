@@ -1,18 +1,27 @@
-//! The blocks and weapons at hand, one of them selected.
+//! The items at hand, one of them selected.
 pub const SLOTS: usize = 9;
 
-/// What a slot can hold, by the number that the engine gave it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Item {
-    Block(u16),
-    Weapon(u16),
-    /// Only fits into the slots of `Gadgets`, and nothing else does.
-    Gadget(u16),
+/// What a slot can hold: the number that the engine gave the item, and for each of its traits the number of
+/// what it names. An item can have any of them together, or none.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Item {
+    pub number: u16,
+    /// The block that it becomes.
+    pub places: Option<u16>,
+    /// The weapon that it is in the hand.
+    pub strikes: Option<u16>,
+    /// The gadget that it is in one of the slots of `Gadgets`.
+    pub worn: Option<u16>,
 }
 
-impl From<u16> for Item {
-    fn from(block: u16) -> Self {
-        Self::Block(block)
+impl Item {
+    /// Whether it goes into the hotbar. Only what does nothing but being worn has no use there.
+    pub fn fits_the_hand(self) -> bool {
+        self.worn.is_none() || self.places.is_some() || self.strikes.is_some()
+    }
+
+    pub fn fits_a_gadget_slot(self) -> bool {
+        self.worn.is_some()
     }
 }
 
@@ -30,17 +39,11 @@ impl Hotbar {
     }
 
     pub fn block(&self) -> Option<u16> {
-        match self.item() {
-            Some(Item::Block(id)) => Some(id),
-            _ => None,
-        }
+        self.item()?.places
     }
 
     pub fn weapon(&self) -> Option<u16> {
-        match self.item() {
-            Some(Item::Weapon(id)) => Some(id),
-            _ => None,
-        }
+        self.item()?.strikes
     }
 
     pub fn select(&mut self, slot: usize) {
@@ -58,10 +61,10 @@ impl Hotbar {
     }
 
     /// Fills the bar with the first of these.
-    pub fn fill(&mut self, items: impl Iterator<Item = impl Into<Item>>) {
+    pub fn fill(&mut self, items: impl Iterator<Item = Item>) {
         self.slots = [None; SLOTS];
         for (slot, item) in self.slots.iter_mut().zip(items) {
-            *slot = Some(item.into());
+            *slot = Some(item);
         }
     }
 }
@@ -86,10 +89,18 @@ impl Wheel {
 mod tests {
     use super::*;
 
+    fn block(id: u16) -> Item {
+        Item {
+            number: id + 100,
+            places: Some(id),
+            ..Item::default()
+        }
+    }
+
     #[test]
     fn selection_wraps_around_and_ignores_missing_slots() {
         let mut bar = Hotbar::default();
-        bar.fill([7u16, 8].into_iter());
+        bar.fill([7, 8].map(block).into_iter());
         assert_eq!(bar.block(), Some(7));
         bar.scroll(1);
         assert_eq!(bar.block(), Some(8));
@@ -102,14 +113,38 @@ mod tests {
     }
 
     #[test]
-    fn a_slot_holds_a_block_or_a_weapon_but_never_both() {
+    fn the_hand_does_what_the_traits_of_its_item_say() {
         let mut bar = Hotbar::default();
-        bar.fill([Item::Block(3), Item::Weapon(3)].into_iter());
+        let weapon = Item {
+            strikes: Some(3),
+            ..Item::default()
+        };
+        bar.fill([block(3), weapon].into_iter());
         assert_eq!((bar.block(), bar.weapon()), (Some(3), None));
         bar.select(1);
         assert_eq!((bar.block(), bar.weapon()), (None, Some(3)));
         bar.select(2);
         assert_eq!((bar.block(), bar.weapon()), (None, None));
+    }
+
+    #[test]
+    fn traits_decide_where_an_item_goes() {
+        let fits = |places, strikes, worn| {
+            let item = Item {
+                number: 5,
+                places,
+                strikes,
+                worn,
+            };
+            (item.fits_the_hand(), item.fits_a_gadget_slot())
+        };
+        // Something without a trait can still be carried.
+        assert_eq!(fits(None, None, None), (true, false));
+        assert_eq!(fits(Some(1), None, None), (true, false));
+        assert_eq!(fits(None, None, Some(1)), (false, true));
+        // A lantern to put down or to wear, and a shield to strike with.
+        assert_eq!(fits(Some(1), None, Some(2)), (true, true));
+        assert_eq!(fits(None, Some(1), Some(2)), (true, true));
     }
 
     #[test]

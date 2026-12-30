@@ -79,6 +79,39 @@ fn only_two_quick_presses_run() {
     kani::cover!(key.held(), "a run");
 }
 
+fn any_item() -> Item {
+    Item {
+        number: kani::any(),
+        places: kani::any(),
+        strikes: kani::any(),
+        worn: kani::any(),
+    }
+}
+
+/// Whatever traits an item has, some slot takes it, and none takes it for nothing.
+#[kani::proof]
+fn every_item_has_a_slot_where_it_belongs() {
+    let item = any_item();
+    let [places, strikes, worn] =
+        [item.places, item.strikes, item.worn].map(|named| named.is_some());
+    assert!(
+        item.fits_the_hand() || item.fits_a_gadget_slot(),
+        "an item that nobody can carry"
+    );
+    assert!(item.fits_a_gadget_slot() == worn, "wrong gadget slot");
+    assert!(
+        !(places || strikes) || item.fits_the_hand(),
+        "nobody can use it"
+    );
+    assert!(
+        places || strikes || !worn || !item.fits_the_hand(),
+        "something that is only worn blocks the hand"
+    );
+    kani::cover!(!places && !strikes && !worn, "an item without a trait");
+    kani::cover!(places && worn, "a block that can be worn");
+    kani::cover!(!item.fits_the_hand(), "an item that is only worn");
+}
+
 /// One input between HUD frames, including a second input before the first is drawn.
 #[kani::proof]
 #[kani::unwind(11)]
@@ -86,16 +119,10 @@ fn carousel_selection_preserves_assignments_and_wraps() {
     assert!(SLOTS == 9);
     let selected: usize = kani::any();
     kani::assume(selected < SLOTS);
-    // Any mix of blocks, weapons and empty slots.
-    let numbers: [Option<u16>; SLOTS] = kani::any();
-    let weapons: [bool; SLOTS] = kani::any();
+    // Any mix of empty slots and items with any traits.
     let mut slots: [Option<Item>; SLOTS] = [None; SLOTS];
     for i in 0..SLOTS {
-        slots[i] = match numbers[i] {
-            Some(id) if weapons[i] => Some(Item::Weapon(id)),
-            Some(id) => Some(Item::Block(id)),
-            None => None,
-        };
+        slots[i] = kani::any::<bool>().then(any_item);
     }
     let triggered: bool = kani::any();
     let mut bar = Hotbar {
@@ -124,14 +151,13 @@ fn carousel_selection_preserves_assignments_and_wraps() {
     };
 
     assert!(bar.selected == expected, "wrong shortcut");
-    let armed = weapons[expected];
-    let held = [
-        numbers[expected].filter(|_| !armed),
-        numbers[expected].filter(|_| armed),
-    ];
+    let held = match slots[expected] {
+        Some(item) => [item.places, item.strikes],
+        None => [None, None],
+    };
     assert!(
         [bar.block(), bar.weapon()] == held,
-        "the hand lagged behind selection, or holds a weapon as a block"
+        "the hand lagged behind selection, or does what its item can't"
     );
     assert!(
         bar.triggered == (triggered || accepted),

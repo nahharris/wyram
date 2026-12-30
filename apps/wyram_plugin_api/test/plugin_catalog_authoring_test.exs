@@ -2,6 +2,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
   use ExUnit.Case, async: false
 
   alias Wyram.Block.{Ref, Submerged}
+  alias Wyram.Item
+  alias Wyram.Item.{Places, Strikes, Worn}
   alias Wyram.Plugin.Compiler
   alias Wyram.WorldGen.{Biome, Feature, Structure}
 
@@ -825,6 +827,138 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
       assert found.code == code
       for message <- messages, do: assert(found.message =~ message)
     end
+  end
+
+  # The item of the guide, with the gadget that it names.
+  defp item_source do
+    guide = File.read!(Path.expand("../../../docs/plugins.md", __DIR__))
+    [_, listing] = Regex.run(~r/```elixir\r?\n(defmodule Forest.Items do.*?)```/s, guide)
+
+    String.replace(
+      gadget_source(),
+      "  catalog Forest.Gadgets\n",
+      "  catalog Forest.Gadgets\n  catalog Forest.Items\n"
+    ) <> "\n" <> String.replace(listing, "\r\n", "\n")
+  end
+
+  test "the item of the guide compiles, and its traits name their declarations" do
+    content = compile_plugin!(item_source()).catalog.content
+    record = Enum.find(content, &(&1.kind == :item))
+
+    assert record.data == %Item{
+             id: "forest:creeper",
+             stack: 16,
+             traits: [%Places{block: "forest:moss"}, %Worn{gadget: "forest:vine"}]
+           }
+
+    assert Enum.map(record.references, &{&1.kind, &1.id}) == [
+             {:block, "forest:moss"},
+             {:gadget, "forest:vine"}
+           ]
+  end
+
+  test "an item can have a look of its own, and needs one without a trait" do
+    look =
+      "look: %Wyram.Block.Icon{palette: %{a: {1, 2, 3}}, " <>
+        "drawing: \"" <> String.duplicate(String.duplicate("a", 16) <> "\\n", 16) <> "\"}"
+
+    traits =
+      "stack: 16, traits: [%Places{block: Forest.Blocks.Moss}, %Worn{gadget: Forest.Gadgets.Vine}]"
+
+    source = item_source()
+    assert source =~ traits
+    content = compile_plugin!(String.replace(source, traits, look)).catalog.content
+    item = Enum.find(content, &(&1.kind == :item)).data
+
+    assert item == %Item{
+             id: "forest:creeper",
+             look: :binary.copy(<<1, 2, 3, 255>>, 256),
+             stack: 128
+           }
+  end
+
+  test "mistakes in an item name it and say what is wrong" do
+    both = "[%Places{block: Forest.Blocks.Moss}, %Worn{gadget: Forest.Gadgets.Vine}]"
+
+    for {from, to, code, messages} <- [
+          {"stack: 16", "stack: 129", :invalid_content_configuration,
+           ["Forest.Items.Creeper", "a whole number from 1 to 128"]},
+          {"stack: 16", "stack: 0", :invalid_content_configuration, ["from 1 to 128"]},
+          {"stack: 16", "stack: 1.5", :invalid_content_configuration, ["from 1 to 128"]},
+          {"stack: 16", "size: 16", :invalid_content_configuration,
+           ["Forest.Items.Creeper", "items have no :size"]},
+          {both, "[%Places{block: Forest.Blocks.Moss}, %Places{block: Forest.Blocks.Moss}]",
+           :invalid_content_configuration, ["Forest.Items.Creeper", "each trait only once"]},
+          {both, "[]", :invalid_content_configuration, ["needs a look"]},
+          {both, "[%Places{}]", :invalid_content_configuration, ["takes only block:"]},
+          {both, "[5]", :invalid_content_configuration, ["5 is not one of Wyram.Item.Strikes"]},
+          {both, "[%Wyram.Ability.Walk{}]", :invalid_content_configuration,
+           ["Wyram.Ability.Walk is not one of"]},
+          {both, "[%Places{block: Forest.Gadgets.Vine}]", :content_reference_kind_mismatch, []},
+          {both, "[%Places{block: Forest.Blocks.Missing}]", :unresolved_content_reference, []},
+          # It would take the vine out of the inventory.
+          {"defitem Creeper do\n    %{stack: 16, traits: #{both}}",
+           "defitem Vine do\n    %{traits: [%Places{block: Forest.Blocks.Moss}]}",
+           :invalid_content_configuration, ["forest:vine is also a gadget"]}
+        ] do
+      source = item_source()
+      assert source =~ from
+      assert {:error, [found]} = compile_plugin(String.replace(source, from, to))
+      assert found.code == code
+      for message <- messages, do: assert(found.message =~ message)
+    end
+
+    # Under the name of its block it stands for that one.
+    assert {:ok, _} =
+             compile_plugin(String.replace(item_source(), "defitem Creeper", "defitem Moss"))
+  end
+
+  test "an item can't both place and strike" do
+    item = %Item{
+      id: "forest:torch",
+      traits: [%Places{block: "forest:moss"}, %Strikes{weapon: "forest:sickle"}]
+    }
+
+    assert {:error, message} = Item.validate(item)
+    assert message =~ "right button"
+    assert :ok = Item.validate(%{item | traits: tl(item.traits)})
+  end
+
+  test "every block, weapon and gadget is an item once, whatever else is declared" do
+    kinds = [weapon: Strikes, gadget: Worn, block: Places]
+
+    # Each name can be that of nothing or of one declaration, with an item of its own or without.
+    names = for {kind, module} <- kinds, own <- [true, false], do: {kind, module, own}
+    targets = for {kind, _, own} <- names, do: {kind, "forest:#{kind}_#{own}"}
+
+    declared =
+      for {kind, module, true} <- names do
+        traits = [struct!(module, [{kind, "forest:#{kind}_true"}])]
+        %Item{id: "forest:#{kind}_true", stack: 7, traits: traits}
+      end
+
+    extra = %Item{id: "forest:bone", look: <<0::8192>>}
+    assert {:ok, items} = Item.complete([extra | declared], Enum.reverse(targets))
+
+    # Weapons first, then gadgets, blocks and the rest, each by name.
+    assert Enum.map(items, & &1.id) == [
+             "forest:weapon_false",
+             "forest:weapon_true",
+             "forest:gadget_false",
+             "forest:gadget_true",
+             "forest:block_false",
+             "forest:block_true",
+             "forest:bone"
+           ]
+
+    assert Enum.map(items, & &1.stack) == [1, 7, 1, 7, 128, 7, 128]
+    assert Enum.flat_map(items, &Item.targets/1) |> Enum.sort() == Enum.sort(targets)
+    assert Enum.all?(items, &(Item.validate(&1) == :ok))
+
+    assert {:error, {"forest:club", message}} =
+             Item.complete([], weapon: "forest:club", block: "forest:club")
+
+    assert message =~ "two items of one name"
   end
 
   # The projectile of the guide beside its other weapon.

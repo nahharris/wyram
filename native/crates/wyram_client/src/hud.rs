@@ -21,15 +21,15 @@ pub enum Screen {
     Controls,
 }
 
-/// Something in the inventory: a block, a weapon or a gadget.
-pub struct Block {
-    pub id: Item,
+/// How an item shows in the inventory.
+pub struct Entry {
+    pub item: Item,
     /// Full name, such as `wyram:stone`.
     pub name: String,
     pub icon: Icon,
 }
 
-impl Block {
+impl Entry {
     fn label(&self) -> String {
         let name = self.name.rsplit(':').next().unwrap_or(&self.name);
         let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
@@ -102,7 +102,8 @@ pub struct Hud {
     pub hotbar: Hotbar,
     pub gadgets: Gadgets,
     pub navigation: crate::navigation::Navigation,
-    pub blocks: Vec<Block>,
+    /// Every item of the game.
+    pub items: Vec<Entry>,
     pub crosshair: bool,
     /// How much of a full draw a bow or an arm has.
     pub draw: Option<f32>,
@@ -233,29 +234,26 @@ impl Hud {
     }
 
     /// Takes the items of a new session, and restores by name what was at hand and worn.
-    pub fn set_blocks(&mut self, blocks: Vec<Block>) {
-        self.blocks = blocks;
+    pub fn set_items(&mut self, items: Vec<Entry>) {
+        self.items = items;
         if self.settings.hotbar.is_empty() {
-            let blocks = self.blocks.iter().map(|block| block.id);
-            self.hotbar
-                .fill(blocks.filter(|id| matches!(id, Item::Block(_))));
+            let items = self.items.iter().map(|entry| entry.item);
+            self.hotbar.fill(items.filter(|item| item.places.is_some()));
         } else {
             for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
                 let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
                 *slot = name.and_then(|name| {
-                    let block = self.blocks.iter().find(|block| block.name == *name);
-                    block.map(|block| block.id)
+                    let entry = self.items.iter().find(|entry| entry.name == *name);
+                    entry.map(|entry| entry.item)
                 });
             }
         }
         for (i, slot) in self.gadgets.slots.iter_mut().enumerate() {
             let name = self.settings.gadgets.get(i).and_then(|name| name.as_ref());
             *slot = name.and_then(|name| {
-                let mut found = self.blocks.iter().filter(|block| block.name == *name);
-                found.find_map(|block| match block.id {
-                    Item::Gadget(id) => Some(id),
-                    _ => None,
-                })
+                let entry = self.items.iter().find(|entry| entry.name == *name);
+                let item = entry.map(|entry| entry.item);
+                item.filter(|item| item.fits_a_gadget_slot())
             });
         }
         self.last_selection = (self.hotbar.selected, self.hotbar.item());
@@ -609,20 +607,20 @@ impl Hud {
             let response = ui.interact(rect, ui.scope_id().with(("slot", i)), sense);
             let selected = i == center;
             let hovered = open && response.contains_pointer();
-            let block = self.hotbar.slots[i].and_then(|id| self.block(id));
-            pixel::slot(&painter, rect, block.map(|b| &b.icon), hovered);
+            let entry = self.hotbar.slots[i].and_then(|item| self.entry(item));
+            pixel::slot(&painter, rect, entry.map(|entry| &entry.icon), hovered);
             let color = if selected { pixel::ACCENT } else { pixel::TEXT };
             let number = (i + 1).to_string();
             let place = rect.left_center() - vec2(4.0, 0.0);
             pixel::text(&painter, place, Align2::RIGHT_CENTER, &number, color);
-            if let Some(block) = block
+            if let Some(entry) = entry
                 && selected
                 && !open
                 && self.label_seconds > 0.
             {
                 painter.multiply_opacity((self.label_seconds / 0.3).min(1.));
                 let place = rect.right_center() + vec2(6.0, 0.0);
-                let label = block.label();
+                let label = entry.label();
                 let mut clip = painter.clip_rect();
                 clip.max.x = screen.center().x - 16.;
                 pixel::text(
@@ -678,7 +676,7 @@ impl Hud {
             };
             let response = ui.interact(rect, ui.scope_id().with(("gadget", i)), sense);
             let hovered = open && response.contains_pointer();
-            let gadget = self.gadgets.slots[i].and_then(|id| self.block(Item::Gadget(id)));
+            let gadget = self.gadgets.slots[i].and_then(|item| self.entry(item));
             pixel::slot(&painter, rect, gadget.map(|gadget| &gadget.icon), hovered);
             let place = rect.right_center() + vec2(4.0, 0.0);
             pixel::text(&painter, place, Align2::LEFT_CENTER, key, pixel::TEXT);
@@ -697,7 +695,7 @@ impl Hud {
             self.gadgets.slots[i] = None;
         }
         match response.dnd_release_payload().as_deref() {
-            Some(Drag::Item(Item::Gadget(id))) => self.gadgets.wear(i, *id),
+            Some(Drag::Item(item)) if item.fits_a_gadget_slot() => self.gadgets.wear(i, *item),
             Some(Drag::Gadget(from)) => self.gadgets.slots.swap(i, *from),
             _ => {}
         }
@@ -719,10 +717,10 @@ impl Hud {
             slots[i] = None;
         }
         match response.dnd_release_payload().as_deref() {
-            // A gadget has slots of its own.
-            Some(Drag::Item(Item::Gadget(_)) | Drag::Gadget(_)) | None => {}
-            Some(Drag::Item(id)) => slots[i] = Some(*id),
+            Some(Drag::Item(item)) if item.fits_the_hand() => slots[i] = Some(*item),
             Some(Drag::Slot(from)) => slots.swap(i, *from),
+            // What is only worn has slots of its own.
+            _ => {}
         }
         if before != *slots {
             self.remember_hotbar();
@@ -748,34 +746,33 @@ impl Hud {
             egui::ScrollArea::vertical()
                 .max_height(screen.height() - 150.0)
                 .show(ui, |ui| {
-                    let offered =
-                        |block: &&Block| !(self.survival && matches!(block.id, Item::Gadget(_)));
-                    let offered: Vec<_> = self.blocks.iter().filter(offered).collect();
+                    let offered = |entry: &&Entry| !self.survival || entry.item.fits_the_hand();
+                    let offered: Vec<_> = self.items.iter().filter(offered).collect();
                     for row in offered.chunks(COLUMNS) {
                         ui.horizontal(|ui| {
-                            for block in row {
+                            for entry in row {
                                 let (rect, response) =
                                     ui.allocate_exact_size(CELL, Sense::click_and_drag());
                                 let icon = Rect::from_min_size(rect.min, Vec2::splat(pixel::SLOT));
                                 let hovered = response.hovered();
-                                pixel::slot(ui.painter(), icon, Some(&block.icon), hovered);
+                                pixel::slot(ui.painter(), icon, Some(&entry.icon), hovered);
                                 let color = if hovered { pixel::ACCENT } else { pixel::TEXT };
                                 let place = icon.right_center() + vec2(4.0, 0.0);
                                 let painter = ui.painter().with_clip_rect(rect);
-                                let label = block.label();
+                                let label = entry.label();
                                 pixel::text(&painter, place, Align2::LEFT_CENTER, &label, color);
-                                response.dnd_set_drag_payload(Drag::Item(block.id));
+                                response.dnd_set_drag_payload(Drag::Item(entry.item));
                                 if response.clicked() {
-                                    chosen = Some(block.id);
+                                    chosen = Some(entry.item);
                                 }
                             }
                         });
                     }
                 });
         });
-        if let Some(Item::Gadget(id)) = chosen {
-            if !self.gadgets.slots.contains(&Some(id)) {
-                self.gadgets.wear(self.gadgets.next(), id);
+        if let Some(gadget) = chosen.filter(|item| !item.fits_the_hand()) {
+            if !self.gadgets.slots.contains(&chosen) {
+                self.gadgets.wear(self.gadgets.next(), gadget);
                 self.remember_gadgets();
             }
         } else if chosen.is_some() {
@@ -788,16 +785,16 @@ impl Hud {
         let Some(drag) = egui::DragAndDrop::payload::<Drag>(ui.ctx()) else {
             return;
         };
-        let id = match *drag {
-            Drag::Item(id) => Some(id),
+        let item = match *drag {
+            Drag::Item(item) => Some(item),
             Drag::Slot(i) => self.hotbar.slots[i],
-            Drag::Gadget(i) => self.gadgets.slots[i].map(Item::Gadget),
+            Drag::Gadget(i) => self.gadgets.slots[i],
         };
-        if let Some(block) = id.and_then(|id| self.block(id))
+        if let Some(entry) = item.and_then(|item| self.entry(item))
             && let Some(at) = ui.ctx().pointer_latest_pos()
         {
             let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("dragged"));
-            pixel::icon(&ui.ctx().layer_painter(layer), at, &block.icon);
+            pixel::icon(&ui.ctx().layer_painter(layer), at, &entry.icon);
         }
     }
 
@@ -996,18 +993,18 @@ impl Hud {
         });
     }
 
-    fn block(&self, id: Item) -> Option<&Block> {
-        self.blocks.iter().find(|block| block.id == id)
+    fn entry(&self, item: Item) -> Option<&Entry> {
+        self.items.iter().find(|entry| entry.item == item)
     }
 
     fn remember_hotbar(&mut self) {
         self.hotbar.triggered = true;
-        let name = |id: &Option<Item>| Some(self.block((*id)?)?.name.clone());
+        let name = |item: &Option<Item>| Some(self.entry((*item)?)?.name.clone());
         self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
     }
 
     fn remember_gadgets(&mut self) {
-        let name = |id: &Option<u16>| Some(self.block(Item::Gadget((*id)?))?.name.clone());
+        let name = |item: &Option<Item>| Some(self.entry((*item)?)?.name.clone());
         self.settings.gadgets = self.gadgets.slots.iter().map(name).collect();
     }
 }
