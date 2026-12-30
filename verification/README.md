@@ -12,9 +12,10 @@ experiments and deliberate failures. The [CI workflow](../.github/workflows/ci.y
 runs the `verification` job on PRs and pushes to `main`. The separate
 [Proofs workflow](../.github/workflows/proofs.yml) checks commits pushed to
 `proofs/**` without requiring a PR. Both use the [same matrix](../.github/workflows/verification-parts.yml).
-One runner checks Lean, Lynx and TLC. The others split the Kani harnesses.
-Each runs `mise run verify <part>` on Ubuntu. Without a part the script runs
-every check. Do not run the task or individual proof
+One runner checks Lean, Lynx and TLC. Five split the Kani harnesses of the
+core and one takes those of the client.
+Each runs `bash verification/verify.sh <part>` on Ubuntu. Without a part the
+script runs every check. Do not run it or individual proof
 tools locally, including in WSL.
 
 The [runner script](verify.sh) downloads checksum-pinned Lean 4.36.0,
@@ -22,18 +23,40 @@ Elixir 1.20.4, OTP 29.1.1 and TLC 1.7.4. It builds Lynx 0.4.0 and installs
 the locked Kani 0.69.0 launcher. The action caches the Lynx build and
 translates fresh game code on each run.
 
+### What CI skips
+
+[checks.toml](../.github/ci/checks.toml) lists the files that each check reads.
+The `plan` job of both workflows looks for a run on any branch of this
+repository where the same files passed the same check. If there is one, the check
+is skipped and the summary of `plan` links that run. The files are the same, so
+the linked run is the evidence for the current revision too. GitHub keeps
+a result for 90 days.
+
+Three proof checks are skipped or run as a whole: `logic` (Lean, Lynx and TLC),
+`kani-core` and `kani-client`.
+
+When a check starts to read another file, add it to the list. Each job checks
+out only its listed files, so a forgotten one usually fails as missing. A search
+over a folder can miss files without failing. List such a folder whole. A file on
+no list counts for every check, which is safe but slow. Put it under `unread`
+only if no check reads it.
+
+Everything runs again each night if main has changed, and whenever CI
+is started by hand. A check that fails there loses its earlier passes.
+
 ### Kani placement and timings
 
 Each Kani runner lists the compiled harnesses and compares their count with the
-source declarations. The six memory-intensive harnesses named in
-[`large`](verify.sh) each keep a runner. The `memory` part was added after three
+declarations in the files that it checked out. The six memory-intensive harnesses named in
+[`large`](verify.sh) run one after another on two runners, so each has the whole
+machine for itself. The `memory` part was added after three
 runners had shut down seconds after `bends_and_blades_share_a_face_and_stay_in_the_square`
 started beside it ([one of them](https://github.com/nahharris/wyram/actions/runs/52003219272/job/160788126297)).
 The logs show no reason, and too little memory is the likely one. The `realms` part
 followed when a runner shut down 45 seconds after `every_realm_leaves_the_others` started
 beside it ([the job](https://github.com/nahharris/wyram/actions/runs/52167509893/job/161314594616)).
 
-For the rest, the runner reads
+The client's harnesses stay together on one runner. For the rest, the runner reads
 [estimated milliseconds](kani-times.tsv) from the checked-out commit. It
 assigns the longest remaining harness to the lightest shard. Ties go to the
 first full name in byte order and the lower shard number.
@@ -100,14 +123,26 @@ Inspect the job log and save the run URL. A newer push to the same branch
 can cancel an earlier run. A cancelled or unavailable check leaves the
 claim open.
 
-For a mutation, commit the break on a disposable branch. Push it to a
+To try only a few proofs, end the message of the pushed commit with a line like
+
+```text
+Proofs: caverns, every_realm_leaves_the_others
+```
+
+One job then runs the harnesses with one of these words in their full names,
+and `logic` stands for Lean, Lynx and TLC. A word that matches no harness fails.
+CI never reuses such a run.
+
+For a mutation, commit the break on a disposable branch and name the proof
+that has to catch it. Push it to a
 separate ref such as `proofs/my-change-broken` and confirm the intended
 assertion fails. Keep the mutation off the feature branch. Rerun the clean
 revision on GitHub, record both links, then delete only your scratch refs.
 
 Run `mise run check` and `mise run test` locally on Windows before publishing.
 Before shipping, confirm both `windows` and `verification` passed for the
-latest PR revision. A proof-only branch does not run the Windows tests.
+latest PR revision. Both accept a check that the plan skipped because its files
+had passed. A proof-only branch does not run the Windows tests.
 
 Use the [project skill and coverage table](../.agents/skills/verify-wyram/SKILL.md)
 to review drift. A green run covers the registered claims only. New work
@@ -404,10 +439,10 @@ runs every case up to a stated size. The coverage table calls it a test.
 
 The runner uses `cargo kani list` to find every harness. It checks the
 count against proof attributes in tracked Rust files under `verification/kani`
-so a missing module declaration fails the run. Each entry in
-`large` in [verify.sh](verify.sh) gets a machine to itself to fit in memory.
+so a missing module declaration fails the run. The entries of
+`large` in [verify.sh](verify.sh) never share a machine with a running proof.
 Update that list when renaming one of those harnesses. The script deals the
-remaining names in sorted order across the other runners, two workers per
+remaining names of the core across three runners, two workers per
 runner. Each part checks its own log for the assigned names, zero failures
 and no missed cover cases. The final `verification` job requires every part
 to pass and checks that each compiled harness ran exactly once.

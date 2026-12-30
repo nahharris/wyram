@@ -13,6 +13,8 @@ Follow `$grill-with-docs` → `$to-spec` → `$to-tickets` → [`$pdd`](.agents/
 
 - Run formal checks **only on GitHub-hosted runners**, including first attempts, model exploration, deliberate mutations and clean reruns. Never run `mise run verify`, Lean, Lynx, TLC or Kani locally, including in WSL.
 - Use the PR's `verification` job. For earlier feedback or a deliberate break, push the commit to a dedicated `proofs/<topic>` branch as described in the [proof guide](verification/README.md). If Actions is unavailable, report the claim as blocked.
+- To try one proof or mutation, end the commit message on that branch with `Proofs: part_of_its_name`. Only the matching proofs run, and the result counts for nothing else.
+- CI skips a check if the files that it reads have already passed it, and links that run in the summary of its `plan` job. That run is the evidence. When a check starts to read another file, add the file to [checks.toml](.github/ci/checks.toml).
 - Before shipping, follow [verify-wyram](.agents/skills/verify-wyram/SKILL.md). Check the latest PR revision and link the runs. Record affected guarantees, assumptions, bounds, implementation tests, the failing mutation and remaining gaps. Explain any behavior outside formal scope. Keep unresolved findings visible.
 - Run `mise run check` and `mise run test` locally before publishing changes. Keep Windows CI green.
 

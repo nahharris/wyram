@@ -11,6 +11,10 @@ Check the final `verification` job and the log for the affected part.
 Lean, Lynx and TLC share one runner. Kani distributes new harnesses
 automatically. The final job checks that every part passed and that each
 compiled harness ran exactly once.
+CI skips a check if its files already passed it. The summary of the `plan`
+job links that run. Cite it as the evidence for the current revision.
+End a commit message on a `proofs/` branch with `Proofs: name, name` to run
+only those proofs, for example for a mutation.
 Follow [the proof guide](../../../verification/README.md) and link the runs for
 the revisions checked. If blocked, leave the claim open. Never fall back to
 local proofs or WSL. Run `mise run check` and `mise run test` on Windows.
