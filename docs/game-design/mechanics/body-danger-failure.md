@@ -4,6 +4,8 @@ Status: The design meeting is closed. What Hannah decided is under Agreed. Every
 
 **Changed since, by the [combat session](decisions.md#combat-design-session-2026-12-26):** being hurt has three steps that slow and weaken a creature, and they add up with being tired (G7). Gear wears out (G10). Text below that says otherwise is older.
 
+**Changed since, by the [survival mechanics session](decisions.md#survival-mechanics-session-2026-12-29):** a bed sets the camp from the start, and there is no key press for it (SV3). The inventory is Minecraft's, with slots and stacks of up to 128. The pack has no volume, a hot bar slot really holds its stack, and there is no table by material (SV12). Text below that says otherwise is older.
+
 This study covers five rows of the [mechanics inventory](../mechanics-inventory.md#3-body-danger-and-failure): health and damage including falls, breath and exposure, harmful contact, death and recovery, and hunger, thirst and temperature. Words follow the [glossary](../../../GLOSSARY.md). Words this study proposes are marked as working names.
 
 Everything below describes progression play. Creative play waives harm, hunger and thirst (Meeting 1).

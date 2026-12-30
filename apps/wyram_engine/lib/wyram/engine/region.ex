@@ -30,7 +30,7 @@ defmodule Wyram.Engine.Region do
   @idle_check_ms 30_000
   @save_ms 1_000
   @retry_ms 5_000
-  @new_save %{chunks: %{}, pending: [], clean: true}
+  @new_save %{chunks: %{}, pending: [], clean: true, receipt: 0}
 
   defmacrop observe(event) do
     if Mix.env() != :prod, do: event
@@ -60,7 +60,11 @@ defmodule Wyram.Engine.Region do
     save = load(path)
 
     state = %{
+      region: region,
       path: path,
+      # The last placed piece of a player that this region knows, and who waits for its save. See `Carried`.
+      receipt: Map.get(save, :receipt, 0),
+      payer: nil,
       dirty: false,
       # What the file says about liquids, and the scheduled or running background save.
       closed: {save.clean, save.pending},
@@ -111,12 +115,23 @@ defmodule Wyram.Engine.Region do
     edit_block(state, key, local, 0, expected)
   end
 
-  defp serve({:set, key, local, id}, state) do
+  # Its owner before this one had blocks that were never saved.
+  defp serve({:set, _, _, _, {_, before, _}}, %{receipt: known} = state) when before > known,
+    do: {:reply, {:error, :blocks_lost}, state}
+
+  defp serve({:set, key, local, id, receipt}, state) do
     if id in state.placeable or id == 0 do
-      edit_block(state, key, local, id)
+      with {:reply, {:ok, revision}, state} <- edit_block(state, key, local, id),
+           do: {:reply, {:ok, revision}, paid(state, receipt)}
     else
       {:reply, {:error, :unknown_block}, state}
     end
+  end
+
+  # The highest receipt here, the highest one on the disk as far as this process knows, and itself.
+  defp serve({:receipts, payer}, state) do
+    saved = if state.dirty or is_struct(state.saving, Task), do: 0, else: state.receipt
+    {:reply, {state.receipt, saved, self()}, %{state | payer: payer}}
   end
 
   defp serve({:read_blocks, entries}, state) do
@@ -157,7 +172,7 @@ defmodule Wyram.Engine.Region do
     state = await_save(state)
 
     if state.dirty do
-      case write(state.path, contents(state, false)) do
+      case write(state, contents(state, false)) do
         :ok -> {:reply, :ok, saved(state)}
         error -> {:reply, error, state}
       end
@@ -204,10 +219,12 @@ defmodule Wyram.Engine.Region do
 
   def handle_info(:save, state) do
     contents = contents(state, false)
+    # The task gets a copy of what it uses, so not all of the terrain twice.
+    target = Map.take(state, [:path, :region, :payer])
 
     task =
       Task.Supervisor.async_nolink(Wyram.Engine.StreamSupervisor, fn ->
-        write(state.path, contents)
+        write(target, contents)
       end)
 
     {:noreply, %{saved(state) | saving: task}}
@@ -231,7 +248,7 @@ defmodule Wyram.Engine.Region do
     contents = contents(state, clean)
 
     if state.dirty or {clean, contents.pending} != state.closed do
-      case write(state.path, contents) do
+      case write(state, contents) do
         :ok -> :ok
         error -> Logger.error("Could not save #{state.path}: #{inspect(error)}")
       end
@@ -262,20 +279,33 @@ defmodule Wyram.Engine.Region do
     %{
       chunks: edited(state),
       pending: state.pending |> Map.keys() |> Enum.sort(),
-      clean: clean
+      clean: clean,
+      receipt: state.receipt
     }
   end
 
   defp edited(state), do: Map.filter(state.chunks, fn {_, chunk} -> chunk.revision > 0 end)
 
-  defp write(path, contents) do
-    observe_save(
-      with(:ok <- World.prepare_save(), do: RegionSave.write(path, contents)),
-      contents
-    )
+  defp write(%{path: path} = target, contents) do
+    result =
+      observe_save(
+        with(:ok <- World.prepare_save(), do: RegionSave.write(path, contents)),
+        contents
+      )
+
+    if result == :ok and target.payer != nil,
+      do: send(target.payer, {:placements_saved, target.region, contents.receipt})
+
+    result
   catch
     :exit, reason -> {:error, reason}
   end
+
+  # The block and its receipt get into the same save.
+  defp paid(state, nil), do: state
+
+  defp paid(state, {receipt, _before, payer}),
+    do: %{state | receipt: max(state.receipt, receipt), payer: payer}
 
   defp mark_dirty(state), do: schedule_save(%{state | dirty: true}, @save_ms)
 

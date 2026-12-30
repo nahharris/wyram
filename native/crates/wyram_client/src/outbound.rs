@@ -179,7 +179,7 @@ mod tests {
             x,
             y: 2,
             z: -3,
-            id: 7,
+            slot: Some(7),
         }
     }
 
@@ -208,7 +208,7 @@ mod tests {
                 kick_request: 0,
                 kicking: false,
                 left_handed: false,
-                weapon: None,
+                slot: 0,
                 cancel_actions: false,
             },
         }
@@ -293,7 +293,7 @@ mod tests {
         for (index, packet) in packets[..EDIT_CAPACITY + 1].iter().enumerate() {
             assert_eq!(packet["type"], "edit");
             assert_eq!(packet["x"], index as i32 - 1);
-            assert_eq!(packet["id"], 7);
+            assert_eq!(packet["slot"], 7);
         }
         assert_eq!(packets.last().unwrap()["type"], "input");
         assert_eq!(

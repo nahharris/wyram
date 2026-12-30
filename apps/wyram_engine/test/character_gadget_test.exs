@@ -4,6 +4,7 @@ defmodule Wyram.Engine.CharacterGadgetTest do
   alias Wyram.Ability.{Bounce, Fly, Hook, Jump, Punch, Walk}
   alias Wyram.Character.{Body, Definition, Gadget, Input, Model, State, Step, Style, Weapon}
   alias Wyram.Engine.Characters
+  alias Wyram.Item
   alias Wyram.TestTerrain
 
   # Shows what it learns about its key.
@@ -165,6 +166,7 @@ defmodule Wyram.Engine.CharacterGadgetTest do
         id: "player",
         model: Model.fallback().id,
         position: {0.5, 0.0, 0.5},
+        inventory: true,
         body: %Body{},
         abilities: [%Walk{}]
       }
@@ -175,6 +177,7 @@ defmodule Wyram.Engine.CharacterGadgetTest do
           tick: false,
           definitions: [definition],
           gadgets: [@bell, @lamp],
+          items: for(%{id: id} <- [@bell, @lamp], do: worn(id)) ++ [worn("test:lost")],
           collision: TestTerrain.build(fn {_, y, _} -> if y < 0, do: :stone end),
           publish: fn _ -> :ok end
         )
@@ -183,7 +186,11 @@ defmodule Wyram.Engine.CharacterGadgetTest do
       %{server: server}
     end
 
-    defp seen(server, sequence, fields) do
+    defp worn(id), do: %Item{id: id, stack: 1, traits: [%Item.Worn{gadget: id}]}
+
+    # Puts items into the three slots by their place in the list, and tells what shows after a step.
+    defp seen(server, sequence, worn, fields \\ %{}) do
+      for {item, slot} <- Enum.zip(worn, 36..38), do: Characters.take(item, slot, server)
       base = %{"sequence" => sequence, "epoch" => Characters.snapshot(server).epoch}
       look = %{"forward" => 0, "right" => 0, "yaw" => 0.0, "pitch" => 0.0}
       keys = %{"running" => false, "jump" => false}
@@ -192,30 +199,25 @@ defmodule Wyram.Engine.CharacterGadgetTest do
       for %{kind: kind} <- Characters.snapshot(server).shown, do: kind
     end
 
-    test "wears what the client selected, also with a menu open or in another place", context do
+    test "wears what is in its slots, also with a menu open or in another place", context do
       %{server: server} = context
-      assert seen(server, 1, %{}) == []
-      assert seen(server, 2, %{"gadget_1_worn" => 1}) == [:lamp]
-      both = %{"gadget_1_worn" => 1, "gadget_3_worn" => 0}
-      assert Enum.sort(seen(server, 3, both)) == [:bell, :lamp]
-      assert Enum.sort(seen(server, 4, Map.put(both, "cancel_actions", true))) == [:bell, :lamp]
+      assert seen(server, 1, []) == []
+      assert seen(server, 2, [1, nil, nil]) == [:lamp]
+      assert Enum.sort(seen(server, 3, [1, nil, 0])) == [:bell, :lamp]
+      assert Enum.sort(seen(server, 4, [], %{"cancel_actions" => true})) == [:bell, :lamp]
       :ok = Characters.teleport(3.5, 1.7, 3.5, 0.0, 0.0, server)
       send(server, :tick)
       assert length(Characters.snapshot(server).shown) == 2
-      # Nobody can name a gadget that doesn't exist.
-      assert seen(server, 5, %{"gadget_1_worn" => 2}) == []
-      assert seen(server, 6, both) != []
-      # A packet that makes no sense changes nothing.
-      assert Enum.sort(seen(server, 7, %{"gadget_1_worn" => -1})) == [:bell, :lamp]
+      # The gadget of an item can be gone.
+      assert seen(server, 5, [2, nil, nil]) == []
     end
 
-    test "wears none in Survival", %{server: server} do
-      worn = %{"gadget_1_worn" => 1}
-      assert seen(server, 1, worn) == [:lamp]
+    test "wears the same in Survival", %{server: server} do
+      assert seen(server, 1, [1, nil, nil]) == [:lamp]
       :ok = Characters.play_mode(:survival, server)
-      assert seen(server, 2, worn) == []
+      assert seen(server, 2, [nil, nil, nil]) == [:lamp]
       :ok = Characters.play_mode(:creative, server)
-      assert seen(server, 3, worn) == [:lamp]
+      assert seen(server, 3, []) == [:lamp]
     end
   end
 

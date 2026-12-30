@@ -4,6 +4,7 @@ defmodule Wyram.Engine.ClientPort do
   alias Wyram.Character.{Gadget, Weapon}
   alias Wyram.Engine.Play, warn: false
   alias Wyram.Engine.Trace, warn: false
+  alias Wyram.Item
   require Logger
 
   alias Wyram.Engine.{
@@ -46,9 +47,10 @@ defmodule Wyram.Engine.ClientPort do
   @doc "The first packet of a session: the blocks, the characters and how far land reaches."
   @spec hello(map()) :: map()
   def hello(distant) do
+    {weapons, gadgets} = {PluginManager.weapons(), PluginManager.gadgets()}
+
     %{
       type: "hello",
-      blocks: PluginManager.blocks(),
       colors: PluginManager.block_colors(),
       textures: PluginManager.block_textures(),
       icons: PluginManager.block_icons(),
@@ -56,17 +58,32 @@ defmodule Wyram.Engine.ClientPort do
       noncolliding: PluginManager.noncolliding(),
       connecting: Enum.map(PluginManager.collision().connecting, &Tuple.to_list/1),
       refusing_hooks: PluginManager.refusing_hooks(),
-      placeable: PluginManager.placeable() |> Enum.sort() |> Enum.map(&elem(&1, 1)),
       characters: Characters.latest(),
       world_start: Characters.world_start(),
       distant: distant,
       models: PluginManager.character_models(),
       poses: PluginManager.character_poses(),
-      weapons: Enum.map(PluginManager.weapons(), &Weapon.to_wire/1),
-      gadgets: Enum.map(PluginManager.gadgets(), &Gadget.to_wire/1),
+      weapons: Enum.map(weapons, &Weapon.to_wire/1),
+      gadgets: Enum.map(gadgets, &Gadget.to_wire/1),
+      items: items(weapons, gadgets),
+      tabs: PluginManager.tabs(),
+      biomes: PluginManager.biome_names(),
       projectiles: Enum.map(PluginManager.projectiles(), &Map.take(&1, [:id, :boxes, :spin])),
       notices: WorldSave.notices(PluginManager.world())
     }
+  end
+
+  # The client knows blocks, weapons and gadgets by number.
+  defp items(weapons, gadgets) do
+    places = fn all -> Map.new(Enum.with_index(all), fn {%{id: id}, place} -> {id, place} end) end
+
+    numbers = %{
+      block: PluginManager.placeable(),
+      weapon: places.(weapons),
+      gadget: places.(gadgets)
+    }
+
+    Enum.map(PluginManager.items(), &Item.to_wire(&1, numbers))
   end
 
   @spec await_exit() :: {:ok, non_neg_integer()} | {:error, :client_unavailable}
@@ -281,7 +298,7 @@ defmodule Wyram.Engine.ClientPort do
 
   def handle_cast(:characters_restarted, state) do
     # The new owner counts from the start.
-    state = %{state | entities: {0, elem(state.entities, 1)}}
+    state = %{state | entities: {0, elem(state.entities, 1)}, inventory: 0}
     if state.port != nil, do: Characters.connect()
     {:noreply, state}
   end
@@ -302,8 +319,9 @@ defmodule Wyram.Engine.ClientPort do
     batch = Characters.latest()
     Characters.acknowledge()
     {entities, state} = entities(state)
+    {inventory, state} = inventory(state)
     packet = %{type: "character_states", characters: for_client(batch)}
-    send_packet(state.port, Map.merge(packet, entities))
+    send_packet(state.port, packet |> Map.merge(entities) |> Map.merge(inventory))
     player = Enum.find(batch, &(&1.id == "player"))
     center = center(player)
     next = if state.center != center, do: stream(state, center), else: state
@@ -319,6 +337,13 @@ defmodule Wyram.Engine.ClientPort do
       {changed, ids, now} ->
         fields = %{entities: changed, gone: known -- ids}
         {fields, %{state | entities: {now, ids}}}
+    end
+  end
+
+  defp inventory(%{inventory: seen} = state) do
+    case Characters.inventory(seen) do
+      nil -> {%{}, state}
+      {slots, now} -> {%{inventory: slots}, %{state | inventory: now}}
     end
   end
 
@@ -354,9 +379,27 @@ defmodule Wyram.Engine.ClientPort do
     if state.center, do: stream(state, state.center), else: state
   end
 
-  defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "id" => id}, state)
-       when is_integer(x) and is_integer(y) and is_integer(z) and is_integer(id) do
-    Characters.edit({x, y, z}, id)
+  # Places what lies in the slot, or breaks the block for nil.
+  defp handle_packet(%{"type" => "edit", "x" => x, "y" => y, "z" => z, "slot" => slot}, state)
+       when is_integer(x) and is_integer(y) and is_integer(z) and
+              (is_nil(slot) or is_integer(slot)) do
+    Characters.edit({x, y, z}, slot)
+    state
+  end
+
+  defp handle_packet(%{"type" => "take", "item" => item, "slot" => slot} = packet, state)
+       when is_nil(item) or is_integer(item) do
+    case packet["amount"] do
+      nil -> Characters.take(item, slot)
+      amount when is_integer(amount) -> Characters.take_amount(item, slot, amount)
+      _ -> :ignore
+    end
+
+    state
+  end
+
+  defp handle_packet(%{"type" => "move", "from" => from, "to" => to} = packet, state) do
+    Characters.move_amount(from, to, packet["amount"])
     state
   end
 
@@ -364,15 +407,15 @@ defmodule Wyram.Engine.ClientPort do
          %{
            "type" => "use_hand",
            "epoch" => epoch,
-           "held" => held,
+           "slot" => slot,
            "yaw" => yaw,
            "pitch" => pitch
          },
          state
        )
-       when is_integer(epoch) and epoch >= 0 and (is_nil(held) or is_integer(held)) and
-              is_number(yaw) and abs(yaw) <= 1000 and is_number(pitch) and abs(pitch) <= 1.55 do
-    Characters.use_hand(epoch, held, {yaw, pitch})
+       when is_integer(epoch) and epoch >= 0 and is_integer(slot) and is_number(yaw) and
+              abs(yaw) <= 1000 and is_number(pitch) and abs(pitch) <= 1.55 do
+    Characters.use_hand(epoch, slot, {yaw, pitch})
     state
   end
 
@@ -442,6 +485,8 @@ defmodule Wyram.Engine.ClientPort do
       player: nil,
       # The revision of the entities that the client has, and their IDs.
       entities: {0, []},
+      # The revision of the inventory that the client has.
+      inventory: 0,
       exit_status: nil,
       exit_waiters: [],
       process_watch: watch,

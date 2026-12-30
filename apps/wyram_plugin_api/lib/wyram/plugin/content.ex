@@ -3,6 +3,7 @@ defmodule Wyram.Plugin.Content do
   alias Wyram.Block.Ref
   alias Wyram.Character.{Definition, Gadget, Model, Pose, Style, Weapon}
   alias Wyram.Entity.Projectile
+  alias Wyram.Item
   alias Wyram.Plugin.{Kind, ModuleName}
   alias Wyram.WorldGen.{Biome, Config, Schema, Terrain}
 
@@ -94,6 +95,12 @@ defmodule Wyram.Plugin.Content do
       Enum.all?(data.boxes, &fields?(&1, [:center, :color, :size]))
   end
 
+  defp valid_data?(:item, data, id),
+    do: Schema.complete?(data, Item) and Item.validate(data) == :ok and data.id == id
+
+  defp valid_data?(:tab, data, id),
+    do: Schema.complete?(data, Item.Tab) and Item.Tab.validate(data) == :ok and data.id == id
+
   defp valid_data?(:character, data, id),
     do: Schema.complete?(data, Definition) and Definition.valid?(data) and data.id == id
 
@@ -110,7 +117,7 @@ defmodule Wyram.Plugin.Content do
   defp fields?(_value, _fields), do: false
 
   defp bindings_valid?(kind, _data, references)
-       when kind in [:model, :pose, :projectile, :shaping],
+       when kind in [:model, :pose, :projectile, :shaping, :tab],
        do: references == []
 
   defp bindings_valid?(:biome, data, references) do
@@ -123,6 +130,9 @@ defmodule Wyram.Plugin.Content do
     Enum.all?(references, &(&1.kind == :pose)) and
       MapSet.new(references, & &1.id) == MapSet.new(Map.values(data.poses))
   end
+
+  defp bindings_valid?(:item, data, references),
+    do: MapSet.new(references, &{&1.kind, &1.id}) == MapSet.new(Item.targets(data))
 
   defp bindings_valid?(:weapon, data, references),
     do:

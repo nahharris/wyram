@@ -207,8 +207,7 @@ The whole set of controls may be redesigned for ergonomics (G1).
 - The controls redesign.
 - What a right tap means for placing blocks. Default: it places, as in H2.
 - Whether a dwarf can drink from aimed water with a weapon in the hand (H4). Until then only an empty hand drinks.
-- What wears out (tools, armor and shields as well as weapons), how fast, and how it is mended.
-- Whether the pack needs a limit on different stacks.
+- How fast armor wears and how gear is mended. Weapons, shields and tools wear ([SV4 and SV10](decisions.md#survival-mechanics-session-2026-12-29)).
 - At how much health each step of being hurt begins, and what the middle step costs.
 
 ### What this changes further down

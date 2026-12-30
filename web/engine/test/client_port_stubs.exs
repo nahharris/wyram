@@ -29,12 +29,12 @@ end
 
 defmodule Wyram.Engine.PluginManager do
   @moduledoc false
-  for name <- ~w(blocks placeable world)a, do: def(unquote(name)(), do: %{})
+  for name <- ~w(blocks placeable world biome_names)a, do: def(unquote(name)(), do: %{})
   def collision, do: %{connecting: []}
 
   for name <-
         ~w(block_colors block_textures block_icons render_descriptors noncolliding
-           refusing_hooks character_models character_poses weapons)a,
+           refusing_hooks character_models character_poses weapons items tabs)a,
       do: def(unquote(name)(), do: [])
 end
 
@@ -60,6 +60,7 @@ defmodule Wyram.Engine.Characters do
   def connect, do: :ok
   def acknowledge, do: :ok
   def input(packet), do: Stage.tell({:input, packet})
-  def use_hand(epoch, held, aim), do: Stage.tell({:use_hand, epoch, held, aim})
+  def inventory(_seen), do: nil
+  def use_hand(epoch, slot, aim), do: Stage.tell({:use_hand, epoch, slot, aim})
   def play_mode(mode), do: Stage.tell({:play_mode, mode})
 end

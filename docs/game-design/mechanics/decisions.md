@@ -1,6 +1,6 @@
 # Decisions of the mechanics design meeting
 
-Hannah's decisions on game mechanics, taken on 2026-12-25 and 2026-12-26, in the order she made them. Ten studies were written beside it, one per group of mechanics, and each lists what is agreed and what is still open:
+Hannah's decisions on game mechanics, taken since 2026-12-25, in the order she made them. Ten studies were written beside it, one per group of mechanics, and each lists what is agreed and what is still open:
 
 - [Collect, carry, make](collect-carry-make.md)
 - [Body, danger and failure](body-danger-failure.md)
@@ -30,6 +30,11 @@ The record is in order of time, so an early answer can be changed by a later one
 
 | Earlier answer | What holds now |
 | --- | --- |
+| Meeting 1, point 5 and its round 2 (9, 34 to 38): the pack is limited by volume, no stack has a limit, a hot bar slot is a shortcut linked to a kind, and the pack screen is a table by material. Q15 and Q16: piles of any amount, and the room left on the pack screen. C7: shortcuts change only by hand. H6: the step key and the row per material. G11: the pack is limited by its volume. | **SV12.** The inventory is Minecraft's, with slots and stacks of up to 128. The step key is open again until there are cuts to step through. |
+| Meeting 1, point 4: the technique decides what a collect gives. | **SV2.** A block names the kind of tool that it needs, and a tool names its kinds. |
+| Meeting 1, point 8: the first slice has a hand-made tool. | **SV1.** No crafting yet. |
+| Q15: X drops one, Ctrl+X all. | **G60 and SV12.** G drops one, and Ctrl+G the stack. |
+| G40 and G51: ammunition never runs out, and Survival has no gadgets. | **SV5 and SV9.** Ammunition is counted, and gadgets come over from Creative with the rest of the inventory. |
 | R11 places a separate held item below the hot bar. | **Survival first pass.** Center the vertical hot bar along the left edge. It is a carousel with the selected shortcut always in the middle. Expand from the middle slot in both directions and collapse back to it. Show the item in the dwarf's main hand, chosen by the player (left or right). There is no held-item HUD component. Hide the empty hand in first person. Dynamic components fade in, expand, collapse and fade out, in that order. |
 | Round 0, point 4: far places catch up by elapsed time. Q24: catch-up by arithmetic. Point 30: a place that was away draws each block's state by chance. Q6: a sleep skips growth and stations. E9: fire boxes work while away. | **X1.** Everything that depends on ticks happens only in loaded terrain. Nothing catches up, and a sleep catches up nothing. |
 | Q6: hunger and thirst jump with a sleep. B4: a sleep by day can cost a whole day of hunger and thirst. B6: health over a sleep moves as awake. | **X4.** A sleep moves the clock and the weather and nothing else. That a dwarf may sleep at any time (B4) still holds. |
@@ -620,3 +625,39 @@ G77. **The view spins with the body.** Settled by Hannah: a strike that takes th
 G78. **Heavy cut of the short sword.** Settled by Hannah: the same cut straight down as the cleave of the greatsword, only weaker. So it now meets who is ahead, in 30 degrees instead of 120. The harm stays at half of the health.
 
 G79. **Second thrust of the spear.** Settled by Hannah: plain, like the first one. It goes a little higher, and nothing turns around the shaft.
+
+## Survival mechanics session (2026-12-29)
+
+Held by question dialog. It settles the inventory, breaking, drops and the rest of the needs. Progression is designed afterwards. "Settled" marks a default that Hannah saw in the summary and approved with it.
+
+SV1. **Scope.** Picked "No crafting yet (Recommended)": recipes, tools and stations wait for the design of progression. Typed: "This is the survival mechanics, it does not mean the survival mode will be fully playable". So no content is added only to make Survival playable.
+
+SV2. **What breaks a block.** Typed: "We shall, similarly to minecraft, let each block define what kind of tool is needed to break it. Those who define no needed tool can be broken by hand. So in the future, stone blocks require pickaxes, wood blocks require axes, etc. And when someone adds a tool, they define what kind (or kinds) of tool it is. Eveyrthing exposed to the modding API".
+    Settled: without the tool that it needs, a block refuses and stays. In Minecraft it would break and drop nothing, but a block is never destroyed for nothing (Meeting 1, point 4).
+
+SV3. **The camp.** Picked "Build a bed now", against the recommendation (a key press on safe ground). A bed sets the camp and sleeps to the morning, at any hour (B4). Without one a dwarf comes back at its original start.
+
+SV4. **Wear.** Picked "Wear now, no repair", against the recommendation (only the data now). What is worn out is gone.
+
+SV5. **Where gear comes from until there is crafting.** Picked "One pack for both modes (Recommended)": as in Minecraft, what is taken in Creative stays when the player switches to Survival, worn gadgets included.
+
+SV6. **Tools.** Picked "Only the plugin rules", against the recommendation (a pickaxe, an axe and a shovel). An example plugin proves the rules. The blocks of Wyram name no tool until progression, so bare hands break all of them, each in its own time.
+
+SV7. **Weapons as tools.** Picked "Only if it declares a kind (Recommended)". The weapons of Wyram declare none, so G20 stands for them.
+
+SV8. **Food.** Picked "Hookberry only", against the recommendation (a few Surface foods). It is carried now, and eaten by holding the right button (G13). Then picked "Berries grow back (Recommended)": picking leaves a bare shrub that bears again in loaded terrain, and breaking the shrub removes it.
+
+SV9. **Ammunition.** Picked "Counted and picked up (Recommended)": a shot spends one, what survives can be picked up, and with none left nothing is shot. Creative stays unlimited.
+
+SV10. **What wears.** Typed: "Weapons, shields and tools. All exposed through the plugin API. We must be sure that we are not hard coding shit into specific items in the rust engine side but turning everything into composable pieces we can reuse for next items". The grappling hook does not wear. What follows is in [ADR 0015](../../adr/0015-items-are-composed-of-traits.md).
+
+SV11. **Water.** Picked "Waterskin now (Recommended)": it is filled at any water and holds one full drink.
+
+SV12. **The inventory.** Asked which of several worn swords a shortcut would use. Typed: "I think we should simplify our inventory to be a carbon copy of minecraft inventory (except stacks should be up to 128 and each item defines it's own stack size)". The reasons and the price are in [ADR 0016](../../adr/0016-the-inventory-is-minecrafts.md).
+    Settled: gear that wears does not stack. These stay different from Minecraft because of earlier decisions: the vertical hot bar, B to open, G to drop, and three gadget slots in place of the off hand. Its 2x2 crafting grid is left out, since there is no crafting grid (Meeting 1, point 6).
+
+SV13. **Later.** Picked "Later, with stations" for storage blocks, against the recommendation (one chest now), and "Its own work later (Recommended)" for armor with its four slots.
+
+SV14. **Drops of creatures.** Settled: a creature declares what it drops when it dies, also by chance (C4).
+
+SV15. **The place of the panels.** Typed on 2026-12-30: "The inventory should always keep its position at the bottom part of the screen. The future craft station UIs will be located in the same place as the creative item picker". So the pack is at the bottom in every way of playing, and what stands above it depends on what was opened. Both bars stay at the edges of the screen with their keys on the inner side, and a setting hides the keys.

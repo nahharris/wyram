@@ -15,6 +15,12 @@ impl Frame {
     /// The interface in a window of this size, for pictures without a window.
     #[cfg(test)]
     pub fn picture(hud: &mut Hud, size: [u32; 2]) -> Self {
+        Self::with_events(hud, size, vec![])
+    }
+
+    /// The same after the player did this.
+    #[cfg(test)]
+    pub fn with_events(hud: &mut Hud, size: [u32; 2], events: Vec<egui::Event>) -> Self {
         let context = pixel::context();
         let scale = scale_for(hud, size) as f32;
         let screen = egui::vec2(size[0] as f32, size[1] as f32) / scale;
@@ -30,6 +36,10 @@ impl Frame {
         // Let a changed shortcut settle at the center before the still picture.
         let mut output = context.run_ui(input.clone(), |ui| hud.draw(ui, Some(1.)));
         input.time = Some(1.);
+        input.events = events;
+        output.append(context.run_ui(input.clone(), |ui| hud.draw(ui, Some(0.))));
+        input.events.clear();
+        // What is under the mouse is known one frame later.
         output.append(context.run_ui(input, |ui| hud.draw(ui, None)));
         Self {
             shapes: context.tessellate(output.shapes, output.pixels_per_point),

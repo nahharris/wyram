@@ -14,8 +14,8 @@ defmodule Wyram.Character.Input do
 
   `gadget_1`, `gadget_2` and `gadget_3` say whether the key of that slot is down, and `gadget_1_request`
   and so on count its presses. `gadget_1_yaw` and `gadget_1_pitch` are the look at the last press, or nil
-  when it is the same as `yaw` and `pitch`. `gadget_1_worn` is the gadget that the owner put there, as its
-  place in the list that the game sends to clients, or nil; see `Wyram.Character.State.wear/2`.
+  when it is the same as `yaw` and `pitch`. Which gadget is in a slot is up to the owner of the creature; see
+  `Wyram.Character.State.wear/2`.
 
   The ability of a gadget doesn't read these. It finds the key of its own slot in `gadget`,
   `gadget_request`, `gadget_yaw` and `gadget_pitch`. An ability that isn't in a slot reads what the input
@@ -29,9 +29,8 @@ defmodule Wyram.Character.Input do
   The other flags say whether their key is down now. A tap that begins and ends between two steps does
   nothing there. `left_handed` says that the main hand is the left one.
 
-  `weapon` is the weapon that the owner selected, as its place in the list that the game sends to clients, or
-  nil for anything else. The owner of the creature decides what it holds; see
-  `Wyram.Character.State.hold/2`.
+  `slot` is the selected one of the nine slots of the hot bar. The owner of the creature knows what lies there
+  and decides what it holds; see `Wyram.Inventory` and `Wyram.Character.State.hold/2`.
   """
 
   # The keys that act once per press. The client counts their presses in the field on the left, so none
@@ -57,10 +56,7 @@ defmodule Wyram.Character.Input do
             right: {0.0, {-1, 1}},
             yaw: {0.0, {-1000, 1000}},
             pitch: {0.0, {-1.55, 1.55}},
-            weapon: {nil, :count},
-            gadget_1_worn: {nil, :count},
-            gadget_2_worn: {nil, :count},
-            gadget_3_worn: {nil, :count}
+            slot: {0, :slot}
           ] ++
             for(
               key <- [:gadget_yaw, :gadget_1_yaw, :gadget_2_yaw, :gadget_3_yaw],
@@ -101,6 +97,7 @@ defmodule Wyram.Character.Input do
         case rule do
           :count when default == nil -> quote(do: non_neg_integer() | nil)
           :count -> quote(do: non_neg_integer())
+          :slot -> quote(do: 0..8)
           :flag -> quote(do: boolean())
           _ when default == nil -> quote(do: number() | nil)
           _ -> quote(do: number())
@@ -121,16 +118,7 @@ defmodule Wyram.Character.Input do
   def idle, do: %__MODULE__{}
 
   # What stays when the player lets go of the controls.
-  @selected [:weapon, :gadget_1_worn, :gadget_2_worn, :gadget_3_worn]
-  @kept [:sequence, :epoch, :yaw, :pitch] ++ @selected
-
-  @doc "What the owner holds and wears, which outlasts a teleport."
-  @spec selected(t()) :: map()
-  def selected(input), do: Map.take(input, @selected)
-
-  @doc "The places of the gadgets in the three slots."
-  @spec worn(t()) :: [non_neg_integer() | nil]
-  def worn(input), do: [input.gadget_1_worn, input.gadget_2_worn, input.gadget_3_worn]
+  @kept [:sequence, :epoch, :yaw, :pitch, :slot]
 
   @doc false
   # The input as the gadget in this slot sees it: with its own key and no other.
@@ -151,7 +139,7 @@ defmodule Wyram.Character.Input do
       }
   end
 
-  @doc "Release all controls while retaining look, weapon, gadgets, epoch, counts and acknowledgement sequence."
+  @doc "Release all controls while retaining look, selected slot, epoch, counts and acknowledgement sequence."
   @spec release(t()) :: t()
   def release(input),
     do:
@@ -245,6 +233,7 @@ defmodule Wyram.Character.Input do
 
   defp allowed?(value, :count), do: is_integer(value) and value >= 0 and value <= @most
   defp allowed?(value, :flag), do: is_boolean(value)
+  defp allowed?(value, :slot), do: is_integer(value) and value in 0..8
 
   defp allowed?(value, {min, max}),
     do: is_number(value) and value >= min and value <= max

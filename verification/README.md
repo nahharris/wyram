@@ -911,6 +911,15 @@ edits only between two steps. So no block ends up in a body. With
 `OwnerDecides = FALSE` the port of the client decides, as it did before, and
 TLC finds a body that moves in between.
 
+[Pieces](tla/Pieces.tla) is about what a placed block costs in Survival. The
+player and a region are saved in files of their own, and the game, the region or
+the owner of the characters can stop between any two steps. The sum of the pieces
+in the slots and in the world must stay the same, in memory and in the files.
+Each of three rules can be turned off, and TLC then finds a piece that is lost or
+doubled: the player is saved first (`PaidFirst`), a region saves its receipt with
+its blocks (`ReceiptsSaved`), and it refuses a payment when it lost the one
+before (`InOrder`).
+
 [Press](tla/Press.tla) follows one jump key through the hook and the jump, which
 both read it in each step, the hook first and both with the same `late`. A plugin
 that lists them otherwise doesn't build. The player, the terrain and the other abilities may do

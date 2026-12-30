@@ -1,9 +1,10 @@
 defmodule Wyram.Plugin.ContentCompiler do
   @moduledoc false
   alias Wyram.Ability
-  alias Wyram.Block.{Ref, Submerged}
+  alias Wyram.Block.{Icon, Ref, Submerged}
   alias Wyram.Character.{Body, Definition, Gadget, Model, Pose, Style, Weapon}
   alias Wyram.Entity.Projectile
+  alias Wyram.Item
   alias Wyram.Plugin.{Content, Diagnostic, Kind}
   alias Wyram.Plugin.DSL.StructLiteral
   alias Wyram.WorldGen.{Air, Biome, Carver, Caverns, Clouds, Config, Cover, Feature, Field}
@@ -40,10 +41,25 @@ defmodule Wyram.Plugin.ContentCompiler do
           state
         end)
 
-      {:ok, state.compiled |> Map.values() |> Enum.sort_by(&{&1.kind, &1.id})}
+      records = state.compiled |> Map.values() |> Enum.sort_by(&{&1.kind, &1.id})
+      check_items!(records, catalog.blocks, declarations)
+      {:ok, records}
     end
   catch
     {:content_error, diagnostic} -> {:error, diagnostic}
+  end
+
+  # What a player can carry has one name each. Only declarations of one plugin can clash.
+  defp check_items!(records, blocks, declarations) do
+    declared = for %{kind: :item, data: item} <- records, do: item
+    others = for %{kind: kind, id: id} <- records, kind in [:weapon, :gadget], do: {kind, id}
+    blocks = Enum.map(blocks, &{:block, block_record(&1).id})
+
+    with {:error, {id, message}} <- Item.complete(declared, blocks ++ others) do
+      record = Enum.find(records, &(&1.id == id and &1.kind in [:item, :weapon, :gadget]))
+      declaration = Enum.find(declarations, &(Atom.to_string(&1.module) == record.module))
+      fail(:invalid_content_configuration, message, declaration.source)
+    end
   end
 
   def index(catalog, dependencies) do
@@ -310,6 +326,20 @@ defmodule Wyram.Plugin.ContentCompiler do
     end)
   end
 
+  defp field(:look, %StructLiteral{module: Icon, fields: fields}, state, _active, _source) do
+    case Icon.pack(struct!(Icon, fields)) do
+      {:ok, pixels} -> {pixels, state, []}
+      {:error, message} -> raise ArgumentError, message
+    end
+  end
+
+  defp field(:traits, values, state, active, source) when is_list(values) do
+    Enum.reduce(values, {[], state, []}, fn value, {values, state, refs} ->
+      {trait, state, more} = trait(value, state, active, source)
+      {values ++ [trait], state, refs ++ more}
+    end)
+  end
+
   defp field(key, value, _state, _active, source)
        when key in [:model, :style, :projectile, :weapon, :gadget] or
               (key in @block_fields and not is_nil(value)),
@@ -374,6 +404,24 @@ defmodule Wyram.Plugin.ContentCompiler do
 
     {Ability.new!(module, Map.new(fields)), state, refs}
   end
+
+  # A trait names one declaration of one kind, and keeps its ID.
+  defp trait(%StructLiteral{module: module, fields: fields}, state, active, source) do
+    kind = Item.target_kind(module)
+    if is_nil(kind), do: raise(ArgumentError, "#{inspect(module)} is not one of #{Item.names()}")
+
+    case Map.to_list(fields) do
+      [{^kind, {:__wyram_module__, target}}] ->
+        {_data, state, [named] = references} = reference(target, kind, state, active, source)
+        {struct!(module, [{kind, named.id}]), state, references}
+
+      _ ->
+        raise ArgumentError, "#{inspect(module)} takes only #{kind}: with the name of a #{kind}"
+    end
+  end
+
+  defp trait(other, _state, _active, _source),
+    do: raise(ArgumentError, "#{inspect(other)} is not one of #{Item.names()}")
 
   # An installed plugin only gets the modules of itself and its direct dependencies.
   defp ability_modules(plugin, dependencies) do
@@ -505,6 +553,28 @@ defmodule Wyram.Plugin.ContentCompiler do
     checked_struct(Gadget, Map.put(fields, :id, id))
   end
 
+  defp build_creature(:item, fields, id) do
+    only!(fields, [:name, :look, :stack, :traits], "items")
+    stack = fields |> Map.get(:traits, []) |> Item.default_stack()
+    checked_struct(Item, fields |> Map.put_new(:stack, stack) |> Map.put(:id, id))
+  end
+
+  # A name without a plugin is of the one that declares the tab.
+  defp build_creature(:tab, fields, id) do
+    only!(fields, [:title, :items, :shows, :order], "tabs")
+    [plugin, _] = String.split(id, ":", parts: 2)
+    own = &if(is_binary(&1) and not String.contains?(&1, ":"), do: plugin <> ":" <> &1, else: &1)
+
+    fields =
+      case fields do
+        %{items: items} when is_list(items) -> %{fields | items: Enum.map(items, own)}
+        _ -> fields
+      end
+
+    fields = if is_map_key(fields, :shows), do: Map.update!(fields, :shows, own), else: fields
+    checked_struct(Item.Tab, Map.put(fields, :id, id))
+  end
+
   defp build_creature(:character, fields, id), do: build_character(fields, id)
 
   defp worldgen_fields!(fields) do
@@ -517,13 +587,15 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_character(fields, id) do
-    required = Map.keys(fields) -- [:poses, :style, :weapon, :gadget, :dies | @character_blocks]
+    required =
+      Map.keys(fields) --
+        [:poses, :style, :weapon, :gadget, :dies, :inventory | @character_blocks]
 
     if Enum.sort(required) != [:abilities, :body, :model],
       do:
         raise(
           ArgumentError,
-          "characters require :model, :body and :abilities, and can have :poses, :style, :weapon, :gadget, :dies, :food, :drink and :burn; " <>
+          "characters require :model, :body and :abilities, and can have :poses, :style, :weapon, :gadget, :dies, :inventory, :food, :drink and :burn; " <>
             "instance settings belong in game spawns"
         )
 

@@ -5,6 +5,7 @@ defmodule Wyram.Engine.PluginCatalog do
   alias Wyram.Character.{Definition, Gadget, Style, Weapon}
   alias Wyram.Engine.{BlockRegistry, LiquidFlow}
   alias Wyram.Game.Config
+  alias Wyram.Item
   alias Wyram.Plugin.{Content, Declaration, Descriptor, ModuleName, SourceLocation}
   alias Wyram.WorldGen.Biome
 
@@ -28,6 +29,7 @@ defmodule Wyram.Engine.PluginCatalog do
          :ok <- validate_dependency_interfaces(packages, graph.by_id),
          {:ok, blocks} <- collect_blocks(packages),
          {:ok, content} <- collect_content(packages, blocks, graph.by_id),
+         {:ok, items} <- items(content, blocks),
          :ok <- validate_all_game_refs(packages, blocks, graph.by_id),
          {:ok, game_id, game} <- select_game(packages, Keyword.get(options, :game)),
          states <- BlockRegistry.expand(blocks),
@@ -56,6 +58,14 @@ defmodule Wyram.Engine.PluginCatalog do
          character_poses: poses(game, content),
          weapons: weapons(content),
          gadgets: gadgets(content),
+         items: items,
+         tabs: Item.Tab.fill(for(%{kind: :tab, data: tab} <- content, do: tab), items),
+         biome_names:
+           for(
+             %{kind: :biome, id: id, data: biome} <- content,
+             into: %{},
+             do: {id, biome.name || Wyram.Name.from_id(id)}
+           ),
          projectiles: for(%{kind: :projectile, data: projectile} <- content, do: projectile),
          package_order: graph.order,
          versions:
@@ -74,6 +84,14 @@ defmodule Wyram.Engine.PluginCatalog do
   # Every weapon or gadget of every plugin, always in the same order. A client names one by its place.
   defp weapons(content), do: selectable(content, :weapon)
   defp gadgets(content), do: selectable(content, :gadget)
+
+  defp items(content, blocks) do
+    declared = for %{kind: :item, data: item} <- content, do: item
+    others = for %{kind: kind, id: id} <- content, kind in [:weapon, :gadget], do: {kind, id}
+
+    with {:error, _} <- Item.complete(declared, Enum.map(blocks, &{:block, &1.id}) ++ others),
+         do: {:error, :invalid_content_catalog}
+  end
 
   defp selectable(content, kind),
     do: Enum.sort_by(for(%{kind: ^kind, data: data} <- content, do: data), & &1.id)

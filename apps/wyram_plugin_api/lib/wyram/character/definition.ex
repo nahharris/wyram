@@ -14,6 +14,9 @@ defmodule Wyram.Character.Definition do
   holds one. `weapon` is the `Wyram.Character.Weapon` that it holds all the time. The player selects one.
   `gadget` is a `Wyram.Character.Gadget` that it wears in its first slot, such as a shield.
 
+  With `inventory: true` it carries a `Wyram.Inventory`, which starts empty. What lies in the selected slot is
+  in its hand, and it wears what lies in the gadget slots.
+
   `poses` says which `Wyram.Character.Pose` a name stands for when an ability of this creature asks
   for it with `Wyram.Character.Turn.pose/3`. A name that is missing shows a standard pose.
   """
@@ -51,6 +54,7 @@ defmodule Wyram.Character.Definition do
             drink: nil,
             burn: nil,
             dies: true,
+            inventory: false,
             poses: %{},
             position: {0.5, 71.38, 0.5},
             yaw: 0.0,
@@ -68,6 +72,7 @@ defmodule Wyram.Character.Definition do
           drink: Ref.t() | nil,
           burn: Ref.t() | nil,
           dies: boolean(),
+          inventory: boolean(),
           poses: %{String.t() => String.t()},
           position: {number(), number(), number()},
           yaw: number(),
@@ -77,12 +82,14 @@ defmodule Wyram.Character.Definition do
   @doc """
   The player of a game that declares no creatures.
 
-  It has the standard body and every built-in ability except flying, all with their default settings.
+  It has an inventory, the standard body and every built-in ability except flying, all with their default
+  settings.
   """
   @spec player(String.t()) :: t()
   def player(model \\ "default") do
     %__MODULE__{
       model: model,
+      inventory: true,
       body: %Body{},
       abilities: [
         %Bounce{},
@@ -113,6 +120,7 @@ defmodule Wyram.Character.Definition do
          :ok <- check(valid_block?(d.drink), "invalid drink block"),
          :ok <- check(valid_block?(d.burn), "invalid burn block"),
          :ok <- check(is_boolean(d.dies), "dies must be true or false"),
+         :ok <- check(is_boolean(d.inventory), "inventory must be true or false"),
          :ok <- check(Style.poses?(d.poses), "poses must be at most 64 names of poses"),
          :ok <- Body.validate(d.body),
          :ok <- validate_optional(d.style, Style),

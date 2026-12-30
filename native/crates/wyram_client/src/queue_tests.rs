@@ -25,7 +25,6 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             gadgets: Slots(std::array::from_fn(|slot| Slot {
                 press: presses.gadgets[slot],
                 held: held(sequence + slot as u64),
-                worn: None,
             })),
             sneaking: false,
             crawling: false,
@@ -35,7 +34,7 @@ fn input(sequence: u64, presses: &Presses) -> ClientPacket {
             kick_request: presses.kick,
             kicking: false,
             left_handed: false,
-            weapon: None,
+            slot: 0,
             cancel_actions: false,
         },
     }
@@ -69,8 +68,8 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
                 }
                 1 => {
                     edits += 1;
-                    let (x, y, z, id) = (edits, 0, 0, 1);
-                    ClientPacket::Edit { x, y, z, id }
+                    let (x, y, z, slot) = (edits, 0, 0, None);
+                    ClientPacket::Edit { x, y, z, slot }
                 }
                 2 => {
                     views += 1;
@@ -135,8 +134,8 @@ fn every_order_of_packets_keeps_the_presses_and_the_edits() {
 #[test]
 fn a_full_queue_refuses_edits_but_never_an_input() {
     let mut queue = Queue::default();
-    let (x, y, z, id) = (0, 0, 0, 1);
-    let edit = || ClientPacket::Edit { x, y, z, id };
+    let (x, y, z, slot) = (0, 0, 0, None);
+    let edit = || ClientPacket::Edit { x, y, z, slot };
     for _ in 0..EDIT_CAPACITY {
         assert_eq!(queue.push(edit()), Ok(()));
     }

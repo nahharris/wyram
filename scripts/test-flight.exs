@@ -127,11 +127,11 @@ berry = Map.fetch!(blocks, "wyram:hookberry")
 {:ok, _} = World.set_block(9051, 210, 9050, berry)
 {:ok, _} = World.set_block(9050, 210, 9049, water)
 epoch = Characters.snapshot(resumed).epoch
-Characters.use_hand(epoch, nil, {:math.pi() / 2, 0.0}, resumed)
+Characters.use_hand(epoch, 0, {:math.pi() / 2, 0.0}, resumed)
 eaten = Characters.snapshot(resumed)
 true = eaten.hunger == 1.0 and eaten.thirst == expected.thirst
 0 = World.get_block(9051, 210, 9050)
-Characters.use_hand(epoch, nil, {0.0, 0.0}, resumed)
+Characters.use_hand(epoch, 0, {0.0, 0.0}, resumed)
 true = Characters.snapshot(resumed).thirst == 1.0
 ^water = World.get_block(9050, 210, 9049)
 {:ok, _} = World.set_block(9050, 210, 9049, 0)

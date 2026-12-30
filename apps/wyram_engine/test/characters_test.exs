@@ -4,6 +4,7 @@ defmodule Wyram.Engine.CharactersTest do
   alias Wyram.Block.Ref
   alias Wyram.Character.{Body, Definition}
   alias Wyram.Engine.{Characters, PlayerEdit, WorldSave}
+  alias Wyram.Item
 
   @tag :tmp_dir
   test "a dive resumes from frozen breath across a Creative restart", %{tmp_dir: dir} do
@@ -167,19 +168,19 @@ defmodule Wyram.Engine.CharactersTest do
           Map.put(water, {0, 1, -1}, "stone")
         ] do
       Agent.update(world, fn _ -> cells end)
-      Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+      Characters.use_hand(0, 0, {0.0, 0.0}, pid)
       assert Characters.snapshot(pid).thirst == 0.2
     end
 
     Agent.update(world, fn _ -> water end)
-    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(1, 0, {0.0, 0.0}, pid)
     Characters.use_hand(0, 12, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).thirst == 0.2
     Characters.play_mode(:creative, pid)
-    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 0, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).thirst == 0.2
     Characters.play_mode(:survival, pid)
-    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 0, {0.0, 0.0}, pid)
     assert %{health: 0.4, thirst: 1.0} = Characters.snapshot(pid)
     assert WorldSave.read_survival(dir).thirst == 1.0
   end
@@ -232,7 +233,7 @@ defmodule Wyram.Engine.CharactersTest do
            } = Characters.snapshot(pid)
 
     Characters.input(intent(9, 1), pid)
-    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(1, 0, {0.0, 0.0}, pid)
     send(pid, :tick)
 
     assert %{
@@ -245,7 +246,7 @@ defmodule Wyram.Engine.CharactersTest do
            } = Characters.snapshot(pid)
 
     assert thirst < 0.2
-    Characters.use_hand(2, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(2, 0, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).thirst == 1.0
     Characters.input(intent(1, 2), pid)
     send(pid, :tick)
@@ -787,14 +788,12 @@ defmodule Wyram.Engine.CharactersTest do
     {:ok, blocks} = Agent.start_link(fn -> MapSet.new() end)
     {:ok, plan} = Agent.start_link(fn -> {0, nil} end)
 
-    edit = fn at, id, characters ->
+    allowed = fn at, id, characters ->
       current = if Agent.get(blocks, &(at in &1)), do: 1, else: 0
-
-      with :ok <- PlayerEdit.check(at, id, current, characters, []) do
-        change = if id == 0, do: &MapSet.delete/2, else: &MapSet.put/2
-        Agent.update(blocks, &change.(&1, at))
-      end
+      PlayerEdit.check(at, id, current, characters, [])
     end
+
+    edit = fn at, 1, nil -> Agent.update(blocks, &MapSet.put(&1, at)) end
 
     # After so many looks at the terrain the edit is asked for, in the middle of the step.
     collision = fn queries ->
@@ -821,11 +820,15 @@ defmodule Wyram.Engine.CharactersTest do
          tick: false,
          definitions: [dwarf],
          collision: collision,
+         allowed: allowed,
          edit: edit,
+         items: [%Item{id: "t:stone", traits: [%Item.Places{block: "t:stone"}]}],
+         blocks: %{"t:stone" => 1},
          publish: fn _ -> :ok end}
       )
 
     Characters.connect(pid)
+    Characters.take(0, 0, pid)
     crawl = %{"forward" => 0.0, "crawling" => true}
 
     placed =
@@ -845,7 +848,7 @@ defmodule Wyram.Engine.CharactersTest do
 
         counts = %{"jump_request" => 1, "roll_request" => 1, "forward" => 0.0}
         Characters.input(intent(2, epoch) |> Map.merge(counts) |> Map.merge(keys), pid)
-        Agent.update(plan, fn _ -> {looks, fn -> Characters.edit(at, 1, pid) end} end)
+        Agent.update(plan, fn _ -> {looks, fn -> Characters.edit(at, 0, pid) end} end)
 
         for _ <- 1..4 do
           body = step(pid)

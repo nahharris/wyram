@@ -103,6 +103,8 @@ The API exports formatter rules. A plugin's `.formatter.exs` can use them with:
 | `:style` | `defstyle` | `Wyram.Character.Style`, a [way to fight](#weapons-and-fighting-styles) |
 | `:weapon` | `defweapon` | `Wyram.Character.Weapon`, its [style](#weapons-and-fighting-styles) and its look |
 | `:gadget` | `defgadget` | `Wyram.Character.Gadget`, the [abilities](#gadgets) that it gives and its look |
+| `:item` | `defitem` | `Wyram.Item`, something to [carry](#items) and its traits |
+| `:tab` | `deftab` | `Wyram.Item.Tab`, a [tab](#tabs-of-the-item-picker) of the item picker |
 | `:projectile` | `defprojectile` | `Wyram.Entity.Projectile`, something to [shoot or throw](#projectiles) |
 | `:character` | `defcharacter` | A model with a [body and abilities](#bodies-and-abilities) |
 | `:worldgen` | `defworldgen` | `Wyram.WorldGen.Config` |
@@ -163,7 +165,7 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all. `style` is how it [fights with empty hands](#weapons-and-fighting-styles), and `weapon` is what a creature other than the player holds.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all. `inventory: true` gives the player an [inventory](#items). `style` is how it [fights with empty hands](#weapons-and-fighting-styles), and `weapon` is what a creature other than the player holds.
 
 The body says how big and heavy the creature is and how fast it can ever be. A creature can only do what its abilities allow.
 
@@ -694,11 +696,60 @@ end
 ```
 
 - Its poses are `block`, `block_run`, `block_air`, `block_slide`, `block_crawl`, `block_rope` and `block_open`, and the same with `bash` in place of `block` for a bash, which has no `bash_open`. Each has one with `_left` at the end for a main hand on the left. For those that you leave out the client shows a standard pose.
-- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
+- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. What a player wears in Creative stays on in Survival.
 - `place: :arm` straps it to the lower arm without the weapon, where everybody sees it. Its boxes then have their origin at the middle of that arm, X out of its outer side, Y towards the elbow and -Z up while the arm carries it. The arm holds it upright at the side by itself. Next to a weapon for both hands it hangs on the back, with X behind and -Z up. Its player sees it just below the crosshair at most.
 - `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.
 - Strikes, shots and gadgets take turns with the arms. An ability of your own asks `turn.creature.combat.arms`, which says whether a `:weapon` or a `:gadget` used them in the last step.
 - A creature that decides for itself needs no gadget: list the ability in its `abilities`, and set `gadget` and `gadget_request` in `decide/1`.
+
+#### Items
+
+An item is a kind of thing that a player carries. It has a look, a stack size and traits, which say what it can do. Every block, weapon and gadget is an item already, so you only declare one for something else, or to change it:
+
+```elixir
+defmodule Forest.Items do
+  use Wyram.Plugin.Catalog, kind: :item
+  alias Wyram.Item.{Places, Worn}
+
+  # In a gadget slot it is a vine to swing on. In the hand it is planted.
+  defitem Creeper do
+    %{stack: 16, traits: [%Places{block: Forest.Blocks.Moss}, %Worn{gadget: Forest.Gadgets.Vine}]}
+  end
+end
+```
+
+| Trait | Setting | Says |
+| --- | --- | --- |
+| `Wyram.Item.Places` | `block:` | Which block it becomes |
+| `Wyram.Item.Strikes` | `weapon:` | Which [weapon](#weapons-and-fighting-styles) it is in the hand |
+| `Wyram.Item.Worn` | `gadget:` | Which [gadget](#gadgets) it is in a gadget slot |
+
+- `name` is what players read, up to 48 characters. Without one it is made of the ID, so `tall_fern` is Tall Fern. Declare an item for a block only to give it a better name: `%{name: "Bird's Nest", traits: [%Places{block: Forest.Blocks.NestFern}]}`. `name:` in `defbiome` does the same for a biome, which shows on the map. Saves, tabs and references use the ID, so you can change a name at any time.
+- `stack` is how many pieces fit in one slot, from 1 to 128. Without it that is 128, or 1 for an item that strikes or is worn.
+- `look` is a `Wyram.Block.Icon`, drawn like the [icon of a block](#textures). Without it the item looks like its weapon, its gadget or its block, in this order. An item without a trait needs a look.
+- An item has each trait at most once. `Places` and `Strikes` don't go together, because both use the right button.
+- An item with the ID of a block, a weapon or a gadget of your plugin takes the place of the one that it has by itself. It then needs the trait that names it. A block and a weapon with the same ID don't compile, because they would be two items of one name.
+- Any item can lie in the hotbar and the pack. A gadget slot takes only one that is worn.
+- `Wyram.Inventory` is what a creature carries: nine slots of the hotbar, 27 of the pack and three for gadgets. The engine owns the one of the player and saves it with the world, and Creative and Survival share it. In Survival a placed block costs one piece. In Creative it costs none, and any item can be taken.
+
+##### Tabs of the item picker
+
+In Creative the item picker sorts all items into tabs. A plugin can add its own:
+
+```elixir
+defmodule Forest.Tabs do
+  use Wyram.Plugin.Catalog, kind: :tab
+
+  deftab Undergrowth do
+    %{title: "Undergrowth", items: ["moss", "*_fern", "wyram:bracken"], shows: "moss"}
+  end
+end
+```
+
+- `items` are names, and the tab has them in this order. A `*` stands for anything. A name without a plugin is of your own. Names that nothing has are left out, and so is a tab without items.
+- `shows` names the item whose picture is on the tab. Without it that is the first one.
+- `order` is a whole number, 0 by default. Tabs with a smaller one come first.
+- An item can be in several tabs. One that is in none goes to Combat, Gadgets, Blocks or Other, depending on its traits, so you don't need tabs at all.
 
 #### Projectiles
 
