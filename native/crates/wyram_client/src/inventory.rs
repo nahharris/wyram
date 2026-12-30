@@ -2,8 +2,8 @@
 //! above it. What a station offers will take the place of the picker, so the pack never moves.
 use egui::{Align2, Color32, Event, Key, MouseWheelUnit, Rect, Response, Sense, Ui, Vec2, vec2};
 
-use super::{Ask, Drag, EDGE, FIRST_GADGET, Hud, PACK};
-use crate::hotbar::{Item, SLOTS, Wheel, last_row};
+use super::{Ask, Drag, EDGE, Hud, PACK};
+use crate::hotbar::{SLOTS, Wheel, last_row};
 use crate::pixel;
 
 pub const COLUMNS: usize = 9;
@@ -183,10 +183,18 @@ impl Hud {
         let panel = layout.picker;
         // What is dropped on it goes back to where it came from.
         let all = ui.interact(panel, ui.scope_id().with("picker"), Sense::hover());
-        if let Some(Drag::Slot(slot)) = all.dnd_release_payload().as_deref() {
+        let dropped = all.dnd_release_payload::<Drag>().map(|d| *d);
+        let clicked = panel.contains(ui.ctx().pointer_latest_pos().unwrap_or_default())
+            && ui.input(|i| i.pointer.primary_clicked() || i.pointer.secondary_clicked());
+        let returned = dropped.or_else(|| if clicked { self.cursor.take() } else { None });
+        if let Some(Drag::Slot(slot, stack)) = returned
+            && let Some(source) = self.stack(slot)
+            && source.item == stack.item
+        {
             self.asks.push(Ask::Take {
                 item: None,
-                slot: *slot,
+                slot,
+                amount: (stack.amount < source.amount).then_some(stack.amount),
             });
         }
         self.draw_tabs(ui, layout);
@@ -223,7 +231,16 @@ impl Hud {
             let response = ui.interact(rect, id, Sense::click_and_drag());
             let hovered = response.contains_pointer();
             pixel::slot(ui.painter(), rect, Some(&entry.icon), hovered);
-            response.dnd_set_drag_payload(Drag::Item(entry.item));
+            let amount = if ui.input(|i| i.modifiers.shift) {
+                entry.limit
+            } else {
+                1
+            };
+            let drag = Drag::Item(super::Stack {
+                item: entry.item,
+                amount,
+            });
+            response.dnd_set_drag_payload(drag);
             if hovered {
                 let number = entry.item.number;
                 // The search says where else it is.
@@ -238,20 +255,12 @@ impl Hud {
                     tab.map_or(String::new(), |tab| tab.title.clone()),
                 )));
             }
-            if response.clicked() {
-                chosen = Some(entry.item);
+            if returned.is_none() && (response.clicked() || response.secondary_clicked()) {
+                chosen = Some(drag);
             }
         }
-        if let Some(item) = chosen {
-            self.choose(item);
-        }
-    }
-
-    fn choose(&mut self, item: Item) {
-        if item.fits_the_hand() {
-            self.take(item, self.hotbar.selected);
-        } else if !self.gadgets.wears(item) {
-            self.take(item, FIRST_GADGET + self.gadgets.next());
+        if let Some(drag) = chosen {
+            self.cursor = Some(drag);
         }
     }
 
@@ -348,7 +357,7 @@ impl Hud {
         let Some((name, more)) = self.tip.take() else {
             return;
         };
-        if egui::DragAndDrop::has_any_payload(ui.ctx()) {
+        if self.cursor.is_some() || egui::DragAndDrop::has_any_payload(ui.ctx()) {
             return;
         }
         if let Some(at) = ui.ctx().pointer_latest_pos() {

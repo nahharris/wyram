@@ -35,6 +35,20 @@ defmodule Wyram.InventoryTest do
     assert {:ok, _} = Inventory.move(both, 36, 4)
   end
 
+  test "partial transfers preserve data, reject bad amounts and keep overflow at the source" do
+    source = stack(@egg, 5, %{"wear" => 2})
+    inv = filled(%{0 => source, 1 => stack(@egg, 15, source.data), 2 => stack(@egg, 3)})
+    for n <- [-1, 0, 6, 1.0], do: assert(:error = Inventory.transfer(inv, 0, 3, n))
+    for to <- [0, 2, 36, 40], do: assert(:error = Inventory.transfer(inv, 0, to, 3))
+    assert {:ok, split} = Inventory.transfer(inv, 0, 9, 3)
+    assert Inventory.at(split, 9) == %{source | amount: 3}
+    assert Inventory.at(split, 0) == %{source | amount: 2}
+    assert {:ok, merged} = Inventory.transfer(split, 9, 1, 3)
+    assert Inventory.at(merged, 1) == %{source | amount: 16}
+    assert Inventory.at(merged, 9) == %{source | amount: 2}
+    assert :error = Inventory.transfer(merged, 9, 1, 1)
+  end
+
   test "a moved stack joins equal pieces and changes places with others" do
     inventory = filled(%{0 => stack(@egg, 10), 1 => stack(@egg, 9), 2 => stack(@stone, 5)})
     assert {:ok, joined} = Inventory.move(inventory, 0, 1)

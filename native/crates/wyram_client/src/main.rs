@@ -124,6 +124,7 @@ use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 #[derive(Debug, Deserialize)]
 struct ToldItem {
     id: String,
+    stack: u16,
     /// Base64 RGBA pixels, if it doesn't look like what its traits name.
     #[serde(default)]
     look: Option<String>,
@@ -1486,6 +1487,7 @@ impl Game {
                             worn: item.worn,
                         },
                         name: item.id,
+                        limit: item.stack,
                     })
                 };
                 self.hud
@@ -1713,6 +1715,12 @@ impl Game {
         }
         self.cancel_actions = false;
         match button {
+            MouseButton::Middle => {
+                if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), 0)
+                {
+                    self.hud.pick_block(self.world.block(x, y, z));
+                }
+            }
             MouseButton::Left if !self.buttons.left => {
                 self.buttons.left = true;
                 self.presses.punch += 1;
@@ -1911,8 +1919,8 @@ impl Game {
         self.interface = Some(input);
         for ask in std::mem::take(&mut self.hud.asks) {
             self.send_packet(match ask {
-                hud::Ask::Take { item, slot } => ClientPacket::Take { item, slot },
-                hud::Ask::Move { from, to } => ClientPacket::Move { from, to },
+                hud::Ask::Take { item, slot, amount } => ClientPacket::Take { item, slot, amount },
+                hud::Ask::Move { from, to, amount } => ClientPacket::Move { from, to, amount },
             });
         }
         match self.hud.wish.take() {

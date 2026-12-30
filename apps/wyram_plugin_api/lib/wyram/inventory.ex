@@ -99,6 +99,25 @@ defmodule Wyram.Inventory do
     end
   end
 
+  @doc "Transfer up to the offered amount without swapping or discarding overflow."
+  @spec transfer(t(), slot(), slot(), pos_integer()) :: {:ok, t()} | :error
+  def transfer(inventory, from, to, amount) do
+    with true <- from != to and is_integer(amount) and amount > 0,
+         %Stack{} = source <- at(inventory, from),
+         true <- amount <= source.amount and fits?(to, source.item),
+         there = at(inventory, to),
+         true <- is_nil(there) or Stack.same?(there, source),
+         occupied = if(there, do: there.amount, else: 0),
+         true <- occupied < source.item.stack do
+      moved = min(source.item.stack - occupied, amount)
+      dest = %{source | amount: occupied + moved}
+      rest = Stack.with_amount(source, source.amount - moved)
+      {:ok, inventory |> store(from, rest) |> store(to, dest)}
+    else
+      _ -> :error
+    end
+  end
+
   defp exchange(inventory, {from, stack}, {to, there}) do
     if there && Stack.same?(stack, there) && there.amount < there.item.stack do
       {there, rest} = join(there, stack)
