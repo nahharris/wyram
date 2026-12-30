@@ -27,9 +27,9 @@ Hannah picked reuse on 2026-12-29. The replay ran the history of those 387 runs 
 
 | Check | Reads | Jobs |
 | --- | --- | ---: |
-| `logic`: Lean, Lynx, TLC | `verification/{lean,lynx,tla,noise}`, the plugin API, the translated engine modules, the audited structures of the plugin | 1, shared with core Kani when both run |
-| `kani-core`: 141 harnesses | `wyram_core`, `verification/kani`, the client files that its proofs include | 6 with `logic` |
-| `kani-client`: 47 harnesses | The included client files, `wyram_core`, `verification/kani` | 1 |
+| `logic`: Lean, Lynx, TLC | `verification/{lean,lynx,tla,noise}`, the plugin API, the translated engine modules, the audited structures of the plugin | 1 |
+| `kani-core`: 161 harnesses | `wyram_core`, `verification/kani`, the client files that its proofs include | 5 |
+| `kani-client`: 72 harnesses | The included client files, `wyram_core`, `verification/kani` | 1 |
 | `engine`: format, Credo, Dialyzer, plugins, ExUnit | `apps`, `plugins`, `test`, `scripts`, `bench`, `config`, `wyram_core`, `wyram_nif`, a few client files, `docs/plugins.md` | 1 |
 | `rust`: format, Clippy, workspace and optimized tests | `native`, the files outside it that Rust includes | 1, shared with `game` |
 | `game`: launchers, agent sessions, survival smoke test, model import | Everything that `engine` and `rust` read | with `rust` |
@@ -37,7 +37,7 @@ Hannah picked reuse on 2026-12-29. The replay ran the history of those 387 runs 
 
 The survival smoke test and the model import move from the engine job to `game`. They are its only two steps that need the client.
 
-A complete run is 10 working jobs. The longest should take about 29 minutes, as today. The Kani timings are from run 254 and leave the shards between 21 and 29 minutes, so they are refreshed too.
+A complete run is 10 working jobs. The longest should take about 27 minutes. Today the Kani shards take between 21 and 29, because 41 of the 233 harnesses are newer than the committed timings. Those are refreshed too.
 
 ## How a check is skipped
 
