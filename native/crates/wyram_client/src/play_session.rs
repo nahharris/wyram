@@ -168,6 +168,7 @@ fn key(name: &str) -> Option<KeyCode> {
 fn button(name: &str) -> Option<MouseButton> {
     match name {
         "MouseLeft" => Some(MouseButton::Left),
+        "MouseMiddle" => Some(MouseButton::Middle),
         "MouseRight" => Some(MouseButton::Right),
         _ => None,
     }

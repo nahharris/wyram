@@ -73,13 +73,13 @@ defmodule Wyram.Web.ClientPortTest do
 
   test "hand use requires an explicit selection and epoch", %{port: port} do
     page_sends(port, %{type: "use_hand", epoch: 2})
-    page_sends(port, %{type: "use_hand", epoch: 3, held: nil})
-    click = %{type: "use_hand", epoch: 4, held: nil, yaw: 1.5, pitch: -0.25}
+    page_sends(port, %{type: "use_hand", epoch: 3, slot: 0})
+    click = %{type: "use_hand", epoch: 4, slot: 0, yaw: 1.5, pitch: -0.25}
     page_sends(port, %{click | yaw: "bad"})
     page_sends(port, %{click | pitch: 1.56})
-    page_sends(port, Map.delete(click, :held))
+    page_sends(port, Map.delete(click, :slot))
     page_sends(port, click)
-    assert_receive {:use_hand, 4, nil, {1.5, -0.25}}
+    assert_receive {:use_hand, 4, 0, {1.5, -0.25}}
     refute_received {:use_hand, _, _, _}
   end
 

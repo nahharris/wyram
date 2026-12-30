@@ -98,7 +98,7 @@ impl Packet {
             ClientPacket::Input {
                 epoch, sequence, ..
             } => json!({"kind":"input","sequence":sequence,"epoch":epoch}),
-            ClientPacket::Edit { x, y, z, id } => json!({"kind":"edit","at":[x,y,z],"block":id}),
+            ClientPacket::Edit { x, y, z, slot } => json!({"kind":"edit","at":[x,y,z],"slot":slot}),
             _ => json!({"kind":"control"}),
         };
         row["packet"] = self.id.into();

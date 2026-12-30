@@ -1,6 +1,7 @@
 //! Pictures of what a player sees at different speeds and after impacts, drawn as in the game but
 //! without a window. All of them are taken from the same spot. See `docs/testing.md`.
 use crate::effects::Feel;
+use crate::hud::inventory::Layout;
 use crate::replica::Snapshot;
 use crate::world::Vertex;
 use crate::{Game, Graphics, Target, camera, decode_packet, hud, overlay, pose_sheets};
@@ -64,6 +65,59 @@ fn draw_the_controls() {
     );
 }
 
+/// `WYRAM_HELLO` is the first packet of a real session, for its items and tabs.
+#[test]
+#[ignore = "needs a graphics adapter, WYRAM_HELLO and WYRAM_VIEW_OUTPUT"]
+fn draw_the_inventory() {
+    let hello = std::fs::read(std::env::var("WYRAM_HELLO").unwrap()).unwrap();
+    for (size, scale) in [([1280, 720], 2), ([480, 360], 1)] {
+        let mut player = Player::at_size(size, block);
+        player.see(&json!({}), 0.2);
+        let mut told = Game::new();
+        told.apply_server_packet(decode_packet(&hello).unwrap());
+        let screen = egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(size[0] as f32, size[1] as f32) / scale as f32,
+        );
+        for (name, survival, tab, column) in [
+            ("stone", false, 0, 3),
+            ("plants", false, 4, 14),
+            ("combat", false, 7, 5),
+            ("search", false, 9, 11),
+            ("survival", true, 0, 12),
+        ] {
+            let hud = &mut told.hud;
+            let mut slots = vec![None; 39];
+            for (i, number) in [0_u16, 20, 40, 95, 120, 200, 260].into_iter().enumerate() {
+                slots[i] = Some((number, if number < 16 { 1 } else { 128 }));
+                slots[9 + i * 2] = Some((number + 30, 7 + 13 * i as u16));
+            }
+            slots[36] = Some((13, 1));
+            hud.set_slots(&slots);
+            hud.survival = survival;
+            hud.screen = hud::Screen::Inventory;
+            hud.picker.open = tab;
+            let layout = Layout::new(screen, (!survival).then_some(hud.picker.tabs.len()));
+            let panel = if survival { layout.pack } else { layout.picker };
+            let mut events = vec![];
+            if name == "search" {
+                events.push(egui::Event::Text("oak".into()));
+            }
+            events.push(egui::Event::PointerMoved(
+                Layout::cell(panel, column).center(),
+            ));
+            let (view, feel, (characters, seen)) = player.game.look(0.);
+            let frame =
+                overlay::Frame::with_events(&mut told.hud, size.map(|side| side as u32), events);
+            save(
+                &format!("inventory-{name}-{}.png", size[0]),
+                size,
+                &player.draw(&view, &feel, &characters, seen, frame),
+            );
+        }
+    }
+}
+
 #[test]
 #[ignore = "needs a graphics adapter and WYRAM_VIEW_OUTPUT"]
 fn draw_the_main_hand() {
@@ -105,7 +159,9 @@ fn draw_the_gadgets() {
     let weapons = catalog["weapons"].as_array().unwrap().clone();
     for size in [[480, 360], SIZE] {
         let mut player = Player::build(catalog.clone(), block, size);
-        player.game.hud.gadgets.wear(0, 0);
+        let mut worn = player.game.hud.items.iter().map(|entry| entry.item);
+        let first = worn.find(|item| item.worn == Some(0)).unwrap();
+        player.game.hud.gadgets.slots[0] = Some(first.into());
         for (hand, left) in [("right", false), ("left", true)] {
             player.game.hud.settings.left_handed = left;
             for weapon in &weapons {
@@ -214,11 +270,16 @@ fn equip_grass(player: &mut Player) {
         GRASS,
         crate::paint::Piece::new([top, side, bottom], 1., false),
     );
-    player.game.hud.set_blocks(vec![hud::Block {
-        id: GRASS.into(),
+    player.game.hud.set_items(vec![hud::Entry {
+        item: crate::hotbar::Item {
+            places: Some(GRASS),
+            ..Default::default()
+        },
         name: "wyram:forest_loam_grass".into(),
+        limit: 128,
         icon: crate::icon::Icon::enlarged(&top),
     }]);
+    player.game.hud.set_slots(&[Some((0, 1))]);
 }
 
 #[test]
@@ -392,8 +453,15 @@ impl Player {
         let mut game = Game::new();
         game.graphics = Some(graphics(size));
         let water = json!({"opacity":180,"emissive":false,"height":1.,"liquid":WATER});
+        let named = |list: &str, trait_name: &str| -> Vec<Value> {
+            let all = catalog.get(list).and_then(Value::as_array);
+            let all = all.into_iter().flatten().enumerate();
+            all.map(|(number, one)| json!({"id":one["id"],trait_name:number}))
+                .collect()
+        };
+        let items = [named("weapons", "strikes"), named("gadgets", "worn")].concat();
         let hello = json!({"type":"hello","descriptors":{"6":water},"noncolliding":[WATER],
-            "placeable":[],"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
+            "items":items,"colors":{"1":[96,140,62],"2":[122,88,60],"3":[122,122,120],
             "4":[92,66,42],"5":[58,104,48],"6":[30,112,152]},
             "models":catalog["models"],"poses":catalog["poses"],"characters":[],
             "weapons":catalog.get("weapons").cloned().unwrap_or(json!([])),
@@ -976,7 +1044,7 @@ fn sprays_show_only_the_pixels_that_are_not_empty() {
             "connecting":[[REED, 8, []], [MUD, 23, []]],
             "colors":{"3":[122,122,120],"7":[250,10,10],"8":[90,70,50]},
             "textures":{"7":{"upright":true,"motion":0.,"top":face,"side":face,"bottom":face}},
-            "placeable":[],"characters":[]});
+            "characters":[]});
         let packet = decode_packet(&serde_json::to_vec(&hello).unwrap()).unwrap();
         player.game.apply_server_packet(packet);
         for x in -4..4 {

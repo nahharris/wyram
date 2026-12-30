@@ -156,6 +156,7 @@ defmodule Wyram.Playground.Moves do
         definitions: definitions,
         weapons: PluginManager.weapons(),
         gadgets: PluginManager.gadgets(),
+        items: PluginManager.items(),
         collision: collision
       )
 
@@ -166,6 +167,7 @@ defmodule Wyram.Playground.Moves do
         owner: owner,
         always: always,
         view: Characters.snapshot(owner),
+        carried: %{},
         held: MapSet.new(),
         jumps: 0,
         hooks: 0,
@@ -182,6 +184,8 @@ defmodule Wyram.Playground.Moves do
 
   defp tick(player, keys) do
     keys = player.always ++ if(is_function(keys), do: keys.(player.view), else: keys)
+    {carried, keys} = Keyword.split(keys, [:weapon, :gadget_2_worn])
+    player = equip(player, Map.new(carried))
     held = for {key, count} <- @presses, keys[key], into: MapSet.new(), do: {key, count}
 
     player =
@@ -200,7 +204,6 @@ defmodule Wyram.Playground.Moves do
       "pitch" => 0.0,
       "jump" => false,
       "jump_request" => player.jumps,
-      "gadget_1_worn" => gadget("grappling_hook"),
       "gadget_1" => false,
       "gadget_1_request" => player.hooks,
       "roll_request" => player.rolls,
@@ -217,6 +220,29 @@ defmodule Wyram.Playground.Moves do
     send(player.owner, :tick)
     %{input_sequence: ^sequence, unavailable: false} = view = Characters.snapshot(player.owner)
     %{player | view: view, held: held}
+  end
+
+  # Lays the weapon into the first slot, which is selected, and wears the hook and the other gadget.
+  defp equip(player, carried) do
+    wanted = %{
+      0 => item(PluginManager.weapons(), carried[:weapon]),
+      36 => item(PluginManager.gadgets(), gadget("grappling_hook")),
+      37 => item(PluginManager.gadgets(), carried[:gadget_2_worn])
+    }
+
+    for {slot, item} <- wanted,
+        player.carried[slot] != item,
+        do: Characters.take(item, slot, player.owner)
+
+    %{player | carried: wanted}
+  end
+
+  # The number of the item that is a weapon or a gadget.
+  defp item(_all, nil), do: nil
+
+  defp item(all, place) do
+    %{id: id} = Enum.at(all, place)
+    Enum.find_index(PluginManager.items(), &(&1.id == id))
   end
 
   defp until(player, keys, done?, limit \\ 1000)
@@ -784,7 +810,8 @@ defmodule Wyram.Playground.Moves do
       keys = [gadget_2: true, gadget_2_worn: shield && gadget(shield), yaw: 0.0]
 
       play(yard(95.5), "yard", fn player ->
-        # Survival has no shields yet and Creative no harm, so this player is one of the other creatures.
+        # Creative has no harm and in Survival health comes back, so this player is one of the other creatures.
+        player = tick(player, keys)
         :sys.replace_state(player.owner, &put_in(&1.bodies["player"].play_mode, :mortal))
         up = Enum.reduce(1..40, player, fn _, p -> tick(p, keys) end)
         near = until(up, @walk ++ keys, &(&1.z < -1.4))

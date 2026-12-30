@@ -12,6 +12,8 @@ defmodule Wyram.Plugin.Kind do
     projectile: "Projectiles",
     weapon: "Weapons",
     gadget: "Gadgets",
+    item: "Items",
+    tab: "Tabs",
     character: "Characters",
     worldgen: "WorldGen"
   }

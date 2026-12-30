@@ -4,6 +4,9 @@ defmodule Wyram.Engine.RegionSave do
 
   `clean` records that the owner closed in an orderly way, so `pending` lists every
   liquid cell that still had work. Otherwise saved liquids need a fresh check.
+
+  `receipt` is the last piece of a player that became a block in here; see `Wyram.Engine.Carried`. A region in
+  which nobody placed one can be without it.
   """
 
   import Wyram.Engine.ChunkData, only: [is_full: 1]
@@ -11,9 +14,10 @@ defmodule Wyram.Engine.RegionSave do
 
   @type key :: {integer(), integer(), integer()}
   @type t :: %{
-          chunks: %{key() => %{data: binary(), revision: pos_integer()}},
-          pending: [key()],
-          clean: boolean()
+          :chunks => %{key() => %{data: binary(), revision: pos_integer()}},
+          :pending => [key()],
+          :clean => boolean(),
+          optional(:receipt) => non_neg_integer()
         }
 
   @spec path(Path.t(), {integer(), integer()}) :: Path.t()
@@ -55,6 +59,7 @@ defmodule Wyram.Engine.RegionSave do
 
     true = is_boolean(clean) and is_list(pending) and Enum.all?(pending, &position?/1)
     true = is_map(chunks) and Enum.all?(chunks, &chunk?/1)
+    true = is_integer(Map.get(save, :receipt, 0))
     {:ok, save}
   rescue
     _ in [ArgumentError, MatchError] -> {:error, :invalid_region_save}

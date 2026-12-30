@@ -10,9 +10,10 @@ defmodule Wyram.Engine.RegionSave do
 
   @type key :: {integer(), integer(), integer()}
   @type t :: %{
-          chunks: %{key() => %{data: binary(), revision: pos_integer()}},
-          pending: [key()],
-          clean: boolean()
+          :chunks => %{key() => %{data: binary(), revision: pos_integer()}},
+          :pending => [key()],
+          :clean => boolean(),
+          optional(:receipt) => non_neg_integer()
         }
 
   @spec path(String.t(), {integer(), integer()}) :: String.t()

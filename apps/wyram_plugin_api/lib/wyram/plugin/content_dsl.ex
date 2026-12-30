@@ -12,6 +12,8 @@ defmodule Wyram.Plugin.ContentDSL do
         :projectile,
         :weapon,
         :gadget,
+        :item,
+        :tab,
         :character,
         :worldgen
       ] do

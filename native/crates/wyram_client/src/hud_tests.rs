@@ -1,3 +1,4 @@
+use super::inventory::{COLUMNS, Layout, Picker, Tab};
 use super::*;
 use egui::{Event, PointerButton, Pos2, RawInput, Shape};
 
@@ -6,34 +7,179 @@ struct Player {
     hud: Hud,
     time: f64,
     size: Vec2,
+    /// What the engine has in the slots.
+    slots: Vec<Option<(u16, u16)>>,
 }
 
-fn block(id: u16) -> Option<Item> {
-    Some(Item::Block(id))
+/// The items of these tests have made-up numbers, and those of other things come up again among them.
+fn item(number: u16, name: &str) -> Item {
+    let none = Item {
+        number,
+        ..Item::default()
+    };
+    match name {
+        "short_sword" => Item {
+            strikes: Some(1),
+            ..none
+        },
+        "grappling_hook" => Item {
+            worn: Some(0),
+            ..none
+        },
+        "buckler" => Item {
+            worn: Some(1),
+            ..none
+        },
+        // A block that can be worn too, and something that only lies in a slot.
+        "lantern" => Item {
+            places: Some(4),
+            worn: Some(2),
+            ..none
+        },
+        "bone" => none,
+        _ => Item {
+            places: Some(number - 2),
+            ..none
+        },
+    }
+}
+const HOOK: u16 = 1;
+const BUCKLER: u16 = 2;
+
+fn block(id: u16) -> Option<Stack> {
+    Some(item(id + 2, "block").into())
+}
+
+fn gadget(number: u16) -> Option<Stack> {
+    let item = Item {
+        number,
+        worn: Some(number - 1),
+        ..Item::default()
+    };
+    Some(item.into())
+}
+
+fn entry(number: u16, name: &str) -> Entry {
+    Entry {
+        item: item(number, name),
+        name: format!("game:{name}"),
+        limit: if number < 3 { 1 } else { 128 },
+        icon: Icon::enlarged(&[[90, 80, 70]; 64]),
+    }
+}
+
+fn tab(title: &str, shows: u16, items: Vec<u16>) -> Tab {
+    let title = title.into();
+    Tab {
+        title,
+        shows,
+        items,
+    }
 }
 
 impl Player {
+    fn layout(&self) -> Layout {
+        let screen = Rect::from_min_size(Pos2::ZERO, self.size);
+        let tabs = self.hud.picker.tabs.len();
+        Layout::new(screen, (!self.hud.survival).then_some(tabs))
+    }
+
+    /// The middle of a place in the item picker.
+    fn place(&self, i: usize) -> Pos2 {
+        Layout::cell(self.layout().picker, i).center()
+    }
+
+    /// Where the first tab has this item.
+    fn pick(&mut self, label: &str) -> Pos2 {
+        self.frame(vec![]);
+        let found = self.hud.items.iter().position(|e| e.label() == label);
+        self.place(found.unwrap())
+    }
+
+    /// What the box beside the mouse says there.
+    fn tip(&mut self, at: Pos2) -> Vec<String> {
+        self.frame(vec![Event::PointerMoved(Pos2::ZERO)]);
+        let before = self.texts();
+        self.frame(vec![Event::PointerMoved(at)]);
+        let after = self.texts();
+        let mut lines: Vec<_> = after.into_iter().skip(before.len()).collect();
+        // The shadow is a text too.
+        lines.dedup();
+        lines
+    }
+
+    /// How many squares the digits of all amounts have.
+    fn digits(&mut self) -> usize {
+        let shapes = self.draw(vec![]);
+        let digit = |shape: &&Shape| {
+            matches!(shape, Shape::Rect(r)
+            if r.rect.size() == vec2(1., 1.) && r.fill == egui::Color32::WHITE)
+        };
+        shapes.iter().filter(digit).count()
+    }
+
     fn new(settings: Settings) -> Self {
         let mut hud = Hud::new(settings);
-        let item = |id, name| Block {
-            id,
-            name: format!("game:{name}"),
-            icon: Icon::enlarged(&[[90, 80, 70]; 64]),
-        };
-        // The weapon has the number of a block too.
-        hud.set_blocks(vec![
-            item(Item::Weapon(1), "short_sword"),
-            item(Item::Gadget(0), "grappling_hook"),
-            item(Item::Gadget(1), "buckler"),
-            item(Item::Block(1), "stone"),
-            item(Item::Block(2), "dark_oak"),
-            item(Item::Block(3), "glass"),
+        hud.set_items(vec![
+            entry(0, "short_sword"),
+            entry(HOOK, "grappling_hook"),
+            entry(BUCKLER, "buckler"),
+            entry(3, "stone"),
+            entry(4, "dark_oak"),
+            entry(5, "glass"),
         ]);
+        hud.picker = Picker::new(vec![
+            tab("All", 3, (0..8).collect()),
+            tab("Gadgets", HOOK, vec![BUCKLER, HOOK]),
+        ]);
+        let mut slots = vec![None; 39];
+        for (slot, number) in slots.iter_mut().zip(3..6) {
+            *slot = Some((number, 1));
+        }
+        hud.set_slots(&slots);
         Self {
             context: pixel::context(),
             hud,
             time: 0.0,
             size: vec2(640.0, 360.0),
+            slots,
+        }
+    }
+
+    /// Applies the requested changes to this fixture and delivers a new snapshot.
+    fn answer(&mut self) {
+        let asks = std::mem::take(&mut self.hud.asks);
+        for ask in &asks {
+            match *ask {
+                Ask::Take { item, slot, amount } => {
+                    self.slots[slot] = match (item, amount, self.slots[slot]) {
+                        (Some(id), Some(n), Some((old, count))) if id == old => {
+                            Some((id, count + n))
+                        }
+                        (Some(id), Some(n), _) => Some((id, n)),
+                        (None, Some(n), Some((id, count))) => Some((id, count - n)),
+                        (None, None, _) => None,
+                        _ => panic!("unexpected picker operation"),
+                    };
+                }
+                Ask::Move {
+                    from,
+                    to,
+                    amount: None,
+                } => self.slots.swap(from, to),
+                Ask::Move {
+                    from,
+                    to,
+                    amount: Some(n),
+                } => {
+                    let (id, count) = self.slots[from].unwrap();
+                    self.slots[to] = Some((id, n + self.slots[to].map_or(0, |(_, c)| c)));
+                    self.slots[from] = (count > n).then_some((id, count - n));
+                }
+            }
+        }
+        if !asks.is_empty() {
+            self.hud.set_slots(&self.slots);
         }
     }
 
@@ -55,6 +201,7 @@ impl Player {
             .context
             .run_ui(input, |ui| hud.draw(ui, seconds.take()));
         output.textures_delta.clear();
+        self.answer();
         let mut shapes = Vec::new();
         for clipped in output.shapes {
             match clipped.shape {
@@ -599,12 +746,11 @@ fn main_hand_switches_from_right_to_left() {
 }
 
 #[test]
-fn settings_can_be_reset_without_losing_the_hotbar() {
+fn settings_can_be_reset() {
     let mut player = Player::new(Settings {
         near: 6,
         detail: None,
         rings: 2,
-        hotbar: vec![None, Some("game:glass".into())],
         ..Settings::default()
     });
     player.hud.screen = Screen::Settings;
@@ -621,7 +767,6 @@ fn settings_can_be_reset_without_losing_the_hotbar() {
     );
     player.find("Full detail: 352 blocks");
     player.find("You see up to 2816 blocks far.");
-    assert_eq!(player.hud.settings.hotbar[1].as_deref(), Some("game:glass"));
 }
 
 #[test]
@@ -633,11 +778,14 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     );
     player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit5);
-    let glass = player.find("Glass");
+    let glass = player.pick("Glass");
     player.click(glass, PointerButton::Primary);
+    assert_eq!(player.hud.hotbar.slots[4], None);
+    let fifth = player.find("5") + vec2(15., 0.);
+    player.click(fifth, PointerButton::Primary);
     assert_eq!(player.hud.hotbar.slots[4], block(3));
 
-    let oak = player.find("Dark oak");
+    let oak = player.pick("Dark oak");
     let eighth = player.find("8") + vec2(15.0, 0.0);
     player.drag(oak, eighth);
     assert_eq!(player.hud.hotbar.slots[7], block(2));
@@ -645,31 +793,216 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     player.drag(first, eighth);
     assert_eq!(player.hud.hotbar.slots[0], block(2));
     assert_eq!(player.hud.hotbar.slots[7], block(1));
-    player.click(eighth, PointerButton::Secondary);
+    player.drag(eighth, glass);
     assert_eq!(player.hud.hotbar.slots[7], None);
-
-    // The next session finds the same blocks, even with other numbers.
-    let saved = player.hud.settings.clone();
-    assert_eq!(saved.hotbar[4].as_deref(), Some("game:glass"));
-    let next = Player::new(saved);
-    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
 }
 
 #[test]
-fn a_weapon_goes_into_the_hotbar_and_stays_there_for_the_next_session() {
+fn a_weapon_goes_into_the_hotbar() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit2);
-    let sword = player.find("Short sword");
-    player.click(sword, PointerButton::Primary);
+    let sword = player.pick("Short sword");
+    let second = player.find("2") + vec2(15., 0.);
+    player.drag(sword, second);
     let bar = &player.hud.hotbar;
     assert_eq!((bar.weapon(), bar.block()), (Some(1), None));
     assert_eq!(bar.slots[0], block(1));
+}
 
-    let saved = player.hud.settings.clone();
-    assert_eq!(saved.hotbar[1].as_deref(), Some("game:short_sword"));
-    let next = Player::new(saved);
-    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
+#[test]
+fn slots_show_what_the_engine_says_and_change_with_nothing_else() {
+    let mut player = Player::new(Settings::default());
+    let mut slots = vec![None; 39];
+    (slots[0], slots[9], slots[38]) = (Some((3, 128)), Some((4, 17)), Some((HOOK, 1)));
+    // An item that this client doesn't know.
+    slots[1] = Some((99, 1));
+    player.hud.set_slots(&slots);
+    let stack = |number, name, amount| {
+        let item = item(number, name);
+        Some(Stack { item, amount })
+    };
+    assert_eq!(player.hud.hotbar.slots[..2], [stack(3, "stone", 128), None]);
+    assert_eq!(player.hud.pack[0], stack(4, "dark_oak", 17));
+    assert_eq!(player.hud.gadgets.slots, [None, None, gadget(HOOK)]);
+    // The digits of 128 have 8, 11 and 13 squares, and those of 17 have 8 and 7.
+    assert_eq!(player.digits(), 32);
+
+    // What the player does is only a question.
+    player.hud.press(KeyCode::KeyB);
+    player.frame(vec![]);
+    assert_eq!(player.digits(), 32 + 15);
+    player.hud.take(item(5, "glass"), 0);
+    assert_eq!(player.hud.hotbar.slots[0], stack(3, "stone", 128));
+    let ask = Ask::Take {
+        item: Some(5),
+        slot: 0,
+        amount: Some(1),
+    };
+    assert_eq!(player.hud.asks, [ask]);
+}
+
+#[test]
+fn survival_moves_stacks_but_takes_and_throws_away_none() {
+    let mut player = Player::new(Settings::default());
+    player.hud.survival = true;
+    player.hud.press(KeyCode::KeyB);
+    let texts = player.texts();
+    assert!(!texts.contains(&"All".into()), "{texts:?}");
+    let first = player.find("1") + vec2(15.0, 0.0);
+    let eighth = player.find("8") + vec2(15.0, 0.0);
+    player.click(first, PointerButton::Secondary);
+    assert_eq!(player.hud.hotbar.slots[0], block(1));
+    player.click(eighth, PointerButton::Primary);
+    assert_eq!(player.hud.hotbar.slots[7], block(1));
+    assert_eq!(player.hud.hotbar.slots[0], None);
+    let pack = Layout::cell(player.layout().pack, 0).center();
+    player.drag(eighth, pack);
+    assert_eq!(player.hud.pack[0], block(1));
+    assert_eq!(player.hud.hotbar.slots[7], None);
+}
+
+#[test]
+fn tabs_sort_the_items_and_a_box_beside_the_mouse_names_them() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyB);
+    let glass = player.pick("Glass");
+    assert_eq!(player.tip(glass), ["Glass"]);
+    let stack = Layout::cell(player.layout().pack, 0).center();
+    assert!(player.tip(stack).is_empty());
+    let gadgets = player.layout().tab(1).center();
+    assert_eq!(player.tip(gadgets), ["Gadgets"]);
+    player.click(gadgets, PointerButton::Primary);
+    // In the order of the tab.
+    for (i, name) in ["Buckler", "Grappling hook"].into_iter().enumerate() {
+        let place = player.place(i);
+        assert_eq!(player.tip(place), [name]);
+    }
+    let after = player.place(2);
+    assert!(player.tip(after).is_empty());
+    // It is still open the next time.
+    player.hud.press(KeyCode::KeyB);
+    player.hud.press(KeyCode::KeyB);
+    assert!(player.texts().contains(&"Gadgets".into()));
+}
+
+#[test]
+fn the_search_takes_every_key_but_escape() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyB);
+    player.frame(vec![]);
+    let search = player.layout().tab(2).center();
+    player.click(search, PointerButton::Primary);
+    let write = |player: &mut Player, code, letter: &str| {
+        player.hud.press(code);
+        player.frame(vec![Event::Text(letter.into())]);
+    };
+    write(&mut player, KeyCode::KeyB, "B");
+    write(&mut player, KeyCode::Digit5, "5");
+    assert_eq!(
+        (player.hud.screen, player.hud.hotbar.selected),
+        (Screen::Inventory, 0)
+    );
+    assert!(player.texts().contains(&"B5".into()));
+    let first = player.place(0);
+    assert!(player.tip(first).is_empty());
+    let backspace = Event::Key {
+        key: egui::Key::Backspace,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    player.frame(vec![backspace]);
+    assert_eq!(player.tip(first), ["Buckler", "All"]);
+    player.hud.press(KeyCode::Escape);
+    assert_eq!(player.hud.screen, Screen::Play);
+    // The key that opens it again writes nothing, and every item is there.
+    write(&mut player, KeyCode::KeyB, "b");
+    assert_eq!(player.tip(first), ["Short sword", "All"]);
+}
+
+#[test]
+fn many_items_scroll_by_whole_rows() {
+    let mut player = Player::new(Settings::default());
+    // The first numbers are those of weapons and gadgets here.
+    let numbers = 3..303;
+    let items = numbers
+        .clone()
+        .map(|i| entry(i, &format!("item_{}", i - 3)));
+    player.hud.set_items(items.collect());
+    player.hud.picker = Picker::new(vec![tab("All", 3, numbers.collect())]);
+    player.hud.press(KeyCode::KeyB);
+    player.frame(vec![]);
+    let (first, rows) = (player.place(0), player.layout().rows);
+    let wheel = |player: &mut Player, lines: f32| {
+        player.frame(vec![
+            Event::PointerMoved(first),
+            Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                source: egui::MouseWheelSource::Wheel,
+                delta: vec2(0., lines),
+                phase: egui::TouchPhase::Move,
+                modifiers: Default::default(),
+            },
+        ]);
+        player.tip(first)
+    };
+    assert_eq!(wheel(&mut player, -2.), ["Item 18"]);
+    assert_eq!(wheel(&mut player, 1.), ["Item 9"]);
+    assert_eq!(wheel(&mut player, 50.), ["Item 0"]);
+    assert_eq!(
+        wheel(&mut player, -500.),
+        [format!("Item {}", 9 * (34 - rows))]
+    );
+    // The last place of the last row.
+    let last = player.place(rows * 9 - 7);
+    assert_eq!(player.tip(last), ["Item 299"]);
+    // The bar goes back to the top.
+    let grid = Layout::cell(player.layout().picker, 8);
+    player.click(grid.right_top() + vec2(5., 1.), PointerButton::Primary);
+    assert_eq!(player.tip(first), ["Item 0"]);
+}
+
+#[test]
+fn a_stack_that_is_dropped_on_the_item_picker_is_gone() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyB);
+    let first = player.find("1") + vec2(15., 0.);
+    let picker = player.place(3);
+    player.drag(first, picker);
+    assert_eq!(player.hud.hotbar.slots[..2], [None, block(2)]);
+}
+
+#[test]
+fn both_panels_fit_every_window_whatever_the_plugins_bring() {
+    for size in [
+        vec2(480., 360.),
+        vec2(640., 360.),
+        vec2(853., 480.),
+        vec2(500., 700.),
+    ] {
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        for tabs in 0..=39 {
+            let layout = Layout::new(screen, Some(tabs));
+            assert!(layout.rows >= 1);
+            let places: Vec<Rect> = (0..=tabs).map(|i| layout.tab(i)).collect();
+            for (i, tab) in places.iter().enumerate() {
+                assert!(screen.contains_rect(*tab), "{size} {tabs} {tab}");
+                assert!(
+                    places[..i]
+                        .iter()
+                        .all(|other| !other.shrink(1.5).intersects(*tab))
+                );
+            }
+            assert!(screen.contains_rect(layout.picker) && screen.contains_rect(layout.pack));
+            assert!(!layout.picker.intersects(layout.pack));
+            let last = Layout::cell(layout.picker, layout.rows * COLUMNS - 1);
+            assert!(layout.picker.contains_rect(last));
+        }
+        let pack = Layout::new(screen, None).pack;
+        assert!(screen.contains_rect(pack));
+    }
 }
 
 #[test]
@@ -1050,7 +1383,7 @@ fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() 
         game.outbound = None;
         let data = writer.join().unwrap().unwrap();
         let edit: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
-        assert_eq!(edit["id"], 3);
+        assert_eq!(edit["slot"], 2);
         assert_eq!(edit["z"], 5);
         edit
     };
@@ -1091,7 +1424,11 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     game.world.receive_packed([0, 0, 0], 1, bytes);
     game.hud = Player::new(Settings::default()).hud;
     game.hud.survival = true;
-    game.hud.hotbar.slots[1] = Some(Item::Weapon(0));
+    let weapon = Item {
+        strikes: Some(0),
+        ..Item::default()
+    };
+    game.hud.hotbar.slots[1] = Some(weapon.into());
 
     let mut sent = |act: &dyn Fn(&mut crate::Game)| -> Vec<serde_json::Value> {
         let (out, writer) = crate::outbound::Outbound::start(Vec::new(), |_| panic!("edit failed"));
@@ -1115,8 +1452,8 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     });
     assert_eq!(armed.len(), 1, "{armed:?}");
     assert_eq!(
-        (&armed[0]["type"], &armed[0]["weapon"]),
-        (&"input".into(), &0.into())
+        (&armed[0]["type"], &armed[0]["slot"]),
+        (&"input".into(), &1.into())
     );
 
     let after = sent(&|game| {
@@ -1126,7 +1463,10 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     });
     let kinds: Vec<_> = after.iter().map(|packet| &packet["type"]).collect();
     assert_eq!(kinds, ["input", "edit", "edit"]);
-    assert!(after[0]["weapon"].is_null());
+    assert_eq!(after[0]["slot"], 0);
+    // The left button names no slot, the right one the slot to place from.
+    assert!(after[1]["slot"].is_null());
+    assert_eq!(after[2]["slot"], 0);
 }
 
 #[test]
@@ -1183,8 +1523,9 @@ fn dynamic_carousel_fades_the_center_after_assignment_and_hidden_suppresses_it()
         ..Settings::default()
     });
     player.hud.press(KeyCode::KeyB);
-    let glass = player.find("Glass");
-    player.click(glass, PointerButton::Primary);
+    let glass = player.pick("Glass");
+    let first = player.find("1") + vec2(15., 0.);
+    player.drag(glass, first);
     player.hud.press(KeyCode::KeyB);
     assert_eq!(player.hud.hotbar.block(), Some(3));
     let frame_alpha = |player: &mut Player, dt| {
@@ -1358,13 +1699,16 @@ fn biome_change_reveals_the_dynamic_map_and_m_overrides_hidden() {
         ..Default::default()
     });
     player.hud.navigation.start = Some([0., 0.]);
-    player.hud.biome("open_sea".into());
+    player.hud.biome("wyram:open_sea".into());
     assert!(!player.texts().contains(&"Open Sea".into()));
     player.advance(vec![], 5.);
-    player.hud.biome("open_sea".into());
+    player.hud.biome("wyram:open_sea".into());
     assert!(!player.texts().contains(&"Open Sea".into()));
-    player.hud.biome("high_meadows".into());
+    player.hud.biome("wyram:high_meadows".into());
     assert!(player.texts().contains(&"High Meadows".into()));
+    player.hud.biome("wyram:open_sea".into());
+    assert!(player.texts().contains(&"Open Sea".into()));
+    player.hud.biome("wyram:high_meadows".into());
     player.hud.settings.minimap = Hidden;
     assert!(!player.texts().contains(&"High Meadows".into()));
     player.hud.press(KeyCode::KeyM);
@@ -1511,8 +1855,9 @@ fn inventory_only_reveals_a_changed_selected_item_on_return_to_play() {
     });
     for changed in [true, false] {
         player.hud.press(KeyCode::KeyB);
-        let glass = player.find("Glass");
-        player.click(glass, PointerButton::Primary);
+        let glass = player.pick("Glass");
+        let first = player.find("1") + vec2(15., 0.);
+        player.drag(glass, first);
         player.hud.press(KeyCode::KeyB);
         assert_eq!(player.texts().contains(&"Glass".into()), changed);
         player.advance(vec![], 2.1);
@@ -1649,58 +1994,74 @@ impl Player {
 }
 
 #[test]
-fn gadgets_go_into_and_out_of_their_own_slots_and_are_remembered() {
+fn gadgets_go_into_and_out_of_their_own_slots() {
     let mut player = Player::new(Settings::default());
     assert_eq!(player.hud.gadgets.slots, [None; 3]);
     let hotbar = player.hud.hotbar.slots;
     player.hud.press(KeyCode::KeyB);
-    // A click fills the first free slot, and a second one changes nothing.
-    let hook = player.find("Grappling hook");
+    // Pickup does not choose a gadget slot.
+    let hook = player.pick("Grappling hook");
     player.click(hook, PointerButton::Primary);
-    player.click(hook, PointerButton::Primary);
-    assert_eq!(player.hud.gadgets.slots, [Some(0), None, None]);
-    // Dragged to another slot, it is only there. Slots swap.
+    assert_eq!(player.hud.gadgets.slots, [None; 3]);
+    let first = player.gadget_slot(0);
+    player.click(first, PointerButton::Primary);
+    assert_eq!(player.hud.gadgets.slots, [gadget(HOOK), None, None]);
+    // Slots swap.
     let last = player.gadget_slot(2);
-    player.drag(hook, last);
-    assert_eq!(player.hud.gadgets.slots, [None, None, Some(0)]);
-    let buckler = player.find("Buckler");
-    player.click(buckler, PointerButton::Primary);
     let first = player.gadget_slot(0);
     player.drag(first, last);
-    assert_eq!(player.hud.gadgets.slots, [Some(0), None, Some(1)]);
+    assert_eq!(player.hud.gadgets.slots, [None, None, gadget(HOOK)]);
+    let buckler = player.pick("Buckler");
+    player.drag(buckler, first);
+    assert_eq!(player.hud.gadgets.slots[0], gadget(BUCKLER));
+    player.drag(first, last);
+    assert_eq!(
+        player.hud.gadgets.slots,
+        [gadget(HOOK), None, gadget(BUCKLER)]
+    );
 
-    // A gadget doesn't fit into the hotbar, nor a weapon or a block into a gadget slot.
-    let number = player.frame(vec![]).into_iter().find(|text| text.0 == "1");
-    let shortcut = number.unwrap().1 + vec2(20., 0.);
-    player.drag(buckler, shortcut);
-    player.drag(first, shortcut);
+    // A weapon or a block doesn't fit into a gadget slot.
     for name in ["Short sword", "Stone"] {
-        let from = player.find(name);
+        let from = player.pick(name);
         player.drag(from, first);
     }
     assert_eq!(player.hud.hotbar.slots, hotbar);
-    assert_eq!(player.hud.gadgets.slots, [Some(0), None, Some(1)]);
-
-    let saved: Settings =
-        serde_json::from_str(&serde_json::to_string(&player.hud.settings).unwrap()).unwrap();
     assert_eq!(
-        Player::new(saved.clone()).hud.gadgets.slots,
-        [Some(0), None, Some(1)]
+        player.hud.gadgets.slots,
+        [gadget(HOOK), None, gadget(BUCKLER)]
     );
-    // A gadget that is gone from the game leaves its slot empty, and so does the name of something else.
-    let gadgets = ["game:lost", "game:stone", "game:buckler"].map(|name| Some(name.to_owned()));
-    let gone = Settings {
-        gadgets: gadgets.to_vec(),
-        ..saved
-    };
-    assert_eq!(Player::new(gone).hud.gadgets.slots, [None, None, Some(1)]);
 
-    player.click(first, PointerButton::Secondary);
-    assert_eq!(player.hud.gadgets.slots, [None, None, Some(1)]);
-    assert_eq!(
-        player.hud.settings.gadgets,
-        [None, None, Some("game:buckler".into())]
-    );
+    player.drag(first, hook);
+    assert_eq!(player.hud.gadgets.slots, [None, None, gadget(BUCKLER)]);
+}
+
+#[test]
+fn an_item_goes_wherever_one_of_its_traits_is_used() {
+    let mut player = Player::new(Settings::default());
+    let mut items = std::mem::take(&mut player.hud.items);
+    items.extend([entry(6, "lantern"), entry(7, "bone")]);
+    player.hud.set_items(items);
+    let [lantern, bone] = [item(6, "lantern"), item(7, "bone")];
+    player.hud.press(KeyCode::KeyB);
+    player.hud.press(KeyCode::Digit5);
+    let from = player.pick("Lantern");
+    let fifth = player.find("5") + vec2(15., 0.);
+    player.drag(from, fifth);
+    assert_eq!(player.hud.hotbar.slots[4], Some(lantern.into()));
+    assert_eq!(player.hud.gadgets.slots, [None; 3]);
+    // The same one can be worn.
+    let slot = player.gadget_slot(1);
+    player.drag(from, slot);
+    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern.into()), None]);
+    // Without a trait it can still be carried, but not worn.
+    let from = player.pick("Bone");
+    player.drag(from, slot);
+    let fifth = player.find("5") + vec2(15., 0.);
+    player.drag(from, fifth);
+    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern.into()), None]);
+    assert_eq!(player.hud.hotbar.slots[4], Some(bone.into()));
+    let hand = &player.hud.hotbar;
+    assert_eq!((hand.block(), hand.weapon()), (None, None));
 }
 
 #[test]
@@ -1710,7 +2071,7 @@ fn the_gadget_bar_opens_on_use_and_closes_like_the_hotbar() {
         gadget_bar: Dynamic,
         ..Settings::default()
     });
-    player.hud.gadgets.slots = [None, Some(0), None];
+    player.hud.gadgets.slots = [None, gadget(HOOK), None];
     let count = |player: &mut Player| player.gadget_keys().len();
     assert_eq!(count(&mut player), 0);
     // An empty slot has nothing to show.
@@ -1738,18 +2099,6 @@ fn the_gadget_bar_opens_on_use_and_closes_like_the_hotbar() {
 }
 
 #[test]
-fn survival_offers_and_shows_no_gadgets() {
-    let mut player = Player::new(Settings::default());
-    player.hud.gadgets.slots = [Some(0), None, None];
-    player.hud.survival = true;
-    assert!(player.gadget_keys().is_empty());
-    player.hud.press(KeyCode::KeyB);
-    let texts = player.texts();
-    assert!(texts.contains(&"Short sword".into()) && !texts.contains(&"Buckler".into()));
-    assert!(player.gadget_keys().is_empty());
-}
-
-#[test]
 fn the_gadget_bar_is_clear_of_the_map_in_the_smallest_window() {
     for size in [vec2(480., 360.), vec2(640., 360.)] {
         let mut player = Player::new(Settings::default());
@@ -1764,4 +2113,171 @@ fn the_gadget_bar_is_clear_of_the_map_in_the_smallest_window() {
         );
         assert!(window.contains(keys[2].1));
     }
+}
+
+#[test]
+fn a_split_rounds_up_and_right_click_deposits_one_at_a_time() {
+    let mut player = Player::new(Settings::default());
+    player.slots[0] = Some((3, 5));
+    player.hud.set_slots(&player.slots);
+    player.hud.survival = true;
+    player.hud.press(KeyCode::KeyB);
+    let first = player.find("1") + vec2(15., 0.);
+    let pack = Layout::cell(player.layout().pack, 0).center();
+    player.click(first, PointerButton::Secondary);
+    assert!(matches!(
+        player.hud.cursor,
+        Some(Drag::Slot(0, Stack { amount: 3, .. }))
+    ));
+    assert_eq!(player.slots[0], Some((3, 5)));
+    player.click(pack, PointerButton::Secondary);
+    assert_eq!(
+        (player.slots[0], player.slots[9]),
+        (Some((3, 4)), Some((3, 1)))
+    );
+    player.click(pack, PointerButton::Primary);
+    assert_eq!(
+        (player.slots[0], player.slots[9]),
+        (Some((3, 2)), Some((3, 3)))
+    );
+    player.click(pack, PointerButton::Primary);
+    assert!(matches!(
+        player.hud.cursor,
+        Some(Drag::Slot(9, Stack { amount: 3, .. }))
+    ));
+    player.hud.press(KeyCode::Escape);
+    assert!(player.hud.cursor.is_none());
+    assert_eq!(player.slots[9], Some((3, 3)));
+}
+
+#[test]
+fn picking_a_block_uses_held_then_stored_items_and_only_creative_can_copy() {
+    let mut p = Player::new(Settings::default());
+    p.hud.survival = true;
+    p.hud.pick_block(2);
+    assert_eq!(p.hud.hotbar.selected, 1);
+    p.slots[0] = None;
+    p.hud.set_slots(&p.slots);
+    for id in [0, 1, 77] {
+        p.hud.pick_block(id);
+    }
+    assert_eq!(p.hud.hotbar.selected, 1);
+    assert!(p.hud.asks.is_empty());
+    p.slots[12] = Some((3, 14));
+    p.hud.set_slots(&p.slots);
+    p.hud.pick_block(1);
+    assert_eq!(
+        p.hud.asks,
+        [Ask::Move {
+            from: 12,
+            to: 0,
+            amount: None
+        }]
+    );
+    p.answer();
+    assert_eq!(p.hud.hotbar.selected, 0);
+    assert_eq!(p.slots[0], Some((3, 14)));
+    p.slots[0] = None;
+    p.hud.set_slots(&p.slots);
+    p.hud.survival = false;
+    p.hud.pick_block(1);
+    assert_eq!(
+        p.hud.asks,
+        [Ask::Take {
+            item: Some(3),
+            slot: 0,
+            amount: Some(1)
+        }]
+    );
+}
+
+#[test]
+fn search_uses_the_display_name_even_when_the_id_has_different_words() {
+    let mut player = Player::new(Settings::default());
+    player.hud.items[3].name = "wyram:forest_loam_grass".into();
+    player.hud.press(KeyCode::KeyB);
+    let at = player.pick("Grassy Forest Loam");
+    assert_eq!(player.tip(at), ["Grassy Forest Loam"]);
+    let search = player.layout().tab(2).center();
+    player.click(search, PointerButton::Primary);
+    player.frame(vec![Event::Text("grassy".into())]);
+    let first = player.place(0);
+    assert_eq!(player.tip(first), ["Grassy Forest Loam", "All"]);
+}
+
+#[test]
+fn number_keys_move_the_hovered_inventory_stack_to_the_chosen_slot() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyB);
+    player.frame(vec![]);
+    let pack = Layout::cell(player.layout().pack, 0).center();
+    player.frame(vec![Event::PointerMoved(pack)]);
+    player.hud.press(KeyCode::Digit1);
+    player.answer();
+    assert_eq!(player.hud.pack[0], block(1));
+    assert_eq!(player.hud.hotbar.slots[0], None);
+    player.hud.press(KeyCode::Digit2);
+    player.answer();
+    assert_eq!(player.hud.hotbar.slots[1], block(1));
+    assert_eq!(player.hud.pack[0], block(2));
+}
+
+#[test]
+fn middle_click_uses_the_crosshair_only_in_play() {
+    let mut game = crate::Game::new();
+    game.position = glam::Vec3::new(8.5, 3.5, 8.5);
+    (game.yaw, game.pitch) = (0., 0.);
+    let mut bytes = vec![0; wyram_core::BYTE_COUNT];
+    bytes[((3 * 16 + 4) * 16 + 8) * 2] = 2;
+    game.world.receive_packed([0, 0, 0], 1, bytes);
+    game.hud = Player::new(Settings::default()).hud;
+    game.hud.survival = true;
+    game.hud.press(KeyCode::KeyB);
+    game.press_button(winit::event::MouseButton::Middle);
+    assert_eq!(game.hud.hotbar.selected, 0);
+    game.hud.press(KeyCode::KeyB);
+    game.press_button(winit::event::MouseButton::Middle);
+    assert_eq!(game.hud.hotbar.selected, 1);
+    assert!(game.hud.asks.is_empty());
+}
+
+#[test]
+fn dragging_with_the_right_button_splits_and_keeps_the_remainder() {
+    let mut player = Player::new(Settings::default());
+    player.slots[0] = Some((3, 7));
+    player.hud.set_slots(&player.slots);
+    player.hud.press(KeyCode::KeyB);
+    let from = player.find("1") + vec2(15., 0.);
+    let to = Layout::cell(player.layout().pack, 0).center();
+    player.button(from, PointerButton::Secondary, true);
+    player.frame(vec![Event::PointerMoved(from.lerp(to, 0.5))]);
+    player.frame(vec![Event::PointerMoved(to)]);
+    player.button(to, PointerButton::Secondary, false);
+    assert_eq!(
+        (player.slots[0], player.slots[9]),
+        (Some((3, 3)), Some((3, 4)))
+    );
+}
+
+#[test]
+fn a_full_picker_stack_can_be_distributed_and_cancelled_without_a_write() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::KeyB);
+    let glass = player.hud.items[5].item;
+    let held = Drag::Item(Stack {
+        item: glass,
+        amount: 128,
+    });
+    player.hud.deposit(held, 9, true);
+    player.answer();
+    assert_eq!(player.slots[9], Some((5, 1)));
+    let next = player.hud.cursor.take().unwrap();
+    assert!(matches!(next, Drag::Item(Stack { amount: 127, .. })));
+    player.hud.deposit(next, 10, false);
+    player.answer();
+    assert_eq!(player.slots[10], Some((5, 127)));
+    player.hud.cursor = Some(held);
+    player.hud.press(KeyCode::KeyB);
+    assert!(player.hud.cursor.is_none());
+    assert!(player.hud.asks.is_empty());
 }

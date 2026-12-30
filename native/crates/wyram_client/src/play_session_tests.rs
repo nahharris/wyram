@@ -194,16 +194,23 @@ fn before_a_block(game: &mut Game) {
     bytes[((3 * 16 + 4) * 16 + 8) * 2] = 1;
     let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
     game.world.receive_chunk([0, 0, 0], 1, &bytes);
-    game.hud.hotbar.fill([1].into_iter());
+    game.hud.hotbar.slots[0] = Some(
+        crate::hotbar::Item {
+            places: Some(1),
+            ..Default::default()
+        }
+        .into(),
+    );
     game.position = glam::Vec3::new(8.5, 3.5, 8.5);
     (game.yaw, game.pitch) = (0., 0.);
 }
 
-/// The cells and blocks of the edits that were sent.
-fn edits(packets: &[Value]) -> Vec<(i64, i64)> {
+/// The cells of the edits that were sent, and the slots that they placed from.
+fn edits(packets: &[Value]) -> Vec<(i64, Option<i64>)> {
     let edits = packets.iter().filter(|packet| packet["type"] == "edit");
-    let number = |value: &Value| value.as_i64().unwrap();
-    edits.map(|p| (number(&p["z"]), number(&p["id"]))).collect()
+    edits
+        .map(|p| (p["z"].as_i64().unwrap(), p["slot"].as_i64()))
+        .collect()
 }
 
 #[test]
@@ -222,7 +229,7 @@ fn the_left_button_punches_once_and_breaks_the_block_ahead() {
         game.update_input(false);
         assert!(!game.last_intent.unwrap().punching);
     });
-    assert_eq!(edits(&packets), [(4, 0)]);
+    assert_eq!(edits(&packets), [(4, None)]);
 }
 
 #[test]
@@ -241,7 +248,12 @@ fn whoever_stands_before_a_block_is_struck_instead_of_it() {
             game.press_button(MouseButton::Right);
             game.release_button(MouseButton::Right);
         });
-        let broken: &[(i64, i64)] = if breaks { &[(4, 0), (5, 1)] } else { &[(5, 1)] };
+        let placed = (5, Some(0));
+        let broken = if breaks {
+            vec![(4, None), placed]
+        } else {
+            vec![placed]
+        };
         assert_eq!(edits(&packets), broken);
     }
 }
@@ -276,7 +288,7 @@ fn the_right_button_places_on_a_tap_and_kicks_when_held() {
         game.press_button(MouseButton::Left);
         assert_eq!(game.presses.punch, 0);
     });
-    assert_eq!(edits(&packets), [(5, 1)]);
+    assert_eq!(edits(&packets), [(5, Some(0))]);
 }
 
 #[test]

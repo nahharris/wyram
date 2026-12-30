@@ -6,6 +6,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
   alias Wyram.Character.{Body, Definition, Model, Pose}
   alias Wyram.Engine.{PluginCatalog, Surfaces, WorldGenerator}
   alias Wyram.Game.Config
+  alias Wyram.Item
   alias Wyram.Plugin.{Declaration, SourceLocation}
   alias Wyram.WorldGen.{Biome, Feature, Terrain}
   alias Wyram.WorldGen.Config, as: WorldGenConfig
@@ -674,6 +675,53 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
     assert {:error, :invalid_content_catalog} =
              PluginCatalog.build([with_content(package, [content, content])])
+  end
+
+  test "every block is an item, and a declared one takes its place only if it names it" do
+    blocks = [block("game", "grass", {1, 2, 3}), block("game", "stone", {4, 5, 6})]
+    package = package("game", blocks, [], game_config("game"))
+    module = "Elixir.Forest.Items.Grass"
+    package = with_owned_module(package, module)
+    grass = hd(blocks)
+
+    record = %{
+      id: "game:grass",
+      plugin_id: "game",
+      local_id: "grass",
+      kind: :item,
+      module: module,
+      data: %Item{id: "game:grass", stack: 16, traits: [%Item.Places{block: "game:grass"}]},
+      references: [%{id: grass.id, plugin_id: "game", kind: :block, module: grass.module}]
+    }
+
+    stone = %Item{id: "game:stone", traits: [%Item.Places{block: "game:stone"}]}
+    assert {:ok, %{items: items, placeable: placeable}} = PluginCatalog.build([package])
+    assert items == [%{record.data | stack: 128}, stone]
+    numbers = %{block: placeable, weapon: %{}, gadget: %{}}
+
+    assert Item.to_wire(stone, numbers) == %{
+             id: "game:stone",
+             stack: 128,
+             look: nil,
+             places: placeable["game:stone"],
+             strikes: nil,
+             worn: nil
+           }
+
+    assert {:ok, %{items: [item, ^stone]}} =
+             PluginCatalog.build([with_content(package, [record])])
+
+    assert item == record.data
+
+    # An installed package could say anything.
+    elsewhere = put_in(record.data.traits, [%Item.Places{block: "game:stone"}])
+    many = put_in(record.data.stack, 129)
+    hidden = %{record | references: [], data: %{record.data | traits: [], look: <<0::8192>>}}
+
+    for invalid <- [elsewhere, many, hidden, %{record | references: []}] do
+      assert {:error, :invalid_content_catalog} =
+               PluginCatalog.build([with_content(package, [invalid])])
+    end
   end
 
   test "a creature can use abilities of its own plugin and of direct dependencies only" do

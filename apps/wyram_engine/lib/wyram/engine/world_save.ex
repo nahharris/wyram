@@ -8,7 +8,7 @@ defmodule Wyram.Engine.WorldSave do
   free name (`default`, `default-2`, ...), and `notices/1` tells the player why.
   """
   require Logger
-  alias Wyram.Engine.{RegionSave, WorldGenerator}
+  alias Wyram.Engine.{Carried, RegionSave, WorldGenerator}
 
   @format 3
   @max_names 100
@@ -189,8 +189,20 @@ defmodule Wyram.Engine.WorldSave do
     end
   end
 
-  @spec write_player(Path.t(), :creative | :survival, map()) :: :ok | {:error, atom()}
-  def write_player(directory, mode, survival) when mode in [:creative, :survival] do
+  @doc "What the player carried, as `Wyram.Engine.Carried.dump/1` made it, or nil if nothing was ever saved."
+  @spec read_carried(Path.t()) :: map() | nil
+  def read_carried(directory) do
+    case read_player(directory) do
+      {:ok, player} -> player["carried"]
+      _ -> nil
+    end
+  end
+
+  @doc "Saves the player. Without `carried` what the file says about it stays."
+  @spec write_player(Path.t(), :creative | :survival, map(), map() | nil) ::
+          :ok | {:error, atom()}
+  def write_player(directory, mode, survival, carried \\ nil)
+      when mode in [:creative, :survival] do
     with {:ok, player} <- read_player(directory) do
       values = Map.new(survival, fn {k, v} -> {Atom.to_string(k), v} end)
 
@@ -198,6 +210,7 @@ defmodule Wyram.Engine.WorldSave do
         player
         |> Map.put("play_mode", mode)
         |> Map.update("survival", values, &Map.merge(&1, values))
+        |> then(&if(carried, do: Map.put(&1, "carried", carried), else: &1))
 
       RegionSave.write_atomic(player_path(directory), Jason.encode!(payload))
     end
@@ -207,7 +220,8 @@ defmodule Wyram.Engine.WorldSave do
     with {:ok, bytes} <- File.read(player_path(directory)),
          {:ok, %{"format" => 1} = player} <- Jason.decode(bytes),
          true <- is_map(Map.get(player, "survival", %{})),
-         true <- player["play_mode"] in [nil, "creative", "survival"] do
+         true <- player["play_mode"] in [nil, "creative", "survival"],
+         true <- player["carried"] == nil or Carried.valid?(player["carried"]) do
       {:ok, player}
     else
       {:error, :enoent} -> {:ok, %{"format" => 1}}

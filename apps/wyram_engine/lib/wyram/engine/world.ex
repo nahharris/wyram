@@ -96,16 +96,61 @@ defmodule Wyram.Engine.World do
     end
   end
 
-  @spec set_block(integer(), integer(), integer(), non_neg_integer()) ::
-          {:ok, non_neg_integer()} | {:error, atom()}
-  def set_block(x, y, z, id) do
+  @typedoc """
+  Shows that a player paid for a block: its number, the one before it that this region has not saved yet or 0, and
+  the process that waits for its save. See `Wyram.Engine.Carried`.
+  """
+  @type receipt :: {pos_integer(), non_neg_integer(), pid()}
+
+  @doc """
+  Put a block somewhere, or 0 to empty the place. A block that a player paid for comes with a receipt.
+  """
+  @spec set_block(
+          integer(),
+          integer(),
+          integer(),
+          non_neg_integer(),
+          receipt() | nil
+        ) :: {:ok, non_neg_integer()} | {:error, atom()}
+  def set_block(x, y, z, id, receipt \\ nil) do
     %{bounds: {low, high}} = generation()
 
     if supported_position?({x, y, z}) and y in low..high do
       {key, local} = address({x, y, z})
-      call_region(region(key), {:set, key, local, id})
+      call_region(region(key), {:set, key, local, id, receipt})
     else
       {:error, :out_of_world}
+    end
+  end
+
+  @doc "The region that owns a place."
+  @spec region_at({integer(), integer(), integer()}) :: {integer(), integer()}
+  def region_at(position) do
+    {key, _local} = address(position)
+    region(key)
+  end
+
+  @doc """
+  The highest receipt that a region knows, the highest one that is surely on the disk, and its owner. A region
+  without an owner stays that way, and its file answers. `payer` hears of its saves from now on.
+  """
+  @spec receipts({integer(), integer()}, pid()) ::
+          {non_neg_integer(), non_neg_integer(), pid() | nil} | {:error, term()}
+  def receipts(region, payer) do
+    case Registry.lookup(Wyram.Engine.RegionRegistry, region) do
+      [{pid, _}] -> GenServer.call(pid, {:receipts, payer})
+      [] -> saved_receipts(region)
+    end
+  catch
+    :exit, {reason, _} when reason in [:normal, :noproc, :shutdown] -> saved_receipts(region)
+    :exit, reason -> {:error, reason}
+  end
+
+  defp saved_receipts(region) do
+    case RegionSave.read(RegionSave.path(directory(), region)) do
+      {:ok, nil} -> {0, 0, nil}
+      {:ok, save} -> {Map.get(save, :receipt, 0), Map.get(save, :receipt, 0), nil}
+      error -> error
     end
   end
 
@@ -207,6 +252,10 @@ defmodule Wyram.Engine.World do
   catch
     :exit, {reason, _} when reason in [:normal, :noproc] -> call_region(region, message, timeout)
   end
+
+  @doc "The owner of the region at a place, which starts if there is none."
+  @spec owner_at({integer(), integer(), integer()}) :: pid()
+  def owner_at(position), do: position |> region_at() |> owner()
 
   @spec region_pid(integer(), integer()) :: pid()
   def region_pid(cx, cz), do: owner(region(cx, cz))

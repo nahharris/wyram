@@ -40,6 +40,7 @@ mod icon;
 mod jointed;
 mod light;
 mod meshing;
+mod names;
 mod navigation;
 #[cfg(not(target_arch = "wasm32"))]
 mod outbound;
@@ -120,6 +121,22 @@ use crate::settings::Settings;
 use crate::telemetry::{FrameSample, FrameTelemetry};
 use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 
+/// An item as the engine tells it. Each trait has the number of what it names.
+#[derive(Debug, Deserialize)]
+struct ToldItem {
+    id: String,
+    stack: u16,
+    /// Base64 RGBA pixels, if it doesn't look like what its traits name.
+    #[serde(default)]
+    look: Option<String>,
+    #[serde(default)]
+    places: Option<u16>,
+    #[serde(default)]
+    strikes: Option<u16>,
+    #[serde(default)]
+    worn: Option<u16>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(
@@ -137,6 +154,9 @@ enum ServerPacket {
         entities: Vec<projectiles::Told>,
         #[serde(default)]
         gone: Vec<u64>,
+        /// Every slot of the player with the number of its item and the amount, when one has changed.
+        #[serde(default)]
+        inventory: Option<Vec<Option<(u16, u16)>>>,
     },
     #[cfg(diagnostics)]
     BenchmarkYaw {
@@ -150,9 +170,6 @@ enum ServerPacket {
         pitch: f32,
     },
     Hello {
-        /// Numbers of the blocks by name.
-        #[serde(default)]
-        blocks: HashMap<String, u16>,
         #[serde(default)]
         world_start: Option<[f32; 2]>,
         colors: HashMap<String, [u8; 3]>,
@@ -166,7 +183,11 @@ enum ServerPacket {
         connecting: Vec<(u16, u8, Vec<u16>)>,
         #[serde(default)]
         refusing_hooks: Vec<u16>,
-        placeable: Vec<u16>,
+        /// The place in this list is the number of an item.
+        #[serde(default)]
+        items: Vec<ToldItem>,
+        #[serde(default)]
+        tabs: Vec<hud::inventory::Tab>,
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
@@ -1384,7 +1405,6 @@ impl Game {
                 pitch,
             } => self.apply_teleport(x, y, z, yaw, pitch),
             ServerPacket::Hello {
-                blocks,
                 world_start,
                 colors,
                 textures,
@@ -1393,7 +1413,8 @@ impl Game {
                 noncolliding,
                 connecting,
                 refusing_hooks,
-                placeable,
+                items,
+                tabs,
                 characters,
                 models,
                 poses,
@@ -1444,31 +1465,35 @@ impl Game {
                         descriptors,
                     );
                 }
-                let mut names: Vec<_> = blocks
-                    .into_iter()
-                    .filter(|(_, id)| placeable.contains(id) && colors.contains_key(id))
-                    .collect();
-                names.sort();
-                let armed = (0..).zip(&weapons).map(|(id, weapon)| hud::Block {
-                    id: hotbar::Item::Weapon(id),
-                    name: weapon.id.clone(),
-                    icon: icon::Icon::of(&weapon.boxes),
-                });
-                let worn = (0..).zip(&gadgets).map(|(id, gadget)| hud::Block {
-                    id: hotbar::Item::Gadget(id),
-                    name: gadget.id.clone(),
-                    icon: icon::Icon::of_gadget(gadget),
-                });
-                let blocks = names.into_iter().map(|(name, id)| hud::Block {
-                    id: id.into(),
-                    name,
-                    icon: icons
-                        .get(&id)
-                        .and_then(|text| icon::Icon::decode(text))
-                        .unwrap_or_else(|| palette.icon(id)),
-                });
+                let block = |id: u16| {
+                    let drawn = icons.get(&id).and_then(|text| icon::Icon::decode(text));
+                    let known = colors.contains_key(&id);
+                    drawn.or_else(|| known.then(|| palette.icon(id)))
+                };
+                let look = |item: &ToldItem| {
+                    let own = item.look.as_deref().and_then(icon::Icon::decode);
+                    let weapon = item.strikes.and_then(|id| weapons.get(usize::from(id)));
+                    let gadget = item.worn.and_then(|id| gadgets.get(usize::from(id)));
+                    own.or_else(|| weapon.map(|weapon| icon::Icon::of(&weapon.boxes)))
+                        .or_else(|| gadget.map(icon::Icon::of_gadget))
+                        .or_else(|| item.places.and_then(block))
+                };
+                let entry = |(number, item): (u16, ToldItem)| {
+                    Some(hud::Entry {
+                        icon: look(&item)?,
+                        item: hotbar::Item {
+                            number,
+                            places: item.places,
+                            strikes: item.strikes,
+                            worn: item.worn,
+                        },
+                        name: item.id,
+                        limit: item.stack,
+                    })
+                };
                 self.hud
-                    .set_blocks(armed.chain(worn).chain(blocks).collect());
+                    .set_items((0..).zip(items).filter_map(entry).collect());
+                self.hud.picker = hud::inventory::Picker::new(tabs);
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();
@@ -1488,8 +1513,12 @@ impl Game {
                 characters,
                 entities,
                 gone,
+                inventory,
             } => {
                 self.characters.projectiles.receive(entities, &gone);
+                if let Some(slots) = inventory {
+                    self.hud.set_slots(&slots);
+                }
                 self.accept_characters(characters);
             }
             ServerPacket::Chunk {
@@ -1687,6 +1716,12 @@ impl Game {
         }
         self.cancel_actions = false;
         match button {
+            MouseButton::Middle => {
+                if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), 0)
+                {
+                    self.hud.pick_block(self.world.block(x, y, z));
+                }
+            }
             MouseButton::Left if !self.buttons.left => {
                 self.buttons.left = true;
                 self.presses.punch += 1;
@@ -1745,7 +1780,6 @@ impl Game {
             gadgets: packet::Slots(std::array::from_fn(|slot| packet::Slot {
                 press: self.presses.gadgets[slot],
                 held: self.pressed.contains(&gadgets::GADGET_KEYS[slot].0),
-                worn: self.hud.gadgets.slots[slot],
             })),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyE),
@@ -1755,7 +1789,7 @@ impl Game {
             kick_request: self.presses.kick,
             kicking: self.buttons.kicking,
             left_handed: self.hud.settings.left_handed,
-            weapon: self.hud.hotbar.weapon(),
+            slot: self.hud.hotbar.selected as u8,
             cancel_actions: self.cancel_actions,
         };
         if force
@@ -1884,6 +1918,12 @@ impl Game {
             self.apply_settings();
         }
         self.interface = Some(input);
+        for ask in std::mem::take(&mut self.hud.asks) {
+            self.send_packet(match ask {
+                hud::Ask::Take { item, slot, amount } => ClientPacket::Take { item, slot, amount },
+                hud::Ask::Move { from, to, amount } => ClientPacket::Move { from, to, amount },
+            });
+        }
         match self.hud.wish.take() {
             Some(hud::Wish::PlayMode(mode)) => self.send_packet(ClientPacket::SetPlayMode { mode }),
             Some(hud::Wish::Hours(hours)) => self.send_packet(ClientPacket::PassTime { hours }),
@@ -2127,7 +2167,8 @@ impl Game {
         if self.hud.hotbar.weapon().is_some() {
             return;
         }
-        if self.last_intent.is_some_and(|last| last.weapon.is_some()) {
+        let slot = self.hud.hotbar.selected as u8;
+        if self.last_intent.is_some_and(|last| last.slot != slot) {
             self.update_input(true);
         }
         let Some(id) = (if place {
@@ -2138,7 +2179,7 @@ impl Game {
             if self.hud.survival {
                 self.send_packet(ClientPacket::UseHand {
                     epoch: self.replica.epoch(),
-                    held: None,
+                    slot,
                     yaw: self.yaw,
                     pitch: self.pitch,
                 });
@@ -2151,7 +2192,12 @@ impl Game {
             return;
         }
         if let Some([x, y, z]) = self.world.edit_target(eye, way, id) {
-            self.send_packet(ClientPacket::Edit { x, y, z, id });
+            self.send_packet(ClientPacket::Edit {
+                x,
+                y,
+                z,
+                slot: place.then_some(slot),
+            });
         }
     }
 }
@@ -2553,7 +2599,7 @@ mod tests {
     fn shapes_that_cannot_be_read_end_the_session_with_a_reason() {
         let hello = |connecting: serde_json::Value| {
             serde_json::json!({"type": "hello", "colors": {}, "descriptors": {},
-                "noncolliding": [], "placeable": [], "characters": [], "connecting": connecting})
+                "noncolliding": [], "characters": [], "connecting": connecting})
         };
         let greeted = |connecting| {
             let (sender, receiver) = std::sync::mpsc::channel();
@@ -2787,7 +2833,13 @@ mod tests {
                     game.outbound = Some(outbound);
                     game.camera.mode = mode;
                     game.hud.settings.left_handed = left;
-                    game.hud.hotbar.fill([1].into_iter());
+                    game.hud.hotbar.slots[0] = Some(
+                        hotbar::Item {
+                            places: Some(1),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
                     game.position = Vec3::new(8.5, 3.5, 8.5);
                     game.pitch = 0.;
                     game.yaw = 0.;
