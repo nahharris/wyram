@@ -724,6 +724,7 @@ end
 | `Wyram.Item.Strikes` | `weapon:` | Which [weapon](#weapons-and-fighting-styles) it is in the hand |
 | `Wyram.Item.Worn` | `gadget:` | Which [gadget](#gadgets) it is in a gadget slot |
 
+- `name` is what players read, up to 48 characters. Without one it is made of the ID, so `tall_fern` is Tall Fern. Declare an item for a block only to give it a better name: `%{name: "Bird's Nest", traits: [%Places{block: Forest.Blocks.NestFern}]}`. `name:` in `defbiome` does the same for a biome, which shows on the map. Saves, tabs and references use the ID, so you can change a name at any time.
 - `stack` is how many pieces fit in one slot, from 1 to 128. Without it that is 128, or 1 for an item that strikes or is worn.
 - `look` is a `Wyram.Block.Icon`, drawn like the [icon of a block](#textures). Without it the item looks like its weapon, its gadget or its block, in this order. An item without a trait needs a look.
 - An item has each trait at most once. `Places` and `Strikes` don't go together, because both use the right button.

@@ -251,7 +251,7 @@ impl Hud {
                     .find(|tab| tab.items.contains(&number));
                 let tab = tab.filter(|_| self.picker.searches());
                 self.tip.replace(Some((
-                    entry.label(),
+                    entry.name.clone(),
                     tab.map_or(String::new(), |tab| tab.title.clone()),
                 )));
             }
@@ -272,7 +272,7 @@ impl Hud {
             return tab.items.iter().filter_map(place).collect();
         }
         let query = picker.query.trim().to_lowercase();
-        let fits = |i: &usize| self.items[*i].label().to_lowercase().contains(&query);
+        let fits = |i: &usize| self.items[*i].name.to_lowercase().contains(&query);
         (0..self.items.len()).filter(fits).collect()
     }
 

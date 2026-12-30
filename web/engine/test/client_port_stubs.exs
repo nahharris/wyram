@@ -29,7 +29,7 @@ end
 
 defmodule Wyram.Engine.PluginManager do
   @moduledoc false
-  for name <- ~w(blocks placeable world)a, do: def(unquote(name)(), do: %{})
+  for name <- ~w(blocks placeable world biome_names)a, do: def(unquote(name)(), do: %{})
   def collision, do: %{connecting: []}
 
   for name <-

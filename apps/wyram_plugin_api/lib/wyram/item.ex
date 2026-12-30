@@ -2,6 +2,7 @@ defmodule Wyram.Item do
   @moduledoc """
   A kind of thing that a creature can carry, as plain data.
 
+  - `name`: what players read, a `Wyram.Name`. Without one it is made of the ID.
   - `look`: its picture in the inventory, a `Wyram.Block.Icon`. Without one it looks like what its traits
     name.
   - `stack`: how many pieces fit in one slot, from 1 to 128. By default 128, or 1 for a weapon or a gadget.
@@ -20,17 +21,19 @@ defmodule Wyram.Item do
   """
   alias Wyram.Block.Icon
   alias Wyram.Item.{Places, Strikes, Worn}
+  alias Wyram.Name
 
   # In the order of the inventory. A trait names one declaration, in the field that is called like its kind.
   @traits [{Strikes, :strikes, :weapon}, {Worn, :worn, :gadget}, {Places, :places, :block}]
   @kinds Enum.map(@traits, &elem(&1, 2))
   @largest_stack 128
 
-  defstruct id: nil, look: nil, stack: @largest_stack, traits: []
+  defstruct id: nil, name: nil, look: nil, stack: @largest_stack, traits: []
 
   @type trait :: Places.t() | Strikes.t() | Worn.t()
   @type t :: %__MODULE__{
           id: String.t(),
+          name: String.t() | nil,
           look: binary() | nil,
           stack: 1..128,
           traits: [trait()]
@@ -40,7 +43,13 @@ defmodule Wyram.Item do
 
   @doc "Check an item. Errors say what is wrong."
   @spec validate(term()) :: :ok | {:error, String.t()}
-  def validate(%__MODULE__{id: id, look: look, stack: stack, traits: traits}) do
+  def validate(%__MODULE__{name: name} = item) do
+    if problem = Name.problem(name), do: {:error, problem}, else: described(item)
+  end
+
+  def validate(_), do: {:error, "invalid item"}
+
+  defp described(%{id: id, look: look, stack: stack, traits: traits}) do
     cond do
       not id?(id) ->
         {:error, "invalid item id"}
@@ -58,8 +67,6 @@ defmodule Wyram.Item do
         combined(Enum.map(traits, & &1.__struct__), look)
     end
   end
-
-  def validate(_), do: {:error, "invalid item"}
 
   defp combined(modules, look) do
     cond do
@@ -157,7 +164,12 @@ defmodule Wyram.Item do
     |> Map.new(fn {_, name, kind} ->
       {name, named[kind] && Map.fetch!(numbers[kind], named[kind])}
     end)
-    |> Map.merge(%{id: item.id, stack: item.stack, look: item.look && Base.encode64(item.look)})
+    |> Map.merge(%{
+      id: item.id,
+      name: item.name || Name.from_id(item.id),
+      stack: item.stack,
+      look: item.look && Base.encode64(item.look)
+    })
   end
 
   defp trait?(%module{} = trait) do

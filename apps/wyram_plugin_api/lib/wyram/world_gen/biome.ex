@@ -46,6 +46,7 @@ defmodule Wyram.WorldGen.Biome do
   @axes [:temperature, :humidity, :continentalness, :erosion, :elevation, :tectonics]
   @own_axes [:temperature, :humidity]
   defstruct id: nil,
+            name: nil,
             realm: nil,
             climate: Map.new(@axes, &{&1, 0.5}),
             surface: nil,
@@ -77,7 +78,8 @@ defmodule Wyram.WorldGen.Biome do
   @doc false
   def problem(value) do
     if Schema.complete?(value, __MODULE__) do
-      realm_problem(value) || ground_problem(value) || climate_problem(value) ||
+      Wyram.Name.problem(value.name) || realm_problem(value) || ground_problem(value) ||
+        climate_problem(value) ||
         terrain_problem(value) || content_problem(value) || cave_problem(value)
     else
       "fields are missing or unknown"

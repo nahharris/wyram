@@ -554,7 +554,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   end
 
   defp build_creature(:item, fields, id) do
-    only!(fields, [:look, :stack, :traits], "items")
+    only!(fields, [:name, :look, :stack, :traits], "items")
     stack = fields |> Map.get(:traits, []) |> Item.default_stack()
     checked_struct(Item, fields |> Map.put_new(:stack, stack) |> Map.put(:id, id))
   end

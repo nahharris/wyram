@@ -123,7 +123,7 @@ use crate::world::{RenderDescriptor, Vertex, VoxelWorld};
 /// An item as the engine tells it. Each trait has the number of what it names.
 #[derive(Debug, Deserialize)]
 struct ToldItem {
-    id: String,
+    name: String,
     stack: u16,
     /// Base64 RGBA pixels, if it doesn't look like what its traits name.
     #[serde(default)]
@@ -187,6 +187,9 @@ enum ServerPacket {
         items: Vec<ToldItem>,
         #[serde(default)]
         tabs: Vec<hud::inventory::Tab>,
+        /// What the player reads for each biome, by its ID.
+        #[serde(default)]
+        biomes: HashMap<String, String>,
         characters: Vec<Snapshot>,
         #[serde(default)]
         models: Vec<rig::Source>,
@@ -1414,6 +1417,7 @@ impl Game {
                 refusing_hooks,
                 items,
                 tabs,
+                biomes,
                 characters,
                 models,
                 poses,
@@ -1486,13 +1490,14 @@ impl Game {
                             strikes: item.strikes,
                             worn: item.worn,
                         },
-                        name: item.id,
+                        name: item.name,
                         limit: item.stack,
                     })
                 };
                 self.hud
                     .set_items((0..).zip(items).filter_map(entry).collect());
                 self.hud.picker = hud::inventory::Picker::new(tabs);
+                self.hud.navigation.names = biomes;
                 self.characters.models(models, poses);
                 self.characters.pieces = palette.pieces;
                 self.characters.weapons = weapons.into_iter().map(|w| (w.id.clone(), w)).collect();

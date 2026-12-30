@@ -67,6 +67,7 @@ defmodule Wyram.Engine.ClientPort do
       gadgets: Enum.map(gadgets, &Gadget.to_wire/1),
       items: items(weapons, gadgets),
       tabs: PluginManager.tabs(),
+      biomes: PluginManager.biome_names(),
       projectiles: Enum.map(PluginManager.projectiles(), &Map.take(&1, [:id, :boxes, :spin])),
       notices: WorldSave.notices(PluginManager.world())
     }

@@ -171,6 +171,9 @@ defmodule Wyram.Engine.PluginManager do
   @doc "The tabs of the item picker, with the places of their items in `items/1`."
   def tabs(server \\ __MODULE__), do: GenServer.call(server, :tabs)
 
+  @doc "What players read for each biome, by its ID."
+  def biome_names(server \\ __MODULE__), do: GenServer.call(server, :biome_names)
+
   @doc "Everything that can be shot or thrown in the game."
   def projectiles(server \\ __MODULE__), do: GenServer.call(server, :projectiles)
 
@@ -227,6 +230,10 @@ defmodule Wyram.Engine.PluginManager do
   def handle_call(:gadgets, _from, state), do: {:reply, Map.get(state, :gadgets, []), state}
 
   def handle_call(:items, _from, state), do: {:reply, Map.get(state, :items, []), state}
+
+  def handle_call(:biome_names, _from, state),
+    do: {:reply, Map.get(state, :biome_names, %{}), state}
+
   def handle_call(:tabs, _from, state), do: {:reply, Map.get(state, :tabs, []), state}
 
   def handle_call(:projectiles, _from, state),

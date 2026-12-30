@@ -77,6 +77,8 @@ pub struct Navigation {
     here: [f32; 2],
     yaw: f32,
     biome: String,
+    /// What the player reads for each biome.
+    pub names: HashMap<String, String>,
     label: String,
     remaining: f32,
 }
@@ -100,17 +102,8 @@ impl Navigation {
         if self.biome == name {
             return;
         }
-        self.label = name
-            .split('_')
-            .map(|word| {
-                let mut chars = word.chars();
-                chars
-                    .next()
-                    .map(|c| format!("{}{}", c.to_ascii_uppercase(), chars.as_str()))
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        // A world can have a biome that no plugin has any more.
+        self.label = self.names.get(&name).unwrap_or(&name).clone();
         self.biome = name;
         // Reverse a closing transition from exactly its current opacity.
         self.remaining = 3.6 - self.reveal();

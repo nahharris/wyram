@@ -60,6 +60,12 @@ defmodule Wyram.Engine.PluginCatalog do
          gadgets: gadgets(content),
          items: items,
          tabs: Item.Tab.fill(for(%{kind: :tab, data: tab} <- content, do: tab), items),
+         biome_names:
+           for(
+             %{kind: :biome, id: id, data: biome} <- content,
+             into: %{},
+             do: {id, biome.name || Wyram.Name.from_id(id)}
+           ),
          projectiles: for(%{kind: :projectile, data: projectile} <- content, do: projectile),
          package_order: graph.order,
          versions:

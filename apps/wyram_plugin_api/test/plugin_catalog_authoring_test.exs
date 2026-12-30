@@ -885,6 +885,8 @@ defmodule Wyram.Plugin.CatalogAuthoringTest do
            ["Forest.Items.Creeper", "a whole number from 1 to 128"]},
           {"stack: 16", "stack: 0", :invalid_content_configuration, ["from 1 to 128"]},
           {"stack: 16", "stack: 1.5", :invalid_content_configuration, ["from 1 to 128"]},
+          {"stack: 16", "name: 5", :invalid_content_configuration,
+           ["Forest.Items.Creeper", "a name is a text of 1 to 48"]},
           {"stack: 16", "size: 16", :invalid_content_configuration,
            ["Forest.Items.Creeper", "items have no :size"]},
           {both, "[%Places{block: Forest.Blocks.Moss}, %Places{block: Forest.Blocks.Moss}]",

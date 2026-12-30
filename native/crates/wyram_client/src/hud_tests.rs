@@ -59,10 +59,16 @@ fn gadget(number: u16) -> Option<Stack> {
     Some(item.into())
 }
 
+/// As the engine makes a name of an ID.
+fn title(id: &str) -> String {
+    let word = |word: &str| word[..1].to_uppercase() + &word[1..];
+    id.split('_').map(word).collect::<Vec<_>>().join(" ")
+}
+
 fn entry(number: u16, name: &str) -> Entry {
     Entry {
         item: item(number, name),
-        name: format!("game:{name}"),
+        name: title(name),
         limit: if number < 3 { 1 } else { 128 },
         icon: Icon::enlarged(&[[90, 80, 70]; 64]),
     }
@@ -92,7 +98,7 @@ impl Player {
     /// Where the first tab has this item.
     fn pick(&mut self, label: &str) -> Pos2 {
         self.frame(vec![]);
-        let found = self.hud.items.iter().position(|e| e.label() == label);
+        let found = self.hud.items.iter().position(|e| e.name == label);
         self.place(found.unwrap())
     }
 
@@ -132,6 +138,13 @@ impl Player {
             tab("All", 3, (0..8).collect()),
             tab("Gadgets", HOOK, vec![BUCKLER, HOOK]),
         ]);
+        hud.navigation.names = [
+            "open_sea",
+            "high_meadows",
+            "very_long_high_meadows_of_the_northern_mountains",
+        ]
+        .map(|id| (id.into(), title(id)))
+        .into();
         let mut slots = vec![None; 39];
         for (slot, number) in slots.iter_mut().zip(3..6) {
             *slot = Some((number, 1));
@@ -785,7 +798,7 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     player.click(fifth, PointerButton::Primary);
     assert_eq!(player.hud.hotbar.slots[4], block(3));
 
-    let oak = player.pick("Dark oak");
+    let oak = player.pick("Dark Oak");
     let eighth = player.find("8") - vec2(15., 0.);
     player.drag(oak, eighth);
     assert_eq!(player.hud.hotbar.slots[7], block(2));
@@ -802,7 +815,7 @@ fn a_weapon_goes_into_the_hotbar() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit2);
-    let sword = player.pick("Short sword");
+    let sword = player.pick("Short Sword");
     let second = player.find("2") - vec2(15., 0.);
     player.drag(sword, second);
     let bar = &player.hud.hotbar;
@@ -874,7 +887,7 @@ fn tabs_sort_the_items_and_a_box_beside_the_mouse_names_them() {
     assert_eq!(player.tip(gadgets), ["Gadgets"]);
     player.click(gadgets, PointerButton::Primary);
     // In the order of the tab.
-    for (i, name) in ["Buckler", "Grappling hook"].into_iter().enumerate() {
+    for (i, name) in ["Buckler", "Grappling Hook"].into_iter().enumerate() {
         let place = player.place(i);
         assert_eq!(player.tip(place), [name]);
     }
@@ -919,7 +932,7 @@ fn the_search_takes_every_key_but_escape() {
     assert_eq!(player.hud.screen, Screen::Play);
     // The key that opens it again writes nothing, and every item is there.
     write(&mut player, KeyCode::KeyB, "b");
-    assert_eq!(player.tip(first), ["Short sword", "All"]);
+    assert_eq!(player.tip(first), ["Short Sword", "All"]);
 }
 
 #[test]
@@ -1026,7 +1039,7 @@ fn f3_toggles_diagnostics_without_changing_play_or_selection() {
     let texts = player.texts();
     assert!(texts.contains(&"10 FPS".into()), "{texts:?}");
     assert!(texts.contains(&"XYZ 800 64 -3".into()));
-    assert!(texts.contains(&"Dark oak".into()));
+    assert!(texts.contains(&"Dark Oak".into()));
     assert!(texts.contains(&"Click to play".into()));
     player.hud.press(KeyCode::F3);
     assert_eq!(player.texts(), ordinary);
@@ -1796,7 +1809,7 @@ fn selected_name_only_flashes_on_a_change() {
             .advance(vec![], dt)
             .into_iter()
             .find_map(|shape| match shape {
-                Shape::Text(t) if matches!(t.galley.text(), "Stone" | "Dark oak" | "Glass") => {
+                Shape::Text(t) if matches!(t.galley.text(), "Stone" | "Dark Oak" | "Glass") => {
                     Some((
                         t.galley.text().to_owned(),
                         t.galley.rows[0].visuals.mesh.vertices[0].color.a(),
@@ -1809,10 +1822,10 @@ fn selected_name_only_flashes_on_a_change() {
     player.hud.press(KeyCode::Digit1);
     assert_eq!(label(&mut player, 0.1), None);
     player.hud.press(KeyCode::Digit2);
-    assert_eq!(label(&mut player, 0.2), Some(("Dark oak".into(), 255)));
+    assert_eq!(label(&mut player, 0.2), Some(("Dark Oak".into(), 255)));
     player.hud.press(KeyCode::Digit2);
     let (name, alpha) = label(&mut player, 1.9).unwrap();
-    assert_eq!(name, "Dark oak");
+    assert_eq!(name, "Dark Oak");
     assert!(alpha > 0 && alpha < 255);
     player.hud.press(KeyCode::Digit3);
     assert_eq!(label(&mut player, 0.2), Some(("Glass".into(), 255)));
@@ -1827,9 +1840,9 @@ fn hidden_and_settings_changes_do_not_replay_the_selected_name() {
     use settings::Visibility::*;
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::Digit2);
-    assert!(player.texts().contains(&"Dark oak".into()));
+    assert!(player.texts().contains(&"Dark Oak".into()));
     player.hud.settings.carousel = Dynamic;
-    assert!(!player.texts().contains(&"Dark oak".into()));
+    assert!(!player.texts().contains(&"Dark Oak".into()));
     player.hud.settings.carousel = Hidden;
     player.hud.press(KeyCode::Digit3);
     assert!(!player.texts().contains(&"Glass".into()));
@@ -1841,13 +1854,13 @@ fn hidden_and_settings_changes_do_not_replay_the_selected_name() {
     player.hud.press(KeyCode::F1);
     assert!(!player.texts().contains(&"Stone".into()));
     player.hud.press(KeyCode::Digit2);
-    assert!(player.texts().contains(&"Dark oak".into()));
+    assert!(player.texts().contains(&"Dark Oak".into()));
     player.hud.screen = Screen::Settings;
     player.draw(vec![]);
     player.hud.screen = Screen::Play;
-    assert!(!player.texts().contains(&"Dark oak".into()));
+    assert!(!player.texts().contains(&"Dark Oak".into()));
     player.hud.press(KeyCode::Digit9);
-    assert!(!player.texts().contains(&"Dark oak".into()));
+    assert!(!player.texts().contains(&"Dark Oak".into()));
 }
 
 #[test]
@@ -2003,7 +2016,7 @@ fn gadgets_go_into_and_out_of_their_own_slots() {
     let hotbar = player.hud.hotbar.slots;
     player.hud.press(KeyCode::KeyB);
     // Pickup does not choose a gadget slot.
-    let hook = player.pick("Grappling hook");
+    let hook = player.pick("Grappling Hook");
     player.click(hook, PointerButton::Primary);
     assert_eq!(player.hud.gadgets.slots, [None; 3]);
     let first = player.gadget_slot(0);
@@ -2024,7 +2037,7 @@ fn gadgets_go_into_and_out_of_their_own_slots() {
     );
 
     // A weapon or a block doesn't fit into a gadget slot.
-    for name in ["Short sword", "Stone"] {
+    for name in ["Short Sword", "Stone"] {
         let from = player.pick(name);
         player.drag(from, first);
     }
@@ -2110,7 +2123,7 @@ fn the_keys_stand_inside_of_both_bars_and_can_be_hidden() {
     let slot = EDGE + pixel::SLOT;
     assert!(number > slot && key < player.size.x - slot);
     // The name of the item leaves the number free, and takes its place without it.
-    let name = player.find("Dark oak").x;
+    let name = player.find("Dark Oak").x;
     assert!(name > number + 5.);
 
     player.hud.screen = Screen::Settings;
@@ -2126,7 +2139,7 @@ fn the_keys_stand_inside_of_both_bars_and_can_be_hidden() {
     player.hud.press(KeyCode::Digit1);
     player.frame(vec![]);
     player.hud.press(KeyCode::Digit2);
-    assert!(player.find("Dark oak").x < name);
+    assert!(player.find("Dark Oak").x < name);
 }
 
 #[test]

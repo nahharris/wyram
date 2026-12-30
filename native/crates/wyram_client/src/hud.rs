@@ -27,21 +27,10 @@ pub enum Screen {
 /// How an item shows in the inventory.
 pub struct Entry {
     pub item: Item,
-    /// Full name, such as `wyram:stone`.
+    /// What the player reads, as the engine tells it.
     pub name: String,
     pub limit: u16,
     pub icon: Icon,
-}
-
-impl Entry {
-    fn label(&self) -> String {
-        let name = self.name.rsplit(':').next().unwrap_or(&self.name);
-        let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
-        if let Some(first) = letters.first_mut() {
-            *first = first.to_ascii_uppercase();
-        }
-        letters.into_iter().collect()
-    }
 }
 
 /// What the player asks of the world in the menu.
@@ -718,7 +707,7 @@ impl Hud {
                 && self.label_seconds > 0.
             {
                 painter.multiply_opacity((self.label_seconds / 0.3).min(1.));
-                let label = entry.label();
+                let label = entry.name.clone();
                 let mut clip = painter.clip_rect();
                 clip.max.x = screen.center().x - 16.;
                 pixel::text(
@@ -801,7 +790,7 @@ impl Hud {
         let entry = stack.and_then(|stack| self.entry(stack.item));
         pixel::slot(painter, rect, entry.map(|entry| &entry.icon), hovered);
         if let Some(entry) = entry.filter(|_| hovered) {
-            self.tip.replace(Some((entry.label(), String::new())));
+            self.tip.replace(Some((entry.name.clone(), String::new())));
         }
         if let Some(Stack { amount: 2.., .. }) = stack {
             let amount = stack.map_or(0, |stack| stack.amount);

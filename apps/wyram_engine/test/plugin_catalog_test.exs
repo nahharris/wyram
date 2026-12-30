@@ -701,6 +701,7 @@ defmodule Wyram.Engine.PluginCatalogTest do
 
     assert Item.to_wire(stone, numbers) == %{
              id: "game:stone",
+             name: "Stone",
              stack: 128,
              look: nil,
              places: placeable["game:stone"],
