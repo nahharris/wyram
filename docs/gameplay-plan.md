@@ -212,7 +212,7 @@ Out of lava it works the same way, only slower. The companion climbs out as well
 
 ### Grappling hook
 
-The hook is a gadget. A new character has none: take it from the inventory of Creative with B, and it goes into one of the three gadget slots. Z, X and C are the keys of the slots, and the bar at the right side shows them. **Its key** below is the one of its slot. Survival has no gadgets yet.
+The hook is a gadget. A new character has none: take it from the inventory of Creative with B, and it goes into one of the three gadget slots. Z, X and C are the keys of the slots, and the bar at the right side shows them. **Its key** below is the one of its slot. What is worn stays on in Survival.
 
 A press of its key shoots the hook where the character looks. The hook starts at the eyes in every camera, flies 60 blocks/second, and holds on to the first solid block within 32 blocks. If it finds none, or the block refuses hooks, it comes back. Every solid block of Wyram holds a hook. A plugin can make one that doesn't with [`Wyram.Capability.Surface`](plugins.md#surfaces).
 

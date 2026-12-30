@@ -1,7 +1,7 @@
 //! The rules of the client for keys, prediction and camera effects.
 use crate::double_tap::DoubleTap;
 use crate::effects::{Effects, Feel};
-use crate::hotbar::{Hotbar, Item, SLOTS};
+use crate::hotbar::{Hotbar, Item, SLOTS, Stack};
 use crate::replica::{Action, Replica, Snapshot};
 use crate::world::VoxelWorld;
 use glam::Vec3;
@@ -120,9 +120,12 @@ fn carousel_selection_preserves_assignments_and_wraps() {
     let selected: usize = kani::any();
     kani::assume(selected < SLOTS);
     // Any mix of empty slots and items with any traits.
-    let mut slots: [Option<Item>; SLOTS] = [None; SLOTS];
+    let mut slots: [Option<Stack>; SLOTS] = [None; SLOTS];
     for i in 0..SLOTS {
-        slots[i] = kani::any::<bool>().then(any_item);
+        slots[i] = kani::any::<bool>().then(|| Stack {
+            item: any_item(),
+            amount: kani::any(),
+        });
     }
     let triggered: bool = kani::any();
     let mut bar = Hotbar {
@@ -152,7 +155,7 @@ fn carousel_selection_preserves_assignments_and_wraps() {
 
     assert!(bar.selected == expected, "wrong shortcut");
     let held = match slots[expected] {
-        Some(item) => [item.places, item.strikes],
+        Some(Stack { item, .. }) => [item.places, item.strikes],
         None => [None, None],
     };
     assert!(

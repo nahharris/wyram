@@ -63,10 +63,6 @@ pub struct Settings {
     pub hunger: Visibility,
     /// Requested window pixels per interface pixel, zero for automatic fit.
     pub hud_scale: u32,
-    /// Block names in the hotbar. Empty until the player changes it.
-    pub hotbar: Vec<Option<String>>,
-    /// Names of the gadgets that the player wears.
-    pub gadgets: Vec<Option<String>>,
 }
 
 impl Default for Settings {
@@ -100,8 +96,6 @@ impl Default for Settings {
             breath: Visibility::Always,
             hunger: Visibility::Always,
             hud_scale: 0,
-            hotbar: Vec::new(),
-            gadgets: Vec::new(),
         }
     }
 }
@@ -221,7 +215,6 @@ mod tests {
             vsync: false,
             fps_limit: Some(90),
             camera_effects: false,
-            hotbar: vec![Some("wyram:stone".into()), None],
             ..Settings::default()
         };
         assert_eq!(Settings::load(Some(&path)), Settings::default());
@@ -231,7 +224,8 @@ mod tests {
 
         std::fs::write(
             &path,
-            r#"{"near": 900, "rings": 9, "field_of_view": 1, "fps_limit": 1}"#,
+            // The hotbar was in here before the engine kept it.
+            r#"{"hotbar": ["wyram:stone", null], "near": 900, "rings": 9, "field_of_view": 1, "fps_limit": 1}"#,
         )
         .unwrap();
         let repaired = Settings::load(Some(&path));

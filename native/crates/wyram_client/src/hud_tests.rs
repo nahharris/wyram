@@ -6,6 +6,8 @@ struct Player {
     hud: Hud,
     time: f64,
     size: Vec2,
+    /// What the engine has in the slots.
+    slots: Vec<Option<(u16, u16)>>,
 }
 
 /// The items of these tests have made-up numbers, and those of other things come up again among them.
@@ -43,16 +45,17 @@ fn item(number: u16, name: &str) -> Item {
 const HOOK: u16 = 1;
 const BUCKLER: u16 = 2;
 
-fn block(id: u16) -> Option<Item> {
-    Some(item(id + 2, "block"))
+fn block(id: u16) -> Option<Stack> {
+    Some(item(id + 2, "block").into())
 }
 
-fn gadget(number: u16) -> Option<Item> {
-    Some(Item {
+fn gadget(number: u16) -> Option<Stack> {
+    let item = Item {
         number,
         worn: Some(number - 1),
         ..Item::default()
-    })
+    };
+    Some(item.into())
 }
 
 fn entry(number: u16, name: &str) -> Entry {
@@ -74,11 +77,31 @@ impl Player {
             entry(4, "dark_oak"),
             entry(5, "glass"),
         ]);
+        let mut slots = vec![None; 39];
+        for (slot, number) in slots.iter_mut().zip(3..6) {
+            *slot = Some((number, 1));
+        }
+        hud.set_slots(&slots);
         Self {
             context: pixel::context(),
             hud,
             time: 0.0,
             size: vec2(640.0, 360.0),
+            slots,
+        }
+    }
+
+    /// Does what the hud asked for, with single pieces, and tells the answer like the engine.
+    fn answer(&mut self) {
+        let asks = std::mem::take(&mut self.hud.asks);
+        for ask in &asks {
+            match *ask {
+                Ask::Take { item, slot } => self.slots[slot] = item.map(|item| (item, 1)),
+                Ask::Move { from, to } => self.slots.swap(from, to),
+            }
+        }
+        if !asks.is_empty() {
+            self.hud.set_slots(&self.slots);
         }
     }
 
@@ -100,6 +123,7 @@ impl Player {
             .context
             .run_ui(input, |ui| hud.draw(ui, seconds.take()));
         output.textures_delta.clear();
+        self.answer();
         let mut shapes = Vec::new();
         for clipped in output.shapes {
             match clipped.shape {
@@ -644,12 +668,11 @@ fn main_hand_switches_from_right_to_left() {
 }
 
 #[test]
-fn settings_can_be_reset_without_losing_the_hotbar() {
+fn settings_can_be_reset() {
     let mut player = Player::new(Settings {
         near: 6,
         detail: None,
         rings: 2,
-        hotbar: vec![None, Some("game:glass".into())],
         ..Settings::default()
     });
     player.hud.screen = Screen::Settings;
@@ -666,7 +689,6 @@ fn settings_can_be_reset_without_losing_the_hotbar() {
     );
     player.find("Full detail: 352 blocks");
     player.find("You see up to 2816 blocks far.");
-    assert_eq!(player.hud.settings.hotbar[1].as_deref(), Some("game:glass"));
 }
 
 #[test]
@@ -692,16 +714,10 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     assert_eq!(player.hud.hotbar.slots[7], block(1));
     player.click(eighth, PointerButton::Secondary);
     assert_eq!(player.hud.hotbar.slots[7], None);
-
-    // The next session finds the same blocks, even with other numbers.
-    let saved = player.hud.settings.clone();
-    assert_eq!(saved.hotbar[4].as_deref(), Some("game:glass"));
-    let next = Player::new(saved);
-    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
 }
 
 #[test]
-fn a_weapon_goes_into_the_hotbar_and_stays_there_for_the_next_session() {
+fn a_weapon_goes_into_the_hotbar() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::KeyB);
     player.hud.press(KeyCode::Digit2);
@@ -710,11 +726,58 @@ fn a_weapon_goes_into_the_hotbar_and_stays_there_for_the_next_session() {
     let bar = &player.hud.hotbar;
     assert_eq!((bar.weapon(), bar.block()), (Some(1), None));
     assert_eq!(bar.slots[0], block(1));
+}
 
-    let saved = player.hud.settings.clone();
-    assert_eq!(saved.hotbar[1].as_deref(), Some("game:short_sword"));
-    let next = Player::new(saved);
-    assert_eq!(next.hud.hotbar.slots, player.hud.hotbar.slots);
+#[test]
+fn slots_show_what_the_engine_says_and_change_with_nothing_else() {
+    let mut player = Player::new(Settings::default());
+    let mut slots = vec![None; 39];
+    (slots[0], slots[9], slots[38]) = (Some((3, 128)), Some((4, 17)), Some((HOOK, 1)));
+    // An item that this client doesn't know.
+    slots[1] = Some((99, 1));
+    player.hud.set_slots(&slots);
+    let stack = |number, name, amount| {
+        let item = item(number, name);
+        Some(Stack { item, amount })
+    };
+    assert_eq!(player.hud.hotbar.slots[..2], [stack(3, "stone", 128), None]);
+    assert_eq!(player.hud.pack[0], stack(4, "dark_oak", 17));
+    assert_eq!(player.hud.gadgets.slots, [None, None, gadget(HOOK)]);
+    let texts = player.texts();
+    assert!(texts.contains(&"128".into()) && !texts.contains(&"17".into()));
+
+    // What the player does is only a question.
+    player.hud.press(KeyCode::KeyB);
+    assert!(player.texts().contains(&"17".into()));
+    player.hud.take(item(5, "glass"), 0);
+    assert_eq!(player.hud.hotbar.slots[0], stack(3, "stone", 128));
+    let ask = Ask::Take {
+        item: Some(5),
+        slot: 0,
+    };
+    assert_eq!(player.hud.asks, [ask]);
+}
+
+#[test]
+fn survival_moves_stacks_but_takes_and_throws_away_none() {
+    let mut player = Player::new(Settings::default());
+    player.hud.survival = true;
+    player.hud.press(KeyCode::KeyB);
+    let texts = player.texts();
+    assert!(!texts.contains(&"Glass".into()), "{texts:?}");
+    let first = player.find("1") + vec2(15.0, 0.0);
+    let eighth = player.find("8") + vec2(15.0, 0.0);
+    player.click(first, PointerButton::Secondary);
+    assert_eq!(player.hud.hotbar.slots[0], block(1));
+    player.drag(first, eighth);
+    assert_eq!(player.hud.hotbar.slots[7], block(1));
+    assert_eq!(player.hud.hotbar.slots[0], None);
+    // The pack lies in the middle of the screen, and its first slot on the left.
+    let title = player.find("Inventory");
+    let pack = title + vec2(-4. * 23., 32.);
+    player.drag(eighth, pack);
+    assert_eq!(player.hud.pack[0], block(1));
+    assert_eq!(player.hud.hotbar.slots[7], None);
 }
 
 #[test]
@@ -1095,7 +1158,7 @@ fn a_change_during_collapse_places_glass_before_the_next_frame_in_either_hand() 
         game.outbound = None;
         let data = writer.join().unwrap().unwrap();
         let edit: serde_json::Value = serde_json::from_slice(&data[4..]).unwrap();
-        assert_eq!(edit["id"], 3);
+        assert_eq!(edit["slot"], 2);
         assert_eq!(edit["z"], 5);
         edit
     };
@@ -1136,10 +1199,11 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     game.world.receive_packed([0, 0, 0], 1, bytes);
     game.hud = Player::new(Settings::default()).hud;
     game.hud.survival = true;
-    game.hud.hotbar.slots[1] = Some(Item {
+    let weapon = Item {
         strikes: Some(0),
         ..Item::default()
-    });
+    };
+    game.hud.hotbar.slots[1] = Some(weapon.into());
 
     let mut sent = |act: &dyn Fn(&mut crate::Game)| -> Vec<serde_json::Value> {
         let (out, writer) = crate::outbound::Outbound::start(Vec::new(), |_| panic!("edit failed"));
@@ -1163,8 +1227,8 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     });
     assert_eq!(armed.len(), 1, "{armed:?}");
     assert_eq!(
-        (&armed[0]["type"], &armed[0]["weapon"]),
-        (&"input".into(), &0.into())
+        (&armed[0]["type"], &armed[0]["slot"]),
+        (&"input".into(), &1.into())
     );
 
     let after = sent(&|game| {
@@ -1174,7 +1238,10 @@ fn a_weapon_changes_no_block_and_is_put_away_before_the_next_edit() {
     });
     let kinds: Vec<_> = after.iter().map(|packet| &packet["type"]).collect();
     assert_eq!(kinds, ["input", "edit", "edit"]);
-    assert!(after[0]["weapon"].is_null());
+    assert_eq!(after[0]["slot"], 0);
+    // The left button names no slot, the right one the slot to place from.
+    assert!(after[1]["slot"].is_null());
+    assert_eq!(after[2]["slot"], 0);
 }
 
 #[test]
@@ -1697,7 +1764,7 @@ impl Player {
 }
 
 #[test]
-fn gadgets_go_into_and_out_of_their_own_slots_and_are_remembered() {
+fn gadgets_go_into_and_out_of_their_own_slots() {
     let mut player = Player::new(Settings::default());
     assert_eq!(player.hud.gadgets.slots, [None; 3]);
     let hotbar = player.hud.hotbar.slots;
@@ -1707,24 +1774,21 @@ fn gadgets_go_into_and_out_of_their_own_slots_and_are_remembered() {
     player.click(hook, PointerButton::Primary);
     player.click(hook, PointerButton::Primary);
     assert_eq!(player.hud.gadgets.slots, [gadget(HOOK), None, None]);
-    // Dragged to another slot, it is only there. Slots swap.
+    // Slots swap.
     let last = player.gadget_slot(2);
-    player.drag(hook, last);
+    let first = player.gadget_slot(0);
+    player.drag(first, last);
     assert_eq!(player.hud.gadgets.slots, [None, None, gadget(HOOK)]);
     let buckler = player.find("Buckler");
     player.click(buckler, PointerButton::Primary);
-    let first = player.gadget_slot(0);
+    assert_eq!(player.hud.gadgets.slots[0], gadget(BUCKLER));
     player.drag(first, last);
     assert_eq!(
         player.hud.gadgets.slots,
         [gadget(HOOK), None, gadget(BUCKLER)]
     );
 
-    // A gadget doesn't fit into the hotbar, nor a weapon or a block into a gadget slot.
-    let number = player.frame(vec![]).into_iter().find(|text| text.0 == "1");
-    let shortcut = number.unwrap().1 + vec2(20., 0.);
-    player.drag(buckler, shortcut);
-    player.drag(first, shortcut);
+    // A weapon or a block doesn't fit into a gadget slot.
     for name in ["Short sword", "Stone"] {
         let from = player.find(name);
         player.drag(from, first);
@@ -1735,29 +1799,8 @@ fn gadgets_go_into_and_out_of_their_own_slots_and_are_remembered() {
         [gadget(HOOK), None, gadget(BUCKLER)]
     );
 
-    let saved: Settings =
-        serde_json::from_str(&serde_json::to_string(&player.hud.settings).unwrap()).unwrap();
-    assert_eq!(
-        Player::new(saved.clone()).hud.gadgets.slots,
-        [gadget(HOOK), None, gadget(BUCKLER)]
-    );
-    // A gadget that is gone from the game leaves its slot empty, and so does the name of something else.
-    let gadgets = ["game:lost", "game:stone", "game:buckler"].map(|name| Some(name.to_owned()));
-    let gone = Settings {
-        gadgets: gadgets.to_vec(),
-        ..saved
-    };
-    assert_eq!(
-        Player::new(gone).hud.gadgets.slots,
-        [None, None, gadget(BUCKLER)]
-    );
-
     player.click(first, PointerButton::Secondary);
     assert_eq!(player.hud.gadgets.slots, [None, None, gadget(BUCKLER)]);
-    assert_eq!(
-        player.hud.settings.gadgets,
-        [None, None, Some("game:buckler".into())]
-    );
 }
 
 #[test]
@@ -1771,18 +1814,18 @@ fn an_item_goes_wherever_one_of_its_traits_is_used() {
     player.hud.press(KeyCode::Digit5);
     let from = player.find("Lantern");
     player.click(from, PointerButton::Primary);
-    assert_eq!(player.hud.hotbar.slots[4], Some(lantern));
+    assert_eq!(player.hud.hotbar.slots[4], Some(lantern.into()));
     assert_eq!(player.hud.gadgets.slots, [None; 3]);
     // The same one can be worn.
     let slot = player.gadget_slot(1);
     player.drag(from, slot);
-    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern), None]);
+    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern.into()), None]);
     // Without a trait it can still be carried, but not worn.
     let from = player.find("Bone");
     player.drag(from, slot);
     player.click(from, PointerButton::Primary);
-    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern), None]);
-    assert_eq!(player.hud.hotbar.slots[4], Some(bone));
+    assert_eq!(player.hud.gadgets.slots, [None, Some(lantern.into()), None]);
+    assert_eq!(player.hud.hotbar.slots[4], Some(bone.into()));
     let hand = &player.hud.hotbar;
     assert_eq!((hand.block(), hand.weapon()), (None, None));
 }
@@ -1819,18 +1862,6 @@ fn the_gadget_bar_opens_on_use_and_closes_like_the_hotbar() {
     player.hud.press(KeyCode::KeyB);
     player.frame(vec![]);
     assert_eq!(count(&mut player), 3);
-}
-
-#[test]
-fn survival_offers_and_shows_no_gadgets() {
-    let mut player = Player::new(Settings::default());
-    player.hud.gadgets.slots = [gadget(HOOK), None, None];
-    player.hud.survival = true;
-    assert!(player.gadget_keys().is_empty());
-    player.hud.press(KeyCode::KeyB);
-    let texts = player.texts();
-    assert!(texts.contains(&"Short sword".into()) && !texts.contains(&"Buckler".into()));
-    assert!(player.gadget_keys().is_empty());
 }
 
 #[test]

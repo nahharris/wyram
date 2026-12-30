@@ -26,6 +26,7 @@ defmodule Wyram.Characters do
     %{
       model: Models.Player,
       style: Styles.BareHands,
+      inventory: true,
       food: Wyram.Blocks.Hookberry,
       drink: Wyram.Blocks.Water,
       burn: Wyram.Blocks.Lava,

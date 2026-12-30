@@ -27,8 +27,6 @@ pub struct Press {
 pub struct Slot {
     pub press: Press,
     pub held: bool,
-    /// The number of the gadget in it.
-    pub worn: Option<u16>,
 }
 
 /// Three slots side by side, as `gadget_1`, `gadget_1_request` and so on.
@@ -37,36 +35,32 @@ pub struct Slots(pub [Slot; 3]);
 
 impl Serialize for Slots {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        const NAMES: [[&str; 5]; 3] = [
+        const NAMES: [[&str; 4]; 3] = [
             [
                 "gadget_1",
                 "gadget_1_request",
                 "gadget_1_yaw",
                 "gadget_1_pitch",
-                "gadget_1_worn",
             ],
             [
                 "gadget_2",
                 "gadget_2_request",
                 "gadget_2_yaw",
                 "gadget_2_pitch",
-                "gadget_2_worn",
             ],
             [
                 "gadget_3",
                 "gadget_3_request",
                 "gadget_3_yaw",
                 "gadget_3_pitch",
-                "gadget_3_worn",
             ],
         ];
         let mut map = serializer.serialize_map(None)?;
-        for (slot, [held, request, yaw, pitch, worn]) in self.0.iter().zip(NAMES) {
+        for (slot, [held, request, yaw, pitch]) in self.0.iter().zip(NAMES) {
             map.serialize_entry(held, &slot.held)?;
             map.serialize_entry(request, &slot.press.count)?;
             map.serialize_entry(yaw, &slot.press.look[0])?;
             map.serialize_entry(pitch, &slot.press.look[1])?;
-            map.serialize_entry(worn, &slot.worn)?;
         }
         map.end()
     }
@@ -94,8 +88,8 @@ pub struct Intent {
     pub kick_request: u64,
     pub kicking: bool,
     pub left_handed: bool,
-    /// The number of the selected weapon.
-    pub weapon: Option<u16>,
+    /// The selected slot of the hotbar. The engine knows what lies there.
+    pub slot: u8,
     pub cancel_actions: bool,
 }
 
@@ -135,7 +129,8 @@ pub enum ClientPacket {
     },
     UseHand {
         epoch: u64,
-        held: Option<u16>,
+        /// The selected slot at the click.
+        slot: u8,
         yaw: f32,
         pitch: f32,
     },
@@ -143,7 +138,18 @@ pub enum ClientPacket {
         x: i32,
         y: i32,
         z: i32,
-        id: u16,
+        /// The slot of the hotbar to place from, or none to break the block.
+        slot: Option<u8>,
+    },
+    /// Fills a slot with an item, or empties it. Only in Creative.
+    Take {
+        item: Option<u16>,
+        slot: usize,
+    },
+    /// Moves what lies in a slot to another one.
+    Move {
+        from: usize,
+        to: usize,
     },
     /// What became of a request to play.
     #[cfg(diagnostics)]

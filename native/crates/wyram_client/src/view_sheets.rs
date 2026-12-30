@@ -107,7 +107,7 @@ fn draw_the_gadgets() {
         let mut player = Player::build(catalog.clone(), block, size);
         let mut worn = player.game.hud.items.iter().map(|entry| entry.item);
         let first = worn.find(|item| item.worn == Some(0)).unwrap();
-        player.game.hud.gadgets.wear(0, first);
+        player.game.hud.gadgets.slots[0] = Some(first.into());
         for (hand, left) in [("right", false), ("left", true)] {
             player.game.hud.settings.left_handed = left;
             for weapon in &weapons {
@@ -224,6 +224,7 @@ fn equip_grass(player: &mut Player) {
         name: "wyram:forest_loam_grass".into(),
         icon: crate::icon::Icon::enlarged(&top),
     }]);
+    player.game.hud.set_slots(&[Some((0, 1))]);
 }
 
 #[test]

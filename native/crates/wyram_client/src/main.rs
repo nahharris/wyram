@@ -152,6 +152,9 @@ enum ServerPacket {
         entities: Vec<projectiles::Told>,
         #[serde(default)]
         gone: Vec<u64>,
+        /// Every slot of the player with the number of its item and the amount, when one has changed.
+        #[serde(default)]
+        inventory: Option<Vec<Option<(u16, u16)>>>,
     },
     #[cfg(diagnostics)]
     BenchmarkYaw {
@@ -1503,8 +1506,12 @@ impl Game {
                 characters,
                 entities,
                 gone,
+                inventory,
             } => {
                 self.characters.projectiles.receive(entities, &gone);
+                if let Some(slots) = inventory {
+                    self.hud.set_slots(&slots);
+                }
                 self.accept_characters(characters);
             }
             ServerPacket::Chunk {
@@ -1760,7 +1767,6 @@ impl Game {
             gadgets: packet::Slots(std::array::from_fn(|slot| packet::Slot {
                 press: self.presses.gadgets[slot],
                 held: self.pressed.contains(&gadgets::GADGET_KEYS[slot].0),
-                worn: self.hud.gadgets.slots[slot].and_then(|item| item.worn),
             })),
             sneaking: self.pressed.contains(&KeyCode::ShiftLeft),
             crawling: self.pressed.contains(&KeyCode::KeyE),
@@ -1770,7 +1776,7 @@ impl Game {
             kick_request: self.presses.kick,
             kicking: self.buttons.kicking,
             left_handed: self.hud.settings.left_handed,
-            weapon: self.hud.hotbar.weapon(),
+            slot: self.hud.hotbar.selected as u8,
             cancel_actions: self.cancel_actions,
         };
         if force
@@ -1899,6 +1905,12 @@ impl Game {
             self.apply_settings();
         }
         self.interface = Some(input);
+        for ask in std::mem::take(&mut self.hud.asks) {
+            self.send_packet(match ask {
+                hud::Ask::Take { item, slot } => ClientPacket::Take { item, slot },
+                hud::Ask::Move { from, to } => ClientPacket::Move { from, to },
+            });
+        }
         match self.hud.wish.take() {
             Some(hud::Wish::PlayMode(mode)) => self.send_packet(ClientPacket::SetPlayMode { mode }),
             Some(hud::Wish::Hours(hours)) => self.send_packet(ClientPacket::PassTime { hours }),
@@ -2142,7 +2154,8 @@ impl Game {
         if self.hud.hotbar.weapon().is_some() {
             return;
         }
-        if self.last_intent.is_some_and(|last| last.weapon.is_some()) {
+        let slot = self.hud.hotbar.selected as u8;
+        if self.last_intent.is_some_and(|last| last.slot != slot) {
             self.update_input(true);
         }
         let Some(id) = (if place {
@@ -2153,7 +2166,7 @@ impl Game {
             if self.hud.survival {
                 self.send_packet(ClientPacket::UseHand {
                     epoch: self.replica.epoch(),
-                    held: None,
+                    slot,
                     yaw: self.yaw,
                     pitch: self.pitch,
                 });
@@ -2166,7 +2179,12 @@ impl Game {
             return;
         }
         if let Some([x, y, z]) = self.world.edit_target(eye, way, id) {
-            self.send_packet(ClientPacket::Edit { x, y, z, id });
+            self.send_packet(ClientPacket::Edit {
+                x,
+                y,
+                z,
+                slot: place.then_some(slot),
+            });
         }
     }
 }
@@ -2802,10 +2820,13 @@ mod tests {
                     game.outbound = Some(outbound);
                     game.camera.mode = mode;
                     game.hud.settings.left_handed = left;
-                    game.hud.hotbar.slots[0] = Some(hotbar::Item {
-                        places: Some(1),
-                        ..Default::default()
-                    });
+                    game.hud.hotbar.slots[0] = Some(
+                        hotbar::Item {
+                            places: Some(1),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
                     game.position = Vec3::new(8.5, 3.5, 8.5);
                     game.pitch = 0.;
                     game.yaw = 0.;

@@ -72,6 +72,8 @@ impl Queue {
             }
             ClientPacket::PassTime { .. }
             | ClientPacket::SetWeather { .. }
+            | ClientPacket::Take { .. }
+            | ClientPacket::Move { .. }
             | ClientPacket::SetPlayMode { .. } => {}
             #[cfg(diagnostics)]
             ClientPacket::Play(_) => {}

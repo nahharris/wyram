@@ -60,6 +60,7 @@ defmodule Wyram.Engine.Characters do
   def connect, do: :ok
   def acknowledge, do: :ok
   def input(packet), do: Stage.tell({:input, packet})
-  def use_hand(epoch, held, aim), do: Stage.tell({:use_hand, epoch, held, aim})
+  def inventory(_seen), do: nil
+  def use_hand(epoch, slot, aim), do: Stage.tell({:use_hand, epoch, slot, aim})
   def play_mode(mode), do: Stage.tell({:play_mode, mode})
 end

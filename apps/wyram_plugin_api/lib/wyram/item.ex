@@ -86,6 +86,10 @@ defmodule Wyram.Item do
     end
   end
 
+  @doc "The trait of this kind that an item has, or nil."
+  @spec trait(t(), module()) :: trait() | nil
+  def trait(%__MODULE__{traits: traits}, module), do: Enum.find(traits, &is_struct(&1, module))
+
   @doc false
   # The kind of declaration that a trait names, or nil if the module is no trait.
   def target_kind(module), do: Enum.find_value(@traits, &(elem(&1, 0) == module and elem(&1, 2)))

@@ -1,10 +1,10 @@
 //! Everything drawn over the world: crosshair, hotbar, inventory and menus.
-use egui::{Align2, Rect, Response, Sense, Ui, Vec2, vec2};
+use egui::{Align2, Painter, Rect, Response, Sense, Ui, Vec2, vec2};
 use winit::keyboard::KeyCode;
 
 use crate::gadgets::{GADGET_KEYS, Gadgets};
 use crate::hits::Label;
-use crate::hotbar::{Hotbar, Item, SLOTS};
+use crate::hotbar::{Hotbar, Item, SLOTS, Stack};
 use crate::icon::Icon;
 use crate::pixel;
 use crate::rings;
@@ -49,6 +49,20 @@ pub enum Wish {
     PlayMode(&'static str),
 }
 
+/// What the player did in the inventory. The engine decides and answers with the slots, so nothing changes here
+/// before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// Fills a slot with the item of this number, or empties it.
+    Take { item: Option<u16>, slot: usize },
+    /// Moves what lies in a slot to another one.
+    Move { from: usize, to: usize },
+}
+
+/// The engine numbers the slots of the hotbar first, then those of the pack, then those of the gadgets.
+const PACK: usize = 27;
+const FIRST_GADGET: usize = SLOTS + PACK;
+
 /// The weather takes these turns in the menu.
 const WEATHER: [&str; 6] = ["changing", "clear", "cloudy", "fog", "rain", "storm"];
 const SKIP: f32 = 3.0;
@@ -90,9 +104,10 @@ const CONTROLS: &[(&str, &str)] = &[
 /// Something being dragged onto a slot.
 #[derive(Clone, Copy)]
 enum Drag {
+    /// From the list of all items.
     Item(Item),
+    /// From the slot with this number.
     Slot(usize),
-    Gadget(usize),
 }
 
 #[derive(Default)]
@@ -101,6 +116,11 @@ pub struct Hud {
     pub settings: Settings,
     pub hotbar: Hotbar,
     pub gadgets: Gadgets,
+    pub pack: [Option<Stack>; PACK],
+    /// Whether the engine has told what lies in the slots.
+    told: bool,
+    /// What the engine doesn't know yet, in order.
+    pub asks: Vec<Ask>,
     pub navigation: crate::navigation::Navigation,
     /// Every item of the game.
     pub items: Vec<Entry>,
@@ -233,32 +253,51 @@ impl Hud {
         }
     }
 
-    /// Takes the items of a new session, and restores by name what was at hand and worn.
+    /// Takes the items of a new session. The engine tells what lies in the slots after that.
     pub fn set_items(&mut self, items: Vec<Entry>) {
         self.items = items;
-        if self.settings.hotbar.is_empty() {
-            let items = self.items.iter().map(|entry| entry.item);
-            self.hotbar.fill(items.filter(|item| item.places.is_some()));
-        } else {
-            for (i, slot) in self.hotbar.slots.iter_mut().enumerate() {
-                let name = self.settings.hotbar.get(i).and_then(|name| name.as_ref());
-                *slot = name.and_then(|name| {
-                    let entry = self.items.iter().find(|entry| entry.name == *name);
-                    entry.map(|entry| entry.item)
-                });
-            }
-        }
-        for (i, slot) in self.gadgets.slots.iter_mut().enumerate() {
-            let name = self.settings.gadgets.get(i).and_then(|name| name.as_ref());
-            *slot = name.and_then(|name| {
-                let entry = self.items.iter().find(|entry| entry.name == *name);
-                let item = entry.map(|entry| entry.item);
-                item.filter(|item| item.fits_a_gadget_slot())
-            });
-        }
-        self.last_selection = (self.hotbar.selected, self.hotbar.item());
+        self.hotbar.slots = [None; SLOTS];
+        self.gadgets.slots = [None; GADGET_KEYS.len()];
+        self.pack = [None; PACK];
+        self.told = false;
+        self.asks.clear();
+        self.last_selection = (self.hotbar.selected, None);
         self.last_carousel = self.settings.carousel;
         self.label_seconds = 0.;
+    }
+
+    /// Takes what lies in every slot: the number of its item and the amount. A bar shows itself when something
+    /// changes in it.
+    pub fn set_slots(&mut self, slots: &[Option<(u16, u16)>]) {
+        let stack = |slot: usize| {
+            let (number, amount) = (*slots.get(slot)?)?;
+            let entry = self
+                .items
+                .iter()
+                .find(|entry| entry.item.number == number)?;
+            let item = entry.item;
+            Some(Stack { item, amount })
+        };
+        let hotbar = std::array::from_fn(stack);
+        let pack = std::array::from_fn(|i| stack(SLOTS + i));
+        let gadgets: [_; GADGET_KEYS.len()] = std::array::from_fn(|i| stack(FIRST_GADGET + i));
+        let changed = (0..gadgets.len()).rfind(|i| gadgets[*i] != self.gadgets.slots[*i]);
+        if self.told {
+            self.hotbar.triggered |= hotbar != self.hotbar.slots;
+            if let Some(slot) = changed {
+                self.gadgets.touch(slot);
+            }
+        }
+        (self.hotbar.slots, self.pack, self.gadgets.slots) = (hotbar, pack, gadgets);
+        if !std::mem::replace(&mut self.told, true) {
+            self.last_selection = (self.hotbar.selected, self.hotbar.item());
+        }
+    }
+
+    /// What lies in the slot with this number.
+    fn stack(&self, slot: usize) -> Option<Stack> {
+        let slots = self.hotbar.slots.iter().chain(&self.pack);
+        *slots.chain(&self.gadgets.slots).nth(slot)?
     }
 
     /// Handles a key for the interface. Other keys belong to the game while playing.
@@ -607,8 +646,7 @@ impl Hud {
             let response = ui.interact(rect, ui.scope_id().with(("slot", i)), sense);
             let selected = i == center;
             let hovered = open && response.contains_pointer();
-            let entry = self.hotbar.slots[i].and_then(|item| self.entry(item));
-            pixel::slot(&painter, rect, entry.map(|entry| &entry.icon), hovered);
+            let entry = self.draw_slot(&painter, rect, i, hovered);
             let color = if selected { pixel::ACCENT } else { pixel::TEXT };
             let number = (i + 1).to_string();
             let place = rect.left_center() - vec2(4.0, 0.0);
@@ -632,6 +670,9 @@ impl Hud {
                 );
             }
             if open {
+                if response.clicked() {
+                    self.hotbar.select(i);
+                }
                 self.change_slot(i, &response);
             }
         }
@@ -642,10 +683,6 @@ impl Hud {
 
     /// The gadgets that the player wears, at the right side, each with its key.
     fn draw_gadgets(&mut self, ui: &mut Ui, screen: Rect) {
-        // Nobody can find or make one in Survival yet.
-        if self.survival {
-            return;
-        }
         let open = self.screen == Screen::Inventory;
         let reveal = match self.settings.gadget_bar {
             _ if open => 5.,
@@ -676,54 +713,81 @@ impl Hud {
             };
             let response = ui.interact(rect, ui.scope_id().with(("gadget", i)), sense);
             let hovered = open && response.contains_pointer();
-            let gadget = self.gadgets.slots[i].and_then(|item| self.entry(item));
-            pixel::slot(&painter, rect, gadget.map(|gadget| &gadget.icon), hovered);
+            self.draw_slot(&painter, rect, FIRST_GADGET + i, hovered);
             let place = rect.right_center() + vec2(4.0, 0.0);
             pixel::text(&painter, place, Align2::LEFT_CENTER, key, pixel::TEXT);
             if open {
-                self.change_gadget(i, &response);
+                self.change_slot(FIRST_GADGET + i, &response);
             }
         }
     }
 
-    fn change_gadget(&mut self, i: usize, response: &Response) {
-        let before = self.gadgets.slots;
-        if before[i].is_some() {
-            response.dnd_set_drag_payload(Drag::Gadget(i));
+    /// Draws the slot with this number, and tells what lies in it.
+    fn draw_slot(
+        &self,
+        painter: &Painter,
+        rect: Rect,
+        slot: usize,
+        hovered: bool,
+    ) -> Option<&Entry> {
+        let stack = self.stack(slot);
+        let entry = stack.and_then(|stack| self.entry(stack.item));
+        pixel::slot(painter, rect, entry.map(|entry| &entry.icon), hovered);
+        if let Some(Stack { amount: 2.., .. }) = stack {
+            let amount = stack.map_or(0, |stack| stack.amount).to_string();
+            let place = rect.right_bottom() - vec2(2., 0.);
+            pixel::text(painter, place, Align2::RIGHT_BOTTOM, &amount, pixel::TEXT);
         }
-        if response.secondary_clicked() {
-            self.gadgets.slots[i] = None;
+        entry
+    }
+
+    /// The slot can be dragged to another one and takes what is dropped on it. In Creative the right button
+    /// empties it.
+    fn change_slot(&mut self, slot: usize, response: &Response) {
+        let stack = self.stack(slot);
+        if stack.is_some() {
+            response.dnd_set_drag_payload(Drag::Slot(slot));
+            if response.secondary_clicked() && !self.survival {
+                self.asks.push(Ask::Take { item: None, slot });
+            }
         }
+        let fits = |item: Item| slot < FIRST_GADGET || item.fits_a_gadget_slot();
         match response.dnd_release_payload().as_deref() {
-            Some(Drag::Item(item)) if item.fits_a_gadget_slot() => self.gadgets.wear(i, *item),
-            Some(Drag::Gadget(from)) => self.gadgets.slots.swap(i, *from),
+            Some(Drag::Item(item)) if fits(*item) => self.take(*item, slot),
+            Some(Drag::Slot(from)) if *from != slot => {
+                self.asks.push(Ask::Move {
+                    from: *from,
+                    to: slot,
+                });
+            }
             _ => {}
-        }
-        if before != self.gadgets.slots {
-            self.remember_gadgets();
         }
     }
 
-    fn change_slot(&mut self, i: usize, response: &Response) {
-        if self.hotbar.slots[i].is_some() {
-            response.dnd_set_drag_payload(Drag::Slot(i));
-        }
-        if response.clicked() {
-            self.hotbar.select(i);
-        }
-        let slots = &mut self.hotbar.slots;
-        let before = *slots;
-        if response.secondary_clicked() {
-            slots[i] = None;
-        }
-        match response.dnd_release_payload().as_deref() {
-            Some(Drag::Item(item)) if item.fits_the_hand() => slots[i] = Some(*item),
-            Some(Drag::Slot(from)) => slots.swap(i, *from),
-            // What is only worn has slots of its own.
-            _ => {}
-        }
-        if before != *slots {
-            self.remember_hotbar();
+    fn take(&mut self, item: Item, slot: usize) {
+        // The bar shows itself even if the same item was there.
+        self.hotbar.triggered |= slot < SLOTS;
+        let item = Some(item.number);
+        self.asks.push(Ask::Take { item, slot });
+    }
+
+    /// The 27 slots that are not at hand, in three rows.
+    fn draw_pack(&mut self, ui: &mut Ui) {
+        const COLUMNS: usize = 9;
+        // Neighbours share their outline.
+        let step = pixel::SLOT - 1.;
+        let rows = PACK / COLUMNS;
+        let size = vec2(COLUMNS as f32, rows as f32) * step + Vec2::splat(1.);
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y), Sense::hover());
+        let corner = (row.center() - size / 2.).round();
+        for i in 0..PACK {
+            let cell = vec2((i % COLUMNS) as f32, (i / COLUMNS) as f32) * step;
+            let rect = Rect::from_min_size(corner + cell, Vec2::splat(pixel::SLOT));
+            let id = ui.scope_id().with(("pack", i));
+            let response = ui.interact(rect, id, Sense::click_and_drag());
+            let hovered = response.contains_pointer();
+            self.draw_slot(ui.painter(), rect, SLOTS + i, hovered);
+            self.change_slot(SLOTS + i, &response);
         }
     }
 
@@ -733,22 +797,21 @@ impl Hud {
         let mut chosen = None;
         let width = COLUMNS as f32 * (CELL.x + 2.0);
         pixel::panel(ui, "inventory", "Inventory", width, |ui| {
+            self.draw_pack(ui);
+            if self.survival {
+                pixel::note(ui, "Drag a stack to move it.", pixel::QUIET);
+                return;
+            }
             let number = self.hotbar.selected + 1;
             let hint = format!("Click one to put it in slot {number}, or drag it to any slot.");
             pixel::note(ui, &hint, pixel::QUIET);
             let hint = "Gadgets go to the slots on the right. Right-click a slot to empty it.";
-            if self.survival {
-                pixel::note(ui, "Right-click a slot to empty it.", pixel::QUIET);
-            } else {
-                pixel::note(ui, hint, pixel::QUIET);
-            }
+            pixel::note(ui, hint, pixel::QUIET);
             ui.add_space(4.0);
             egui::ScrollArea::vertical()
-                .max_height(screen.height() - 150.0)
+                .max_height(screen.height() - 220.0)
                 .show(ui, |ui| {
-                    let offered = |entry: &&Entry| !self.survival || entry.item.fits_the_hand();
-                    let offered: Vec<_> = self.items.iter().filter(offered).collect();
-                    for row in offered.chunks(COLUMNS) {
+                    for row in self.items.chunks(COLUMNS) {
                         ui.horizontal(|ui| {
                             for entry in row {
                                 let (rect, response) =
@@ -770,14 +833,13 @@ impl Hud {
                     }
                 });
         });
-        if let Some(gadget) = chosen.filter(|item| !item.fits_the_hand()) {
-            if !self.gadgets.slots.contains(&chosen) {
-                self.gadgets.wear(self.gadgets.next(), gadget);
-                self.remember_gadgets();
-            }
-        } else if chosen.is_some() {
-            self.hotbar.slots[self.hotbar.selected] = chosen;
-            self.remember_hotbar();
+        let Some(item) = chosen else {
+            return;
+        };
+        if item.fits_the_hand() {
+            self.take(item, self.hotbar.selected);
+        } else if !self.gadgets.wears(item) {
+            self.take(item, FIRST_GADGET + self.gadgets.next());
         }
     }
 
@@ -787,8 +849,7 @@ impl Hud {
         };
         let item = match *drag {
             Drag::Item(item) => Some(item),
-            Drag::Slot(i) => self.hotbar.slots[i],
-            Drag::Gadget(i) => self.gadgets.slots[i],
+            Drag::Slot(slot) => self.stack(slot).map(|stack| stack.item),
         };
         if let Some(entry) = item.and_then(|item| self.entry(item))
             && let Some(at) = ui.ctx().pointer_latest_pos()
@@ -951,13 +1012,7 @@ impl Hud {
             });
             ui.columns(2, |columns| {
                 if pixel::button(&mut columns[0], "Reset to defaults") {
-                    let hotbar = std::mem::take(&mut s.hotbar);
-                    let gadgets = std::mem::take(&mut s.gadgets);
-                    *s = Settings {
-                        hotbar,
-                        gadgets,
-                        ..Settings::default()
-                    };
+                    *s = Settings::default();
                 }
                 if pixel::button(&mut columns[1], "Back") {
                     self.screen = Screen::Menu;
@@ -995,17 +1050,6 @@ impl Hud {
 
     fn entry(&self, item: Item) -> Option<&Entry> {
         self.items.iter().find(|entry| entry.item == item)
-    }
-
-    fn remember_hotbar(&mut self) {
-        self.hotbar.triggered = true;
-        let name = |item: &Option<Item>| Some(self.entry((*item)?)?.name.clone());
-        self.settings.hotbar = self.hotbar.slots.iter().map(name).collect();
-    }
-
-    fn remember_gadgets(&mut self) {
-        let name = |item: &Option<Item>| Some(self.entry((*item)?)?.name.clone());
-        self.settings.gadgets = self.gadgets.slots.iter().map(name).collect();
     }
 }
 

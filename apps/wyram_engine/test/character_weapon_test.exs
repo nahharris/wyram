@@ -3,6 +3,7 @@ defmodule Wyram.CharacterWeaponTest do
   alias Wyram.Ability.{Kick, Punch, Roll, Vector, Walk}
   alias Wyram.Character.{Body, Definition, Hit, Input, Model, State, Step, Strike, Style, Weapon}
   alias Wyram.Engine.Characters
+  alias Wyram.Item
   alias Wyram.TestTerrain
 
   # Remembers every hit.
@@ -332,8 +333,17 @@ defmodule Wyram.CharacterWeaponTest do
       options = [
         name: nil,
         tick: false,
-        definitions: [%{definition() | id: "player", model: Model.fallback().id}],
+        definitions: [
+          %{definition() | id: "player", model: Model.fallback().id, inventory: true}
+        ],
         weapons: [@sword, whip()],
+        blocks: %{"test:stone" => 7},
+        items: [
+          %Item{id: "test:sword", stack: 1, traits: [%Item.Strikes{weapon: "test:sword"}]},
+          %Item{id: "test:whip", stack: 1, traits: [%Item.Strikes{weapon: "test:whip"}]},
+          %Item{id: "test:stone", traits: [%Item.Places{block: "test:stone"}]}
+        ],
+        allowed: fn _, _, _ -> :ok end,
         collision: ground(),
         edit: fn position, id, _ -> send(test, {:edit, position, id}) end,
         publish: fn _ -> :ok end
@@ -341,6 +351,8 @@ defmodule Wyram.CharacterWeaponTest do
 
       {:ok, server} = Characters.start_link(options)
       Characters.connect(server)
+      # The sword, the whip and the block lie in the slots 1, 2 and 3. The one before is empty.
+      for item <- 0..2, do: Characters.take(item, item + 1, server)
       %{server: server}
     end
 
@@ -356,40 +368,42 @@ defmodule Wyram.CharacterWeaponTest do
       Characters.snapshot(server).weapon
     end
 
-    test "holds what the client selected, also with a menu open or in another place", context do
+    test "holds what is in the selected slot, also with a menu open or in another place",
+         context do
       %{server: server} = context
       assert held(server) == nil
-      send_input(server, 1, %{"weapon" => 0})
+      send_input(server, 1, %{"slot" => 1})
       assert held(server) == "test:sword"
-      send_input(server, 2, %{"weapon" => 0, "cancel_actions" => true})
+      send_input(server, 2, %{"slot" => 1, "cancel_actions" => true})
       assert held(server) == "test:sword"
       :ok = Characters.teleport(3.5, 1.7, 3.5, 0.0, 0.0, server)
       assert held(server) == "test:sword"
-      send_input(server, 3, %{"weapon" => 1})
+      send_input(server, 3, %{"slot" => 2})
       assert held(server) == "test:whip"
 
-      # Nobody can name a weapon that doesn't exist.
-      send_input(server, 4, %{"weapon" => 2})
-      assert held(server) == nil
-      send_input(server, 5, %{"weapon" => 0})
-      send_input(server, 6, %{"weapon" => -1})
-      send_input(server, 7, %{"weapon" => "test:whip"})
+      # A packet without sense changes nothing.
+      for {slot, sequence} <- Enum.zip([9, -1, "1", nil], 4..7),
+          do: send_input(server, sequence, %{"slot" => slot})
+
+      assert held(server) == "test:whip"
+      # The slot decides, whatever comes into it.
+      Characters.move(2, 1, server)
       assert held(server) == "test:sword"
-      send_input(server, 8, %{})
+      send_input(server, 8, %{"slot" => 3})
       assert held(server) == nil
     end
 
     test "changes no block with a weapon in the hand", %{server: server} do
-      Characters.edit({0, 0, -1}, 0, server)
+      Characters.edit({0, 0, -1}, nil, server)
       assert_receive {:edit, {0, 0, -1}, 0}
 
       # From the moment the client says so, whether or not a step came in between.
-      send_input(server, 1, %{"weapon" => 0})
-      for id <- [0, 7], do: Characters.edit({0, 0, -1}, id, server)
+      send_input(server, 1, %{"slot" => 1})
+      for slot <- [nil, 1, 3], do: Characters.edit({0, 0, -1}, slot, server)
       held(server)
-      for id <- [0, 7], do: Characters.edit({0, 0, -1}, id, server)
+      for slot <- [nil, 1, 3], do: Characters.edit({0, 0, -1}, slot, server)
       send_input(server, 2, %{})
-      Characters.edit({5, 0, 0}, 7, server)
+      Characters.edit({5, 0, 0}, 3, server)
       assert_receive {:edit, {5, 0, 0}, 7}
       refute_received {:edit, _, _}
     end

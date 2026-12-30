@@ -1,5 +1,9 @@
 defmodule Wyram.Engine.Characters do
-  @moduledoc "A shared fixed-step owner of dense character state and coalesced presentation snapshots."
+  @moduledoc """
+  A shared fixed-step owner of dense character state and coalesced presentation snapshots.
+
+  It also owns what the player carries. Clients say what the player did to which slot, never what a slot holds.
+  """
   use GenServer
   require Logger
   alias Wyram.Ability.Fly
@@ -8,9 +12,14 @@ defmodule Wyram.Engine.Characters do
   alias Wyram.Engine.Evidence, warn: false
   alias Wyram.Engine.Trace, warn: false
   alias Wyram.Entities
+  alias Wyram.Inventory
+  alias Wyram.Inventory.Stack
+  alias Wyram.Item
+  alias Wyram.Item.{Places, Strikes, Worn}
 
+  alias Wyram.Engine.{Carried, HandUse, WorldSave}
   alias Wyram.Engine.{ClientPort, Collision, Native, PlayerEdit, PluginManager, TickClock, World}
-  alias Wyram.Engine.{HandUse, WorldSave}
+
   @table :wyram_character_snapshots
 
   defmacrop observe(event) do
@@ -51,13 +60,24 @@ defmodule Wyram.Engine.Characters do
   def input(packet, server \\ __MODULE__), do: GenServer.cast(server, {:input, packet})
 
   @doc """
-  Ask for a block of the player's at a place. It is decided between two steps, so no body moves or
-  stands up into it.
+  Place what lies in a slot of the player, or break the block there for nil. It is decided between two steps, so
+  no body moves or stands up into it. In Survival a block costs one piece.
   """
-  def edit(position, id, server \\ __MODULE__), do: GenServer.cast(server, {:edit, position, id})
+  def edit(position, slot, server \\ __MODULE__),
+    do: GenServer.cast(server, {:edit, position, slot})
 
-  def use_hand(epoch, held, aim, server \\ __MODULE__),
-    do: GenServer.cast(server, {:use_hand, epoch, held, aim})
+  @doc "Eat or drink from what the player looks at. The slot says what was in the hand."
+  def use_hand(epoch, slot, aim, server \\ __MODULE__),
+    do: GenServer.cast(server, {:use_hand, epoch, slot, aim})
+
+  @doc """
+  Take a full stack of an item into a slot, or empty it for nil. Only a player in Creative can. The item is its
+  place in the list that clients get.
+  """
+  def take(item, slot, server \\ __MODULE__), do: GenServer.cast(server, {:take, item, slot})
+
+  @doc "Move what lies in a slot to another one, as `Wyram.Inventory.move/3` does."
+  def move(from, to, server \\ __MODULE__), do: GenServer.cast(server, {:move, from, to})
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
@@ -72,6 +92,17 @@ defmodule Wyram.Engine.Characters do
     if :ets.lookup_element(table, :entities_revision, 2) != seen do
       {now, all} = :ets.lookup_element(table, :entities, 2)
       {Enum.filter(all, &(&1.revision > seen)), Enum.map(all, & &1.id), now}
+    end
+  end
+
+  @doc """
+  The slots of the player, if they aren't those of this revision, and the revision now. Each is nil, or the number
+  of its item and the amount.
+  """
+  def inventory(seen, table \\ @table) do
+    case :ets.lookup_element(table, :inventory, 2) do
+      {^seen, _} -> nil
+      {now, slots} -> {slots, now}
     end
   end
 
@@ -97,14 +128,22 @@ defmodule Wyram.Engine.Characters do
         else: :ets.new(@table, [:set, :protected])
 
     remember_start(table, bodies)
+    items = selectable(options, :items, &PluginManager.items/0)
 
     state = %{
       bodies: bodies,
+      items: items,
+      # What clients call each item, and the declarations that the traits of items name.
+      numbers: items |> Enum.with_index() |> Map.new(fn {item, number} -> {item.id, number} end),
+      blocks: Map.new(selectable(options, :blocks, &PluginManager.placeable/0)),
+      weapons: by_id(selectable(options, :weapons, &PluginManager.weapons/0)),
+      gadgets: by_id(selectable(options, :gadgets, &PluginManager.gadgets/0)),
+      carried: carried(definitions, directory, items),
+      # The owners of regions with blocks that aren't saved yet.
+      watched: %{},
       entities: Entities.new(System.unique_integer()),
       # The other creatures that can die in Survival.
       mortals: mortals,
-      weapons: selectable(options, :weapons, &PluginManager.weapons/0),
-      gadgets: selectable(options, :gadgets, &PluginManager.gadgets/0),
       directory: directory,
       dirty: false,
       prepare_save: prepare_save,
@@ -117,7 +156,8 @@ defmodule Wyram.Engine.Characters do
       collision: Keyword.get(options, :collision, &Collision.sweep/1),
       food: HandUse.food_id(definitions),
       read_cells: Keyword.get(options, :read_cells, &HandUse.read_cells/1),
-      edit: Keyword.get(options, :edit, &PlayerEdit.request/3),
+      allowed: Keyword.get(options, :allowed, &PlayerEdit.allowed/3),
+      edit: Keyword.get(options, :edit, &PlayerEdit.make/3),
       table: table,
       notified: false,
       publish:
@@ -131,7 +171,9 @@ defmodule Wyram.Engine.Characters do
     state = %{state | bodies: bodies, input: %{state.input | epoch: epoch}}
     batch = snapshots(bodies)
     :ets.insert(table, {:latest, batch})
-    :ets.insert(table, [{:entities_revision, 0}, {:entities, {0, []}}])
+    :ets.insert(table, [{:entities_revision, 0}, {:entities, {0, []}}, {:inventory, {0, nil}}])
+    state = Enum.reduce(unsaved(state), state, &settle(&2, &1))
+    show_inventory(state)
 
     if table == @table and Process.whereis(ClientPort),
       do: GenServer.cast(ClientPort, :characters_restarted)
@@ -190,12 +232,14 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
-  def handle_cast({:use_hand, epoch, held, aim}, state) do
+  def handle_cast({:use_hand, epoch, slot, aim}, state) do
     player = state.bodies["player"]
 
-    with true <-
-           state.active and is_nil(held) and is_nil(weapon(state)) and player.epoch == epoch and
-             player.play_mode == :survival and not player.unavailable,
+    # A piece that does something with the right button does that instead.
+    with true <- state.active and slot in Inventory.hand() and is_nil(weapon(state)),
+         nil <- trait(state, slot, Strikes) || trait(state, slot, Places),
+         true <-
+           player.epoch == epoch and player.play_mode == :survival and not player.unavailable,
          {:ok, survival} <- HandUse.apply_to(player, aim, state.read_cells, state.food) do
       player = %{player | sequence: player.sequence + 1, survival: survival}
       state = put_in(state.bodies["player"], player)
@@ -205,10 +249,39 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
-  def handle_cast({:edit, position, id}, state) do
-    observe_edit(edit_by_player(state, position, id), position, id)
+  def handle_cast({:edit, position, nil}, state) do
+    observe_edit(edit_by_player(state, position, 0), position, 0)
     {:noreply, state}
   end
+
+  def handle_cast({:edit, position, slot}, state) do
+    with %Places{block: name} <- slot in Inventory.hand() && trait(state, slot, Places),
+         %{^name => id} <- state.blocks do
+      {result, state} = place(state, position, id, slot)
+      observe_edit(result, position, id)
+      {:noreply, notify(state)}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
+  def handle_cast({:take, number, slot}, %{carried: %Carried{} = carried} = state) do
+    with :creative <- state.bodies["player"].play_mode,
+         {:ok, inventory} <- fill(carried.inventory, slot, item(state, number)) do
+      {:noreply, carry(state, inventory)}
+    else
+      _ -> {:noreply, state}
+    end
+  end
+
+  def handle_cast({:move, from, to}, %{carried: %Carried{} = carried} = state) do
+    case Inventory.move(carried.inventory, from, to) do
+      {:ok, inventory} -> {:noreply, carry(state, inventory)}
+      :error -> {:noreply, state}
+    end
+  end
+
+  def handle_cast({change, _, _}, state) when change in [:take, :move], do: {:noreply, state}
 
   if Mix.env() != :prod do
     def handle_cast({:profile_ping, from}, state) do
@@ -218,22 +291,141 @@ defmodule Wyram.Engine.Characters do
   end
 
   # What the player selected last. A step can still be on its way to put it in the hands.
-  defp weapon(state), do: selected(state.weapons, state.input.weapon)
+  defp weapon(state) do
+    with %Strikes{weapon: id} <- trait(state, state.input.slot, Strikes), do: state.weapons[id]
+  end
 
-  # Nobody can find or make a gadget in Survival yet.
-  defp worn(%{bodies: %{"player" => %{play_mode: :survival}}}), do: [nil, nil, nil]
-  defp worn(state), do: Enum.map(Input.worn(state.input), &selected(state.gadgets, &1))
+  defp worn(state) do
+    for slot <- Inventory.gadgets() do
+      with %Worn{gadget: id} <- trait(state, slot, Worn), do: state.gadgets[id]
+    end
+  end
 
-  defp selected(all, place) when is_integer(place) and place < tuple_size(all),
-    do: elem(all, place)
+  defp trait(%{carried: nil}, _slot, _module), do: nil
 
-  defp selected(_, _), do: nil
+  defp trait(%{carried: %{inventory: inventory}}, slot, module) do
+    with %Stack{item: item} <- Inventory.at(inventory, slot), do: Item.trait(item, module)
+  end
+
+  defp by_id(declarations), do: Map.new(declarations, &{&1.id, &1})
+
+  defp item(_state, nil), do: nil
+
+  defp item(state, number) when is_integer(number) and number >= 0,
+    do: Enum.at(state.items, number, :unknown)
+
+  defp item(_state, _number), do: :unknown
+
+  defp fill(_inventory, _slot, :unknown), do: :error
+
+  defp fill(inventory, slot, nil) do
+    if slot in Inventory.slots(), do: {:ok, Inventory.clear(inventory, slot)}, else: :error
+  end
+
+  defp fill(inventory, slot, item),
+    do: Inventory.put(inventory, slot, %Stack{item: item, amount: item.stack})
+
+  defp carry(state, inventory),
+    do: notify(%{state | carried: %{state.carried | inventory: inventory}, dirty: true})
 
   # A weapon never changes a block, whatever a client asks for.
-  defp edit_by_player(state, position, id) do
+  defp allowed(state, position, id) do
     if weapon(state),
       do: {:error, :weapon_in_hand},
-      else: state.edit.(position, id, snapshots(state.bodies))
+      else: state.allowed.(position, id, snapshots(state.bodies))
+  end
+
+  defp edit_by_player(state, position, id) do
+    with :ok <- allowed(state, position, id), do: state.edit.(position, id, nil)
+  end
+
+  defp place(%{bodies: %{"player" => %{play_mode: :survival}}} = state, position, id, slot) do
+    with :ok <- allowed(state, position, id),
+         {:ok, receipt, paid} <- pay(state, position, slot) do
+      case state.edit.(position, id, receipt) do
+        # Without an answer the block can still appear, so the piece stays pending.
+        {:error, :terrain_unavailable} = unknown ->
+          {unknown, paid}
+
+        {:error, reason} = refused ->
+          {refused, paid |> take_back(state.carried) |> check(position, reason)}
+
+        done ->
+          {done, paid}
+      end
+    else
+      error -> {error, state}
+    end
+  end
+
+  defp place(state, position, id, _slot), do: {edit_by_player(state, position, id), state}
+
+  # The region stopped, and this process hasn't heard of it yet.
+  defp check(state, position, :blocks_lost), do: settle(state, World.region_at(position))
+  defp check(state, _position, _reason), do: state
+
+  # Without a world on the disk there is nothing to agree with.
+  defp pay(%{directory: nil} = state, _position, slot) do
+    with {:ok, _piece, inventory} <- Inventory.spend(state.carried.inventory, slot),
+         do: {:ok, nil, %{state | carried: %{state.carried | inventory: inventory}}}
+  end
+
+  # The player is saved before the block exists. See `Carried`.
+  defp pay(state, position, slot) do
+    region = World.region_at(position)
+    now = System.system_time(:millisecond)
+
+    with {:ok, {receipt, before}, carried} <- Carried.pay(state.carried, slot, region, now),
+         state = watch(%{state | carried: carried, dirty: true}, region, World.owner_at(position)),
+         %{dirty: false} = saved <- flush(state) do
+      {:ok, {receipt, before, self()}, saved}
+    else
+      :error -> {:error, :nothing_to_place}
+      %{dirty: true} -> {:error, :unsaved}
+    end
+  catch
+    :exit, _ -> {:error, :terrain_unavailable}
+  end
+
+  defp take_back(state, before) do
+    carried = %{before | last: state.carried.last}
+    %{state | carried: carried, dirty: true}
+  end
+
+  defp watch(state, region, owner) do
+    if owner == nil or is_map_key(state.watched, owner) do
+      state
+    else
+      Process.monitor(owner)
+      put_in(state.watched[owner], region)
+    end
+  end
+
+  defp unsaved(%{carried: nil}), do: []
+  defp unsaved(%{carried: carried}), do: Carried.regions(carried)
+
+  # A region that can't answer keeps its pieces pending until the next start.
+  defp settle(state, region) do
+    case World.receipts(region, self()) do
+      {:error, reason} ->
+        Logger.warning("Region #{inspect(region)} can't tell what it saved: #{inspect(reason)}")
+        state
+
+      {known, saved, owner} ->
+        carried =
+          state.carried
+          |> Carried.settle(region, known, by_id(state.items))
+          |> Carried.saved(region, saved)
+
+        watch(%{state | carried: carried, dirty: true}, region, owner)
+    end
+  end
+
+  defp carried(definitions, directory, items) do
+    if Enum.any?(definitions, &(&1.id == "player" and &1.inventory)) do
+      saved = if directory, do: WorldSave.read_carried(directory)
+      Carried.load(saved, by_id(items))
+    end
   end
 
   defp load(definitions, nil, _mortals), do: Map.new(definitions, &{&1.id, State.new(&1)})
@@ -267,7 +459,7 @@ defmodule Wyram.Engine.Characters do
 
   defp reset_input(state, player) do
     kept = %{epoch: player.epoch, yaw: player.yaw, pitch: player.pitch}
-    idle = Input.idle() |> Map.merge(kept) |> Map.merge(Input.selected(state.input))
+    idle = Input.idle() |> Map.merge(kept) |> Map.put(:slot, state.input.slot)
     seen = Input.unseen()
 
     %{
@@ -318,6 +510,17 @@ defmodule Wyram.Engine.Characters do
   end
 
   @impl true
+  def handle_info({:placements_saved, region, receipt}, %{carried: %Carried{}} = state),
+    do: {:noreply, %{state | carried: Carried.saved(state.carried, region, receipt)}}
+
+  # An owner that ended in order has saved everything. Another one took its last blocks with it.
+  def handle_info({:DOWN, _, :process, owner, _}, state) do
+    {region, watched} = Map.pop(state.watched, owner)
+    state = %{state | watched: watched}
+    lost? = region != nil and region in unsaved(state)
+    {:noreply, if(lost?, do: state |> settle(region) |> notify(), else: state)}
+  end
+
   def handle_info(:tick, state) do
     state =
       if state.deadline,
@@ -449,6 +652,7 @@ defmodule Wyram.Engine.Characters do
     batch = snapshots(state.bodies)
     :ets.insert(state.table, {:latest, batch})
     share(state)
+    show_inventory(state)
     if not state.notified, do: state.publish.(batch)
     %{state | notified: true}
   end
@@ -461,14 +665,32 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
+  defp show_inventory(%{carried: nil}), do: :ok
+
+  defp show_inventory(%{table: table, carried: %{inventory: inventory}} = state) do
+    {revision, before} = :ets.lookup_element(table, :inventory, 2)
+
+    slots =
+      for slot <- Inventory.slots() do
+        with %Stack{item: item, amount: amount} <- Inventory.at(inventory, slot),
+             do: [state.numbers[item.id], amount]
+      end
+
+    if slots != before, do: :ets.insert(table, {:inventory, {revision + 1, slots}})
+    :ok
+  end
+
   defp snapshots(bodies),
     do: Enum.map(bodies, fn {id, body} -> Map.put(State.snapshot(body), :id, id) end)
 
   defp save_mode(%{directory: nil}, _mode), do: :ok
 
   defp save_mode(state, mode) do
-    with :ok <- state.prepare_save.(),
-         do: WorldSave.write_player(state.directory, mode, state.bodies["player"].survival)
+    with :ok <- state.prepare_save.() do
+      carried = state.carried && Carried.dump(state.carried)
+      survival = state.bodies["player"].survival
+      WorldSave.write_player(state.directory, mode, survival, carried)
+    end
   end
 
   # The compass and respawn share the same destination, including after a reconnect.
@@ -487,7 +709,7 @@ defmodule Wyram.Engine.Characters do
   # Tests that bring their own creatures run without the plugins.
   defp selectable(options, key, of_game) do
     default = if Keyword.has_key?(options, :definitions), do: fn -> [] end, else: of_game
-    List.to_tuple(Keyword.get_lazy(options, key, default))
+    Keyword.get_lazy(options, key, default)
   end
 
   defp game_definitions do

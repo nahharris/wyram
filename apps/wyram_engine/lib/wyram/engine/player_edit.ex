@@ -18,19 +18,29 @@ defmodule Wyram.Engine.PlayerEdit do
           :no_player | :out_of_reach | :empty | :occupied | :occupied_by_character | atom()
 
   @doc """
-  Decide an edit and make it, among these characters. Only their owner calls this, between two steps.
-  Anywhere else a body could move or grow into the block after the check.
+  Whether a player may make an edit, among these characters. Only their owner asks this, between two steps, and
+  then makes the edit at once. Anywhere else a body could move or grow into the block after the check.
   """
-  @spec request(position(), non_neg_integer(), [map()]) ::
-          {:ok, non_neg_integer()} | {:error, reason()}
-  def request({x, y, z} = position, id, characters) do
+  @spec allowed(position(), non_neg_integer(), [map()]) :: :ok | {:error, reason()}
+  def allowed({x, y, z} = position, id, characters) do
     # Reach comes first so a bad request cannot start or generate distant regions.
-    with :ok <- reachable(position, characters),
-         current = World.get_block(x, y, z),
-         %{noncolliding: noncolliding, connecting: shapes} = PluginManager.collision(),
-         :ok <- check(position, id, current, characters, noncolliding, shapes) do
-      World.set_block(x, y, z, id)
+    with :ok <- reachable(position, characters) do
+      current = World.get_block(x, y, z)
+      %{noncolliding: noncolliding, connecting: shapes} = PluginManager.collision()
+      check(position, id, current, characters, noncolliding, shapes)
     end
+  catch
+    :exit, _ -> {:error, :terrain_unavailable}
+  end
+
+  @doc """
+  Make an edit that is allowed. After `:terrain_unavailable` nobody knows whether the block will be there. After
+  any other error it won't.
+  """
+  @spec make(position(), non_neg_integer(), World.receipt() | nil) ::
+          {:ok, non_neg_integer()} | {:error, reason()}
+  def make({x, y, z}, id, receipt) do
+    World.set_block(x, y, z, id, receipt)
   catch
     :exit, _ -> {:error, :terrain_unavailable}
   end

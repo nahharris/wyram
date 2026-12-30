@@ -38,22 +38,22 @@ defmodule Wyram.Engine.ForagingTest do
     place.()
     assert {:error, :changed} = World.harvest({9050, 90, 9048}, id + 1)
     assert target.() == id
-    Characters.use_hand(1, nil, {0.0, 0.0}, pid)
-    Characters.use_hand(0, id, {0.0, 0.0}, pid)
+    Characters.use_hand(1, 0, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 9, {0.0, 0.0}, pid)
     Characters.play_mode(:creative, pid)
-    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 0, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).hunger == 0.0
     assert target.() == id
     Characters.play_mode(:survival, pid)
-    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 0, {0.0, 0.0}, pid)
     assert %{health: 0.4, thirst: +0.0, hunger: 1.0} = Characters.snapshot(pid)
     # Turn without a movement tick. The settled view still faces the picked plant.
-    Characters.use_hand(0, nil, {:math.pi() / 2, 0.0}, pid)
+    Characters.use_hand(0, 0, {:math.pi() / 2, 0.0}, pid)
     assert %{health: 0.4, thirst: 1.0, hunger: 1.0, yaw: +0.0} = Characters.snapshot(pid)
     assert target.() == 0
     assert WorldSave.read_survival(dir).hunger == 1.0
     place.()
-    Characters.use_hand(0, nil, {0.0, 0.0}, pid)
+    Characters.use_hand(0, 0, {0.0, 0.0}, pid)
     assert Characters.snapshot(pid).hunger == 1.0
     assert target.() == id
     World.set_block(9050, 90, 9048, 0)

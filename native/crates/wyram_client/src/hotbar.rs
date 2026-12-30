@@ -14,8 +14,21 @@ pub struct Item {
     pub worn: Option<u16>,
 }
 
+/// Equal pieces of an item in a slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Stack {
+    pub item: Item,
+    pub amount: u16,
+}
+
+impl From<Item> for Stack {
+    fn from(item: Item) -> Self {
+        Self { item, amount: 1 }
+    }
+}
+
 impl Item {
-    /// Whether it goes into the hotbar. Only what does nothing but being worn has no use there.
+    /// Whether it is of use in the hotbar. Only what does nothing but being worn goes to a gadget slot instead.
     pub fn fits_the_hand(self) -> bool {
         self.worn.is_none() || self.places.is_some() || self.strikes.is_some()
     }
@@ -27,7 +40,7 @@ impl Item {
 
 #[derive(Default)]
 pub struct Hotbar {
-    pub slots: [Option<Item>; SLOTS],
+    pub slots: [Option<Stack>; SLOTS],
     pub selected: usize,
     /// Coalesce inputs between frames, even when they return to the same slot.
     pub triggered: bool,
@@ -35,7 +48,7 @@ pub struct Hotbar {
 
 impl Hotbar {
     pub fn item(&self) -> Option<Item> {
-        self.slots[self.selected]
+        Some(self.slots[self.selected]?.item)
     }
 
     pub fn block(&self) -> Option<u16> {
@@ -57,14 +70,6 @@ impl Hotbar {
     pub fn scroll(&mut self, steps: i32) {
         if steps != 0 {
             self.select((self.selected + steps.rem_euclid(SLOTS as i32) as usize) % SLOTS);
-        }
-    }
-
-    /// Fills the bar with the first of these.
-    pub fn fill(&mut self, items: impl Iterator<Item = Item>) {
-        self.slots = [None; SLOTS];
-        for (slot, item) in self.slots.iter_mut().zip(items) {
-            *slot = Some(item);
         }
     }
 }
@@ -89,6 +94,14 @@ impl Wheel {
 mod tests {
     use super::*;
 
+    fn bar(items: &[Item]) -> Hotbar {
+        let mut bar = Hotbar::default();
+        for (slot, item) in bar.slots.iter_mut().zip(items) {
+            *slot = Some((*item).into());
+        }
+        bar
+    }
+
     fn block(id: u16) -> Item {
         Item {
             number: id + 100,
@@ -99,8 +112,7 @@ mod tests {
 
     #[test]
     fn selection_wraps_around_and_ignores_missing_slots() {
-        let mut bar = Hotbar::default();
-        bar.fill([7, 8].map(block).into_iter());
+        let mut bar = bar(&[7, 8].map(block));
         assert_eq!(bar.block(), Some(7));
         bar.scroll(1);
         assert_eq!(bar.block(), Some(8));
@@ -114,12 +126,11 @@ mod tests {
 
     #[test]
     fn the_hand_does_what_the_traits_of_its_item_say() {
-        let mut bar = Hotbar::default();
         let weapon = Item {
             strikes: Some(3),
             ..Item::default()
         };
-        bar.fill([block(3), weapon].into_iter());
+        let mut bar = bar(&[block(3), weapon]);
         assert_eq!((bar.block(), bar.weapon()), (Some(3), None));
         bar.select(1);
         assert_eq!((bar.block(), bar.weapon()), (None, Some(3)));

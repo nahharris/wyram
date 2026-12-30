@@ -164,7 +164,7 @@ defcharacter Hero do
 end
 ```
 
-`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all. `style` is how it [fights with empty hands](#weapons-and-fighting-styles), and `weapon` is what a creature other than the player holds.
+`defcharacter` also accepts an optional `poses` map from ability pose names to pose declarations. For Survival, three optional block references define what the character can gather and eat (`food`), which liquid it can drink (`drink`) and which liquid burns it on contact (`burn`). The Wyram dwarf declares Hookberry, Water and Lava respectively. An omitted role has no effect. Creatures other than the player lose health in Survival too, but have no hunger, thirst or breath. `dies: false` keeps one from being harmed at all. `inventory: true` gives the player an [inventory](#items). `style` is how it [fights with empty hands](#weapons-and-fighting-styles), and `weapon` is what a creature other than the player holds.
 
 The body says how big and heavy the creature is and how fast it can ever be. A creature can only do what its abilities allow.
 
@@ -695,7 +695,7 @@ end
 ```
 
 - Its poses are `block`, `block_run`, `block_air`, `block_slide`, `block_crawl`, `block_rope` and `block_open`, and the same with `bash` in place of `block` for a bash, which has no `bash_open`. Each has one with `_left` at the end for a main hand on the left. For those that you leave out the client shows a standard pose.
-- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. Survival has none yet.
+- Gadgets of every installed plugin are in the inventory of Creative, and nobody wears one at the start. What a player wears in Creative stays on in Survival.
 - `place: :arm` straps it to the lower arm without the weapon, where everybody sees it. Its boxes then have their origin at the middle of that arm, X out of its outer side, Y towards the elbow and -Z up while the arm carries it. The arm holds it upright at the side by itself. Next to a weapon for both hands it hangs on the back, with X behind and -Z up. Its player sees it just below the crosshair at most.
 - `gadget:` in `defcharacter` names one that a creature other than the player wears in its first slot. It uses it with `gadget_1` in `decide/1`.
 - Strikes, shots and gadgets take turns with the arms. An ability of your own asks `turn.creature.combat.arms`, which says whether a `:weapon` or a `:gadget` used them in the last step.
@@ -723,11 +723,12 @@ end
 | `Wyram.Item.Strikes` | `weapon:` | Which [weapon](#weapons-and-fighting-styles) it is in the hand |
 | `Wyram.Item.Worn` | `gadget:` | Which [gadget](#gadgets) it is in a gadget slot |
 
-- `stack` is how many pieces fit in one slot, from 1 to 128. Without it that is 128, or 1 for an item that strikes or is worn. The inventory doesn't count pieces yet.
+- `stack` is how many pieces fit in one slot, from 1 to 128. Without it that is 128, or 1 for an item that strikes or is worn.
 - `look` is a `Wyram.Block.Icon`, drawn like the [icon of a block](#textures). Without it the item looks like its weapon, its gadget or its block, in this order. An item without a trait needs a look.
 - An item has each trait at most once. `Places` and `Strikes` don't go together, because both use the right button.
 - An item with the ID of a block, a weapon or a gadget of your plugin takes the place of the one that it has by itself. It then needs the trait that names it. A block and a weapon with the same ID don't compile, because they would be two items of one name.
-- An item goes into the hotbar unless it can only be worn.
+- Any item can lie in the hotbar and the pack. A gadget slot takes only one that is worn.
+- `Wyram.Inventory` is what a creature carries: nine slots of the hotbar, 27 of the pack and three for gadgets. The engine owns the one of the player and saves it with the world, and Creative and Survival share it. In Survival a placed block costs one piece. In Creative it costs none, and any item can be taken.
 
 #### Projectiles
 
