@@ -1,136 +1,211 @@
+# Runs each check only if the files that it reads have not passed it before.
+# .github/ci/checks.toml lists those files, and the summary of the plan links the earlier runs.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  # These two repeat everything. The nightly one rests if main had a complete run already.
+  schedule:
+    - cron: '0 6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.plan.outputs.run }}
+      passed: ${{ steps.plan.outputs.passed }}
+      prints: ${{ steps.plan.outputs.prints }}
+      jobs: ${{ steps.plan.outputs.jobs }}
+      files: ${{ steps.plan.outputs.files }}
+      named: ${{ steps.plan.outputs.named }}
+      complete: ${{ steps.plan.outputs.complete }}
+      idle: ${{ steps.plan.outputs.idle }}
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ci
+      - run: python3 -B -m unittest discover -s .github/ci
+      - id: plan
+        run: python3 .github/ci/ci.py plan ci
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   parts:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     uses: ./.github/workflows/verification-parts.yml
+    with:
+      jobs: ${{ needs.plan.outputs.jobs }}
 
   verification:
-    needs: parts
-    if: always()
+    needs: [plan, parts]
+    if: always() && needs.plan.outputs.idle != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - if: needs.parts.result != 'success'
-        run: exit 1
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: ./.github/actions/close-proofs
         with:
-          pattern: proof-*
-          path: ${{ runner.temp }}/reports
-      - run: bash verification/verify.sh audit
-        env:
-          PROOF_REPORTS: ${{ runner.temp }}/reports
+          needs: ${{ toJSON(needs) }}
 
-  # A skipped step can leave a job green. Only report a revision when all
-  # required phases ran, including the checks inside the preparation action.
+  # The Windows jobs check out only the files on their list, so that reading any other one fails.
+  # A skipped step can leave a job green. Record a check only when all its phases ran, including
+  # those inside the preparation action, and report the revision only for a recorded check.
   engine:
-    name: Windows engine and integration
+    name: Windows engine
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.run), 'engine')
     runs-on: windows-2022
     timeout-minutes: 55
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
     outputs:
-      checked: >-
-        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
-            steps.prepare.outputs.prepared == 'engine' && steps.setup.outcome == 'success' &&
-            steps.analysis.outcome == 'success' && steps.tests.outcome == 'success' &&
-            steps.checkout.outputs.commit || '' }}
+      engine: ${{ steps.record.outcome == 'success' && steps.checkout.outputs.commit || '' }}
     steps:
       - id: checkout
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ fromJSON(needs.plan.outputs.files).engine }}
+          sparse-checkout-cone-mode: false
+      - name: Stand in for the client, which Cargo needs to read the workspace
+        run: |
+          $main = 'native/crates/wyram_client/src/main.rs'
+          if (!(Test-Path $main)) { New-Item -ItemType File $main | Out-Null }
+        shell: pwsh
       - name: Check formatting and prepare dependencies
         id: prepare
         uses: ./.github/actions/windows
         with:
           suite: engine
-          cargo-scope: dev-test-release-default
-      - name: Setup engine, debug client and plugin
+          cargo-scope: release-nif
+      - name: Setup engine and plugin
         id: setup
-        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled -NoClient
         shell: pwsh
-      - name: Compile with warnings as errors, Credo, Dialyzer and Clippy
+      - name: Compile with warnings as errors, Credo and Dialyzer
         id: analysis
-        run: mise run check
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Suite engine
         shell: pwsh
-      - name: Plugins, playground, ExUnit, benchmark and model import
+      - name: Plugins, playground, ExUnit and benchmark
         id: tests
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite engine
         shell: pwsh
+      - name: Record the engine
+        id: record
+        if: >-
+          steps.prepare.outputs.prepared == 'engine' && steps.setup.outcome == 'success' &&
+          steps.analysis.outcome == 'success' && steps.tests.outcome == 'success'
+        uses: ./.github/actions/record
+        with:
+          name: passed-engine-${{ fromJSON(needs.plan.outputs.prints).engine }}
 
-  native:
-    name: Windows native, launchers and agent sessions
+  # Two checks share this job because both build the client.
+  client:
+    name: Windows client and game
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.run), 'rust') || contains(fromJSON(needs.plan.outputs.run), 'game')
     runs-on: windows-2022
     timeout-minutes: 55
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
+      RUST: ${{ contains(fromJSON(needs.plan.outputs.run), 'rust') }}
+      GAME: ${{ contains(fromJSON(needs.plan.outputs.run), 'game') }}
     outputs:
-      checked: >-
-        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
-            steps.prepare.outputs.prepared == 'native' && steps.engine.outcome == 'success' &&
-            steps.workspace.outcome == 'success' && steps.launcher.outcome == 'success' &&
-            steps.optimized.outcome == 'success' && steps.checkout.outputs.commit || '' }}
+      rust: ${{ steps.record-rust.outcome == 'success' && steps.checkout.outputs.commit || '' }}
+      game: ${{ steps.record-game.outcome == 'success' && steps.checkout.outputs.commit || '' }}
     steps:
       - id: checkout
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
-      - name: Prepare native and launcher dependencies
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ contains(fromJSON(needs.plan.outputs.run), 'rust') && fromJSON(needs.plan.outputs.files).rust || fromJSON(needs.plan.outputs.files).game }}
+          sparse-checkout-cone-mode: false
+      - name: Prepare client and launcher dependencies
         id: prepare
         uses: ./.github/actions/windows
         with:
-          suite: native
-          cargo-scope: dev-test-perf-release-nif-default
+          suite: client
+          cargo-scope: dev-test-clippy-perf-release-nif
+      - name: Rust format and Clippy
+        id: analysis
+        if: env.RUST == 'true'
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1 -Suite native
+        shell: pwsh
+      - name: Rust workspace tests
+        id: workspace
+        if: env.RUST == 'true'
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite native
+        shell: pwsh
+      - name: Optimized client tests
+        id: optimized
+        if: env.RUST == 'true'
+        run: mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --profile perf --locked
+        shell: pwsh
+      - name: Record the Rust checks
+        id: record-rust
+        if: >-
+          steps.prepare.outputs.prepared == 'client' && steps.analysis.outcome == 'success' &&
+          steps.workspace.outcome == 'success' && steps.optimized.outcome == 'success'
+        uses: ./.github/actions/record
+        with:
+          name: passed-rust-${{ fromJSON(needs.plan.outputs.prints).rust }}
+      # Without clean, the builds of the first half stay.
+      - name: Add the files of the game
+        if: env.RUST == 'true' && env.GAME == 'true'
+        uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          clean: false
+          persist-credentials: false
+          sparse-checkout: ${{ fromJSON(needs.plan.outputs.files).game }}
+          sparse-checkout-cone-mode: false
       - name: Compile the development engine for the launchers
         id: engine
+        if: env.GAME == 'true'
         env:
           MIX_ENV: dev
         run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1 -HexInstalled -EngineOnly
         shell: pwsh
-      - name: Rust workspace tests
-        id: workspace
-        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite native
+      - name: Launchers, agent sessions, survival smoke test and model import
+        id: game
+        if: env.GAME == 'true'
+        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite game
         shell: pwsh
-      - name: Build dev and perf clients through the launchers and test agent sessions
-        id: launcher
-        run: mise exec -- powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test.ps1 -Suite launchers
-        shell: pwsh
-      - name: Optimized client tests
-        id: optimized
-        run: mise exec -- cargo test --manifest-path native/Cargo.toml -p wyram_client --profile perf --locked
-        shell: pwsh
+      - name: Record the game
+        id: record-game
+        if: >-
+          steps.prepare.outputs.prepared == 'client' && steps.engine.outcome == 'success' &&
+          steps.game.outcome == 'success'
+        uses: ./.github/actions/record
+        with:
+          name: passed-game-${{ fromJSON(needs.plan.outputs.prints).game }}
 
   package:
     name: Windows release package
+    needs: plan
+    if: contains(fromJSON(needs.plan.outputs.run), 'package')
     runs-on: windows-2022
     timeout-minutes: 55
-    permissions:
-      contents: read
-      actions: read
     env:
       WYRAM_DATA_DIR: ${{ github.workspace }}\.ci-data
       WYRAM_CLIENT: C:\missing\wyram_client.exe
     outputs:
-      checked: >-
-        ${{ steps.checkout.outcome == 'success' && steps.prepare.outcome == 'success' &&
-            steps.prepare.outputs.prepared == 'package' && steps.fixture.outcome == 'success' &&
-            steps.package.outcome == 'success' && steps.isolation.outcome == 'success' &&
-            steps.clean.outcome == 'success' && steps.upload.outcome == 'success' &&
-            steps.download.outcome == 'success' &&
-            steps.roundtrip.outcome == 'success' && steps.roundtrip.outputs.sha == steps.checkout.outputs.commit &&
-            steps.roundtrip.outputs.sha || '' }}
+      package: ${{ steps.record.outcome == 'success' && steps.roundtrip.outputs.sha || '' }}
       artifact_id: ${{ steps.roundtrip.outputs.artifact_id }}
       digest: ${{ steps.roundtrip.outputs.digest }}
     steps:
@@ -138,6 +213,8 @@ jobs:
         uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
           persist-credentials: false
+          sparse-checkout: ${{ fromJSON(needs.plan.outputs.files).package }}
+          sparse-checkout-cone-mode: false
       - name: Prepare release dependencies
         id: prepare
         uses: ./.github/actions/windows
@@ -229,65 +306,65 @@ jobs:
           "sha=$env:GITHUB_SHA" >> $env:GITHUB_OUTPUT
           "artifact_id=$env:ARTIFACT_ID" >> $env:GITHUB_OUTPUT
           "digest=sha256:$env:ARTIFACT_DIGEST" >> $env:GITHUB_OUTPUT
+      - name: Record the package
+        id: record
+        if: >-
+          steps.prepare.outputs.prepared == 'package' && steps.fixture.outcome == 'success' &&
+          steps.package.outcome == 'success' && steps.isolation.outcome == 'success' &&
+          steps.clean.outcome == 'success' && steps.upload.outcome == 'success' &&
+          steps.download.outcome == 'success' && steps.roundtrip.outcome == 'success' &&
+          steps.roundtrip.outputs.sha == steps.checkout.outputs.commit
+        uses: ./.github/actions/record
+        with:
+          name: passed-package-${{ fromJSON(needs.plan.outputs.prints).package }}
 
+  # The only check that main requires. Proofs stay in their own job so that they never block a merge.
   windows:
-    needs: [engine, native, package]
-    if: always()
+    needs: [plan, engine, client, package]
+    if: always() && needs.plan.outputs.idle != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    permissions:
-      actions: read
     steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/ci
       - name: Require every Windows check for this revision
-        shell: python
+        run: python3 .github/ci/ci.py close windows
         env:
-          JOBS: ${{ toJSON(needs) }}
+          NEEDS: ${{ toJSON(needs) }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          import json, os, re, subprocess, sys
 
-          jobs = json.loads(os.environ["JOBS"])
-          sha = os.environ["GITHUB_SHA"]
-          if jobs.keys() != {"engine", "native", "package"}:
-              sys.exit(f"Unexpected Windows jobs for {sha} - {sorted(jobs)}")
-          for name, job in jobs.items():
-              result = job.get("result")
-              checked = (job.get("outputs") or {}).get("checked")
-              if result != "success" or checked != sha:
-                  sys.exit(f"{name} did not verify {sha} (result {result}, checked {checked!r})")
-
-          # A retry can carry over package success after the tested upload disappeared.
-          package = jobs["package"]["outputs"]
-          artifact_id = package.get("artifact_id", "")
-          digest = package.get("digest", "")
-          if not re.fullmatch(r"[1-9][0-9]*", artifact_id) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
-              sys.exit(f"Missing tested Windows artifact ID or digest for {sha}")
-          path = f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/artifacts/{artifact_id}"
-          artifact = json.loads(subprocess.check_output(["gh", "api", path], timeout=30))
-          if (artifact["id"] != int(artifact_id) or artifact["name"] != "wyram-windows"
-                  or artifact["workflow_run"]["id"] != int(os.environ["GITHUB_RUN_ID"])
-                  or artifact["expired"] is not False or artifact["digest"] != digest):
-              sys.exit(f"Invalid or expired wyram-windows artifact {artifact_id} for {sha}")
-          print(f"Confirmed wyram-windows artifact {artifact_id} ({digest}) for {sha}")
-
+  # Only after a complete run.
   measurement:
-    needs: [windows, verification]
-    if: ${{ !cancelled() }}
-    continue-on-error: true
+    needs: [plan, windows, verification]
+    if: ${{ !cancelled() && needs.plan.outputs.complete == 'true' && needs.plan.outputs.idle != 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 5
     permissions:
       contents: read
-      actions: read
+      actions: write
     steps:
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
         with:
           persist-credentials: false
           sparse-checkout: |
+            .github/actions/record/
+            .github/ci/
             scripts/ci-report.py
             scripts/kani_timings.py
           sparse-checkout-cone-mode: false
+      - name: Forget earlier passes of whatever failed now
+        run: python3 .github/ci/ci.py withdraw
+        env:
+          PRINTS: ${{ needs.plan.outputs.prints }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Record the complete run
+        uses: ./.github/actions/record
+        with:
+          name: complete-${{ github.sha }}
       - name: Summarize completed checks
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

@@ -1,22 +1,26 @@
-param([ValidateSet('all', 'engine', 'launchers', 'native')][string]$Suite = 'all')
+# The game suite holds everything that needs the engine and the client together.
+param([ValidateSet('all', 'engine', 'game', 'native')][string]$Suite = 'all')
 $ErrorActionPreference = 'Stop'
 
 $engine = $Suite -in 'all', 'engine'
+$game = $Suite -in 'all', 'game'
+$root = Split-Path -Parent $PSScriptRoot
 if ($engine) {
-  $root = Split-Path -Parent $PSScriptRoot
   $testData = Join-Path $root ('.tools\test-run\' + [guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Force -Path (Join-Path $testData 'plugins') | Out-Null
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_terrain
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_addon
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name test_creature
-  & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
+}
+if ($engine -or $game) { & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram }
+if ($engine) {
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name example
   & (Join-Path $PSScriptRoot 'test-plugin-archive.ps1')
   & (Join-Path $PSScriptRoot 'test-plugin-profiles.ps1')
   & (Join-Path $PSScriptRoot 'test-dev-plugin.ps1')
 }
 
-if ($Suite -in 'all', 'launchers') {
+if ($game) {
   & (Join-Path $PSScriptRoot 'test-dev-agent.ps1')
   & (Join-Path $PSScriptRoot 'test-control-adapters.ps1')
   # Both clients must be built before the 240s startup waits. Perf opens a copy
@@ -31,7 +35,11 @@ if ($engine) {
   Copy-Item -LiteralPath (Join-Path $root 'dist\test_terrain.wyrplug') -Destination (Join-Path $testData 'plugins\test_terrain.wyrplug') -Force
   Copy-Item -LiteralPath (Join-Path $root 'dist\test_addon.wyrplug') -Destination (Join-Path $testData 'plugins\test_addon.wyrplug') -Force
   & (Join-Path $PSScriptRoot 'test-plugin-upgrade.ps1')
-  & (Join-Path $PSScriptRoot 'test-wyram-smoke.ps1')
+}
+
+if ($game) { & (Join-Path $PSScriptRoot 'test-wyram-smoke.ps1') }
+
+if ($engine) {
   & (Join-Path $PSScriptRoot 'test-submerged.ps1')
   & (Join-Path $PSScriptRoot 'test-plugin-ability.ps1')
   $env:WYRAM_DATA_DIR = $testData
@@ -51,7 +59,9 @@ if ($engine) {
   if ($LASTEXITCODE) { throw 'Soak checks failed' }
   pwsh -NoProfile -File (Join-Path $PSScriptRoot 'test-matched-judge.ps1')
   if ($LASTEXITCODE) { throw 'Matched comparison checks failed' }
+}
 
+if ($game) {
   cargo run --manifest-path native/Cargo.toml -p wyram_client --locked -- --validate-models .tools/character-models.json
   if ($LASTEXITCODE -ne 0) { throw 'Original character model import failed' }
 }
