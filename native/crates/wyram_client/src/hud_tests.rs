@@ -759,10 +759,10 @@ fn blocks_are_clicked_dragged_and_removed_in_the_hotbar() {
     assert_eq!(player.hud.hotbar.slots[4], block(3));
 
     let oak = player.pick("Dark oak");
-    let eighth = player.find("8") + vec2(15.0, 0.0);
+    let eighth = player.find("8") - vec2(15., 0.);
     player.drag(oak, eighth);
     assert_eq!(player.hud.hotbar.slots[7], block(2));
-    let first = player.find("1") + vec2(15.0, 0.0);
+    let first = player.find("1") - vec2(15., 0.);
     player.drag(first, eighth);
     assert_eq!(player.hud.hotbar.slots[0], block(2));
     assert_eq!(player.hud.hotbar.slots[7], block(1));
@@ -820,8 +820,8 @@ fn survival_moves_stacks_but_takes_and_throws_away_none() {
     player.hud.press(KeyCode::KeyB);
     let texts = player.texts();
     assert!(!texts.contains(&"All".into()), "{texts:?}");
-    let first = player.find("1") + vec2(15.0, 0.0);
-    let eighth = player.find("8") + vec2(15.0, 0.0);
+    let first = player.find("1") - vec2(15., 0.);
+    let eighth = player.find("8") - vec2(15., 0.);
     player.click(first, PointerButton::Secondary);
     assert_eq!(player.hud.hotbar.slots[0], block(1));
     player.drag(first, eighth);
@@ -939,7 +939,7 @@ fn many_items_scroll_by_whole_rows() {
 fn a_stack_that_is_dropped_on_the_item_picker_is_gone() {
     let mut player = Player::new(Settings::default());
     player.hud.press(KeyCode::KeyB);
-    let first = player.find("1") + vec2(15., 0.);
+    let first = player.find("1") - vec2(15., 0.);
     let picker = player.place(3);
     player.drag(first, picker);
     assert_eq!(player.hud.hotbar.slots[..2], [None, block(2)]);
@@ -968,11 +968,14 @@ fn both_panels_fit_every_window_whatever_the_plugins_bring() {
             }
             assert!(screen.contains_rect(layout.picker) && screen.contains_rect(layout.pack));
             assert!(!layout.picker.intersects(layout.pack));
+            // The pack stays where it is, whatever stands above it.
+            assert_eq!(layout.pack, Layout::new(screen, None).pack);
             let last = Layout::cell(layout.picker, layout.rows * COLUMNS - 1);
             assert!(layout.picker.contains_rect(last));
         }
         let pack = Layout::new(screen, None).pack;
         assert!(screen.contains_rect(pack));
+        assert!(screen.bottom() - pack.bottom() < EDGE + 1.);
     }
 }
 
@@ -1946,7 +1949,7 @@ fn the_label_of_a_hit_stays_on_the_screen() {
 impl Player {
     /// The keys on the gadget bar with the middle of their places.
     fn gadget_keys(&mut self) -> Vec<(String, Pos2)> {
-        let right = self.size.x - 20.;
+        let right = self.size.x - 60.;
         let mut keys = self.frame(vec![]);
         keys.retain(|(text, place)| ["Z", "X", "C"].contains(&&**text) && place.x > right);
         // Each text has a shadow.
@@ -1955,7 +1958,7 @@ impl Player {
     }
 
     fn gadget_slot(&mut self, slot: usize) -> Pos2 {
-        self.gadget_keys()[slot].1 - vec2(20., 0.)
+        self.gadget_keys()[slot].1 + vec2(20., 0.)
     }
 }
 
@@ -2058,6 +2061,34 @@ fn the_gadget_bar_opens_on_use_and_closes_like_the_hotbar() {
     player.hud.press(KeyCode::KeyB);
     player.frame(vec![]);
     assert_eq!(count(&mut player), 3);
+}
+
+#[test]
+fn the_keys_stand_inside_of_both_bars_and_can_be_hidden() {
+    let mut player = Player::new(Settings::default());
+    player.hud.press(KeyCode::Digit2);
+    let number = player.find("2").x;
+    let key = player.gadget_keys()[0].1.x;
+    let slot = EDGE + pixel::SLOT;
+    assert!(number > slot && key < player.size.x - slot);
+    // The name of the item leaves the number free, and takes its place without it.
+    let name = player.find("Dark oak").x;
+    assert!(name > number + 5.);
+
+    player.hud.screen = Screen::Settings;
+    let shown = player.find("Shortcuts: on");
+    player.click(shown, PointerButton::Primary);
+    assert!(!player.hud.settings.shortcuts);
+    for screen in [Screen::Play, Screen::Inventory] {
+        player.hud.screen = screen;
+        player.frame(vec![]);
+        assert!(player.shortcuts().is_empty() && player.gadget_keys().is_empty());
+    }
+    player.hud.screen = Screen::Play;
+    player.hud.press(KeyCode::Digit1);
+    player.frame(vec![]);
+    player.hud.press(KeyCode::Digit2);
+    assert!(player.find("Dark oak").x < name);
 }
 
 #[test]

@@ -659,3 +659,5 @@ SV12. **The inventory.** Asked which of several worn swords a shortcut would use
 SV13. **Later.** Picked "Later, with stations" for storage blocks, against the recommendation (one chest now), and "Its own work later (Recommended)" for armor with its four slots.
 
 SV14. **Drops of creatures.** Settled: a creature declares what it drops when it dies, also by chance (C4).
+
+SV15. **The place of the panels.** Typed on 2026-12-30: "The inventory should always keep its position at the bottom part of the screen. The future craft station UIs will be located in the same place as the creative item picker". So the pack is at the bottom in every way of playing, and what stands above it depends on what was opened. Both bars stay at the edges of the screen with their keys on the inner side, and a setting hides the keys.

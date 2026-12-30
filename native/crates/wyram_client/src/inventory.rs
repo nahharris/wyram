@@ -1,4 +1,5 @@
-//! The inventory: the pack in one panel, and in Creative the item picker with its tabs in another above it.
+//! The inventory: the pack in a panel at the bottom, and in Creative the item picker with its tabs in another
+//! above it. What a station offers will take the place of the picker, so the pack never moves.
 use egui::{Align2, Color32, Event, Key, MouseWheelUnit, Rect, Response, Sense, Ui, Vec2, vec2};
 
 use super::{Ask, Drag, EDGE, FIRST_GADGET, Hud, PACK};
@@ -109,23 +110,21 @@ impl Layout {
         let at = |top: f32, height| {
             Rect::from_min_size(egui::pos2(left, top.round()), vec2(WIDTH, height))
         };
+        let pack = at(screen.bottom() - EDGE - pack, pack);
         let Some(tabs) = tabs else {
-            let top = screen.center().y - pack / 2.;
             return Self {
-                pack: at(top, pack),
+                pack,
                 picker: Rect::NOTHING,
                 rows: 0,
                 tabs: 0,
             };
         };
         let above = (tabs + 1).div_ceil(TABS_IN_A_ROW) as f32 * STEP;
-        let free = screen.height() - 2. * EDGE - above - height(0) - GAP - pack;
+        let free = pack.top() - GAP - height(0) - above - screen.top() - EDGE;
         let rows = ((free / STEP).max(1.) as usize).min(MOST_ROWS);
-        let all = above + height(rows) + GAP + pack;
-        let top = (screen.center().y - all / 2.).max(0.) + above;
         Self {
-            pack: at(top + height(rows) + GAP, pack),
-            picker: at(top, height(rows)),
+            pack,
+            picker: at(pack.top() - GAP - height(rows), height(rows)),
             rows,
             tabs,
         }

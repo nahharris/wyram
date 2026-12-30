@@ -56,6 +56,8 @@ pub struct Settings {
     pub show_position: bool,
     pub carousel: Visibility,
     pub gadget_bar: Visibility,
+    /// Whether the slots of both bars show their keys.
+    pub shortcuts: bool,
     pub minimap: Visibility,
     pub health: Visibility,
     pub thirst: Visibility,
@@ -90,6 +92,7 @@ impl Default for Settings {
             show_position: true,
             carousel: Visibility::Always,
             gadget_bar: Visibility::Always,
+            shortcuts: true,
             minimap: Visibility::Always,
             health: Visibility::Always,
             thirst: Visibility::Always,

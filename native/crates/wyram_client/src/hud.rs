@@ -208,8 +208,10 @@ impl Warning {
 
 /// Space between the interface and the window.
 pub(crate) const EDGE: f32 = 6.0;
-const SLOT_LEFT: f32 = EDGE + 10.;
-const CAROUSEL_WIDTH: f32 = SLOT_LEFT + pixel::SLOT;
+/// Space between a slot of a bar and its key, and how far its key moves what comes after it.
+const KEY_GAP: f32 = 4.;
+const KEY_WIDTH: f32 = 10.;
+const CAROUSEL_WIDTH: f32 = EDGE + pixel::SLOT + KEY_WIDTH;
 /// Inner width of the pause menu.
 const MENU: f32 = 220.0;
 /// Three HUD columns keep the panel within 360 points tall.
@@ -640,8 +642,7 @@ impl Hud {
         let place = |i: usize| {
             let row = cyclic_distance(i as f32 - midpoint);
             let y = screen.center().y + step * row - pixel::SLOT / 2.;
-            // Each number stands left of its slot.
-            let corner = egui::pos2(screen.left() + SLOT_LEFT, y);
+            let corner = egui::pos2(screen.left() + EDGE, y);
             Rect::from_min_size(corner, Vec2::splat(pixel::SLOT))
         };
         for i in 0..SLOTS {
@@ -663,23 +664,26 @@ impl Hud {
             let selected = i == center;
             let hovered = open && response.contains_pointer();
             let entry = self.draw_slot(&painter, rect, i, hovered);
-            let color = if selected { pixel::ACCENT } else { pixel::TEXT };
-            let number = (i + 1).to_string();
-            let place = rect.left_center() - vec2(4.0, 0.0);
-            pixel::text(&painter, place, Align2::RIGHT_CENTER, &number, color);
+            // The number stands on the side of the world, and the name after it.
+            let mut beside = rect.right_center() + vec2(KEY_GAP, 0.0);
+            if self.settings.shortcuts {
+                let color = if selected { pixel::ACCENT } else { pixel::TEXT };
+                let number = (i + 1).to_string();
+                pixel::text(&painter, beside, Align2::LEFT_CENTER, &number, color);
+                beside.x += KEY_WIDTH;
+            }
             if let Some(entry) = entry
                 && selected
                 && !open
                 && self.label_seconds > 0.
             {
                 painter.multiply_opacity((self.label_seconds / 0.3).min(1.));
-                let place = rect.right_center() + vec2(6.0, 0.0);
                 let label = entry.label();
                 let mut clip = painter.clip_rect();
                 clip.max.x = screen.center().x - 16.;
                 pixel::text(
                     &painter.with_clip_rect(clip),
-                    place,
+                    beside,
                     Align2::LEFT_CENTER,
                     &label,
                     pixel::TEXT,
@@ -717,10 +721,7 @@ impl Hud {
             }
             let mut painter = ui.painter().clone();
             painter.multiply_opacity(alpha);
-            let corner = egui::pos2(
-                screen.right() - SLOT_LEFT - pixel::SLOT - 2.,
-                top + step * i as f32,
-            );
+            let corner = egui::pos2(screen.right() - EDGE - pixel::SLOT, top + step * i as f32);
             let rect = Rect::from_min_size(corner, Vec2::splat(pixel::SLOT));
             let sense = if open {
                 Sense::click_and_drag()
@@ -730,8 +731,10 @@ impl Hud {
             let response = ui.interact(rect, ui.scope_id().with(("gadget", i)), sense);
             let hovered = open && response.contains_pointer();
             self.draw_slot(&painter, rect, FIRST_GADGET + i, hovered);
-            let place = rect.right_center() + vec2(4.0, 0.0);
-            pixel::text(&painter, place, Align2::LEFT_CENTER, key, pixel::TEXT);
+            if self.settings.shortcuts {
+                let place = rect.left_center() - vec2(KEY_GAP, 0.0);
+                pixel::text(&painter, place, Align2::RIGHT_CENTER, key, pixel::TEXT);
+            }
             if open {
                 self.change_slot(FIRST_GADGET + i, &response);
             }
@@ -919,9 +922,10 @@ impl Hud {
                 #[cfg(not(target_arch = "wasm32"))]
                 toggle(&mut columns[1], "V-sync", &mut s.vsync);
             });
-            ui.columns(2, |columns| {
+            ui.columns(3, |columns| {
                 toggle(&mut columns[0], "F3 FPS", &mut s.show_fps);
                 toggle(&mut columns[1], "F3 coordinates", &mut s.show_position);
+                toggle(&mut columns[2], "Shortcuts", &mut s.shortcuts);
             });
             let hand = if s.left_handed { "left" } else { "right" };
             let visibility = |ui: &mut Ui, name: &str, choice: &mut settings::Visibility| {
