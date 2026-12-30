@@ -74,10 +74,16 @@ defmodule Wyram.Engine.Characters do
   Take a full stack of an item into a slot, or empty it for nil. Only a player in Creative can. The item is its
   place in the list that clients get.
   """
-  def take(item, slot, server \\ __MODULE__), do: GenServer.cast(server, {:take, item, slot})
+  def take(item, slot, server \\ __MODULE__), do: take_amount(item, slot, :full, server)
 
   @doc "Move what lies in a slot to another one, as `Wyram.Inventory.move/3` does."
-  def move(from, to, server \\ __MODULE__), do: GenServer.cast(server, {:move, from, to})
+  def move(from, to, server \\ __MODULE__), do: move_amount(from, to, nil, server)
+
+  def take_amount(item, slot, amount, server \\ __MODULE__),
+    do: GenServer.cast(server, {:take, item, slot, amount})
+
+  def move_amount(from, to, amount, server \\ __MODULE__),
+    do: GenServer.cast(server, {:move, from, to, amount})
 
   def snapshot(server \\ __MODULE__), do: GenServer.call(server, :snapshot)
   def acknowledge, do: GenServer.cast(__MODULE__, :acknowledge)
@@ -265,23 +271,28 @@ defmodule Wyram.Engine.Characters do
     end
   end
 
-  def handle_cast({:take, number, slot}, %{carried: %Carried{} = carried} = state) do
+  def handle_cast({:take, number, slot, amount}, %{carried: %Carried{} = carried} = state) do
     with :creative <- state.bodies["player"].play_mode,
-         {:ok, inventory} <- fill(carried.inventory, slot, item(state, number)) do
+         {:ok, inventory} <- fill(carried.inventory, slot, item(state, number), amount) do
       {:noreply, carry(state, inventory)}
     else
       _ -> {:noreply, state}
     end
   end
 
-  def handle_cast({:move, from, to}, %{carried: %Carried{} = carried} = state) do
-    case Inventory.move(carried.inventory, from, to) do
+  def handle_cast({:move, from, to, amount}, %{carried: %Carried{} = carried} = state) do
+    result =
+      if is_nil(amount),
+        do: Inventory.move(carried.inventory, from, to),
+        else: Inventory.transfer(carried.inventory, from, to, amount)
+
+    case result do
       {:ok, inventory} -> {:noreply, carry(state, inventory)}
       :error -> {:noreply, state}
     end
   end
 
-  def handle_cast({change, _, _}, state) when change in [:take, :move], do: {:noreply, state}
+  def handle_cast({change, _, _, _}, state) when change in [:take, :move], do: {:noreply, state}
 
   if Mix.env() != :prod do
     def handle_cast({:profile_ping, from}, state) do
@@ -316,14 +327,37 @@ defmodule Wyram.Engine.Characters do
 
   defp item(_state, _number), do: :unknown
 
-  defp fill(_inventory, _slot, :unknown), do: :error
+  defp fill(_inventory, _slot, :unknown, _), do: :error
 
-  defp fill(inventory, slot, nil) do
+  defp fill(inventory, slot, nil, :full) do
     if slot in Inventory.slots(), do: {:ok, Inventory.clear(inventory, slot)}, else: :error
   end
 
-  defp fill(inventory, slot, item),
+  defp fill(inventory, slot, nil, amount) do
+    case Inventory.at(inventory, slot) do
+      %Stack{amount: n} = stack when is_integer(amount) and amount > 0 and amount < n ->
+        Inventory.put(inventory, slot, %{stack | amount: n - amount})
+
+      _ ->
+        :error
+    end
+  end
+
+  defp fill(inventory, slot, item, amount)
+       when is_integer(amount) and amount > 0 and amount <= item.stack do
+    offered = %Stack{item: item, amount: amount}
+    there = Inventory.at(inventory, slot)
+
+    if there && Stack.same?(there, offered),
+      do:
+        Inventory.put(inventory, slot, %{there | amount: min(item.stack, there.amount + amount)}),
+      else: Inventory.put(inventory, slot, offered)
+  end
+
+  defp fill(inventory, slot, item, :full),
     do: Inventory.put(inventory, slot, %Stack{item: item, amount: item.stack})
+
+  defp fill(_, _, _, _), do: :error
 
   defp carry(state, inventory),
     do: notify(%{state | carried: %{state.carried | inventory: inventory}, dirty: true})

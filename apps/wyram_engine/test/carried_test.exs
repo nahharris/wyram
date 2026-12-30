@@ -69,6 +69,24 @@ defmodule Wyram.Engine.CarriedTest do
     end
   end
 
+  test "the picker supplies one and survival splits only what is owned", %{tmp_dir: dir} do
+    pid = open(dir, 9_251)
+    for _ <- 1..5, do: Characters.take_amount(0, 1, 1, pid)
+    Characters.take_amount(1, 5, 17, pid)
+    assert slots(pid) == %{1 => {0, 5}}
+    Characters.take_amount(1, 5, 14, pid)
+    Characters.take_amount(1, 5, 4, pid)
+    assert slots(pid)[5] == {1, 16}
+    Characters.take_amount(nil, 5, 8, pid)
+    assert slots(pid)[5] == {1, 8}
+    Characters.take(nil, 5, pid)
+    Characters.play_mode(:survival, pid)
+    Characters.take_amount(0, 3, 1, pid)
+    Characters.take_amount(nil, 1, 2, pid)
+    Characters.move_amount(1, 9, 3, pid)
+    assert slots(pid) == %{1 => {0, 2}, 9 => {0, 3}}
+  end
+
   test "both modes share one inventory that is back after a restart", %{tmp_dir: dir} do
     pid = open(dir, 9_250)
     for {item, slot} <- [{0, 0}, {1, 20}, {2, 37}], do: Characters.take(item, slot, pid)

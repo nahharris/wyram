@@ -386,15 +386,19 @@ defmodule Wyram.Engine.ClientPort do
     state
   end
 
-  # Fills the slot, or empties it for nil.
-  defp handle_packet(%{"type" => "take", "item" => item, "slot" => slot}, state)
+  defp handle_packet(%{"type" => "take", "item" => item, "slot" => slot} = packet, state)
        when is_nil(item) or is_integer(item) do
-    Characters.take(item, slot)
+    case packet["amount"] do
+      nil -> Characters.take(item, slot)
+      amount when is_integer(amount) -> Characters.take_amount(item, slot, amount)
+      _ -> :ignore
+    end
+
     state
   end
 
-  defp handle_packet(%{"type" => "move", "from" => from, "to" => to}, state) do
-    Characters.move(from, to)
+  defp handle_packet(%{"type" => "move", "from" => from, "to" => to} = packet, state) do
+    Characters.move_amount(from, to, packet["amount"])
     state
   end
 

@@ -145,11 +145,13 @@ pub enum ClientPacket {
     Take {
         item: Option<u16>,
         slot: usize,
+        amount: Option<u16>,
     },
     /// Moves what lies in a slot to another one.
     Move {
         from: usize,
         to: usize,
+        amount: Option<u16>,
     },
     /// What became of a request to play.
     #[cfg(diagnostics)]

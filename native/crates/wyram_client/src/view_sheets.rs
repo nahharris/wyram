@@ -276,6 +276,7 @@ fn equip_grass(player: &mut Player) {
             ..Default::default()
         },
         name: "wyram:forest_loam_grass".into(),
+        limit: 128,
         icon: crate::icon::Icon::enlarged(&top),
     }]);
     player.game.hud.set_slots(&[Some((0, 1))]);

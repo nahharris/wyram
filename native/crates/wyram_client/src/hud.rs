@@ -29,17 +29,13 @@ pub struct Entry {
     pub item: Item,
     /// Full name, such as `wyram:stone`.
     pub name: String,
+    pub limit: u16,
     pub icon: Icon,
 }
 
 impl Entry {
     fn label(&self) -> String {
-        let name = self.name.rsplit(':').next().unwrap_or(&self.name);
-        let mut letters = name.replace('_', " ").chars().collect::<Vec<_>>();
-        if let Some(first) = letters.first_mut() {
-            *first = first.to_ascii_uppercase();
-        }
-        letters.into_iter().collect()
+        crate::names::item(&self.name)
     }
 }
 
@@ -56,10 +52,18 @@ pub enum Wish {
 /// before.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// Fills a slot with the item of this number, or empties it.
-    Take { item: Option<u16>, slot: usize },
-    /// Moves what lies in a slot to another one.
-    Move { from: usize, to: usize },
+    /// Creative only. None for the item discards. None for the amount means a full stack.
+    Take {
+        item: Option<u16>,
+        slot: usize,
+        amount: Option<u16>,
+    },
+    /// A specified amount may merge but cannot swap. None moves the entire stack.
+    Move {
+        from: usize,
+        to: usize,
+        amount: Option<u16>,
+    },
 }
 
 /// The engine numbers the slots of the hotbar first, then those of the pack, then those of the gadgets.
@@ -97,6 +101,7 @@ const CONTROLS: &[(&str, &str)] = &[
     ("M", "Map"),
     ("1 to 9", "Hotbar slot"),
     ("Wheel", "Scroll slots"),
+    ("Middle click", "Pick block"),
     ("F1", "Hide interface"),
     ("F3", "Diagnostics"),
     ("F5", "Camera"),
@@ -107,10 +112,10 @@ const CONTROLS: &[(&str, &str)] = &[
 /// Something being dragged onto a slot.
 #[derive(Clone, Copy)]
 enum Drag {
-    /// From the list of all items.
-    Item(Item),
+    /// Pieces offered by the creative picker.
+    Item(Stack),
     /// From the slot with this number.
-    Slot(usize),
+    Slot(usize, Stack),
 }
 
 #[derive(Default)]
@@ -124,6 +129,8 @@ pub struct Hud {
     told: bool,
     /// What the engine doesn't know yet, in order.
     pub asks: Vec<Ask>,
+    cursor: Option<Drag>,
+    hovered_slot: Option<usize>,
     pub navigation: crate::navigation::Navigation,
     /// Every item of the game.
     pub items: Vec<Entry>,
@@ -247,6 +254,9 @@ impl Hud {
         } else if survival && harm != self.last_harm && harm != 0 {
             self.warning.hold = 3.3;
         }
+        if self.survival != survival {
+            self.cursor = None;
+        }
         self.survival = survival;
         self.health = health;
         self.last_harm = harm;
@@ -266,6 +276,7 @@ impl Hud {
         self.gadgets.slots = [None; GADGET_KEYS.len()];
         self.pack = [None; PACK];
         self.told = false;
+        self.cursor = None;
         self.asks.clear();
         self.last_selection = (self.hotbar.selected, None);
         self.last_carousel = self.settings.carousel;
@@ -295,6 +306,13 @@ impl Hud {
             }
         }
         (self.hotbar.slots, self.pack, self.gadgets.slots) = (hotbar, pack, gadgets);
+        if let Some(Drag::Slot(from, held)) = self.cursor
+            && self
+                .stack(from)
+                .is_none_or(|source| source.item != held.item || source.amount < held.amount)
+        {
+            self.cursor = None;
+        }
         if !std::mem::replace(&mut self.told, true) {
             self.last_selection = (self.hotbar.selected, self.hotbar.item());
         }
@@ -339,13 +357,29 @@ impl Hud {
             (KeyCode::KeyB, Screen::Play) => Screen::Inventory,
             (_, screen) => screen,
         };
+        if self.screen != Screen::Inventory {
+            self.cursor = None;
+            self.hovered_slot = None;
+        }
         if self.screen == Screen::Inventory && before != Screen::Inventory {
             self.picker.show();
         }
         if matches!(self.screen, Screen::Play | Screen::Inventory)
             && let Some(slot) = DIGITS.iter().position(|digit| *digit == key)
         {
-            self.hotbar.select(slot);
+            if self.screen == Screen::Inventory
+                && let Some(from) = self.hovered_slot
+            {
+                if self.cursor.is_none() && from != slot {
+                    if let Some(stack) = self.stack(from) {
+                        self.deposit(Drag::Slot(from, stack), slot, false);
+                    } else if let Some(stack) = self.stack(slot) {
+                        self.deposit(Drag::Slot(slot, stack), from, false);
+                    }
+                }
+            } else {
+                self.hotbar.select(slot);
+            }
         }
     }
 
@@ -477,6 +511,7 @@ impl Hud {
             }
             Screen::Map => self.navigation.draw(ui, screen, &self.settings, true),
             Screen::Inventory => {
+                self.hovered_slot = None;
                 self.draw_inventory(ui, screen, seconds.is_some());
                 self.draw_hotbar(ui, screen);
                 self.draw_gadgets(ui, screen);
@@ -686,9 +721,6 @@ impl Hud {
                 );
             }
             if open {
-                if response.clicked() {
-                    self.hotbar.select(i);
-                }
                 self.change_slot(i, &response);
             }
         }
@@ -746,7 +778,18 @@ impl Hud {
         slot: usize,
         hovered: bool,
     ) -> Option<&Entry> {
-        let stack = self.stack(slot);
+        let held = self
+            .cursor
+            .or_else(|| egui::DragAndDrop::payload::<Drag>(painter.ctx()).map(|d| *d));
+        let mut stack = self.stack(slot);
+        if let Some(Drag::Slot(from, offered)) = held
+            && from == slot
+        {
+            stack = stack.and_then(|mut source| {
+                source.amount = source.amount.saturating_sub(offered.amount);
+                (source.amount > 0).then_some(source)
+            });
+        }
         let entry = stack.and_then(|stack| self.entry(stack.item));
         pixel::slot(painter, rect, entry.map(|entry| &entry.icon), hovered);
         if let Some(entry) = entry.filter(|_| hovered) {
@@ -759,49 +802,191 @@ impl Hud {
         entry
     }
 
-    /// The slot can be dragged to another one and takes what is dropped on it. In Creative the right button
-    /// empties it.
-    fn change_slot(&mut self, slot: usize, response: &Response) {
-        let stack = self.stack(slot);
-        if stack.is_some() {
-            response.dnd_set_drag_payload(Drag::Slot(slot));
-            if response.secondary_clicked() && !self.survival {
-                self.asks.push(Ask::Take { item: None, slot });
-            }
+    pub fn pick_block(&mut self, block: u16) {
+        if block == 0 {
+            return;
         }
-        let fits = |item: Item| slot < FIRST_GADGET || item.fits_a_gadget_slot();
-        match response.dnd_release_payload().as_deref() {
-            Some(Drag::Item(item)) if fits(*item) => self.take(*item, slot),
-            Some(Drag::Slot(from)) if *from != slot => {
-                self.asks.push(Ask::Move {
-                    from: *from,
-                    to: slot,
-                });
+        let matches = |slot: &Option<Stack>| slot.is_some_and(|s| s.item.places == Some(block));
+        if matches(&self.hotbar.slots[self.hotbar.selected]) {
+            self.hotbar.triggered = true;
+            return;
+        }
+        if let Some(slot) = self.hotbar.slots.iter().position(matches) {
+            self.hotbar.select(slot);
+            return;
+        }
+        let selected = self.hotbar.selected;
+        let slot = if self.hotbar.slots[selected].is_none() {
+            selected
+        } else {
+            self.hotbar
+                .slots
+                .iter()
+                .position(Option::is_none)
+                .unwrap_or(selected)
+        };
+        if let Some(i) = self.pack.iter().position(matches) {
+            self.asks.push(Ask::Move {
+                from: SLOTS + i,
+                to: slot,
+                amount: None,
+            });
+        } else if !self.survival
+            && let Some(entry) = self.items.iter().find(|e| e.item.places == Some(block))
+        {
+            self.take(entry.item, slot);
+        } else {
+            return;
+        }
+        self.hotbar.select(slot);
+    }
+
+    fn change_slot(&mut self, slot: usize, response: &Response) {
+        if response.contains_pointer() {
+            self.hovered_slot = Some(slot);
+        }
+        let right = response.secondary_clicked();
+        if let Some(drag) = response.dnd_release_payload::<Drag>() {
+            self.cursor = None;
+            self.deposit(*drag, slot, false);
+            return;
+        }
+        if let Some(held) = self.cursor {
+            if right || response.clicked() {
+                self.cursor = None;
+                self.deposit(held, slot, right);
             }
-            _ => {}
+            return;
+        }
+        let Some(mut stack) = self.stack(slot) else {
+            return;
+        };
+        if right || response.drag_started_by(egui::PointerButton::Secondary) {
+            stack.amount = stack.amount.div_ceil(2);
+        }
+        let drag = Drag::Slot(slot, stack);
+        response.dnd_set_drag_payload(drag);
+        if response.clicked() && response.ctx.input(|i| i.modifiers.shift) {
+            // Shift-click a wearable from storage to equip it in a free slot.
+            if slot < FIRST_GADGET && !stack.item.fits_the_hand() && !self.gadgets.wears(stack.item)
+            {
+                let i = self.gadgets.next();
+                if self.gadgets.slots[i].is_none() {
+                    self.deposit(drag, FIRST_GADGET + i, false);
+                    return;
+                }
+            }
+            let range = if slot < SLOTS {
+                SLOTS..FIRST_GADGET
+            } else {
+                0..SLOTS
+            };
+            let limit = self.entry(stack.item).map_or(1, |entry| entry.limit);
+            let merge = range.clone().find(|i| {
+                self.stack(*i)
+                    .is_some_and(|dest| dest.item == stack.item && dest.amount < limit)
+            });
+            if let Some(to) = merge.or_else(|| range.into_iter().find(|i| self.stack(*i).is_none()))
+            {
+                self.deposit(drag, to, false);
+            }
+        } else if right || response.clicked() {
+            self.cursor = Some(drag);
+        }
+    }
+
+    fn deposit(&mut self, drag: Drag, slot: usize, one: bool) {
+        match drag {
+            Drag::Item(mut held) => {
+                if self.survival || (slot >= FIRST_GADGET && !held.item.fits_a_gadget_slot()) {
+                    return;
+                }
+                let limit = self.entry(held.item).map_or(1, |entry| entry.limit);
+                let used = self
+                    .stack(slot)
+                    .filter(|s| s.item == held.item)
+                    .map_or(0, |s| s.amount);
+                let moved = limit
+                    .saturating_sub(used)
+                    .min(if one { 1 } else { held.amount });
+                if moved > 0 {
+                    self.hotbar.triggered |= slot < SLOTS;
+                    self.asks.push(Ask::Take {
+                        item: Some(held.item.number),
+                        slot,
+                        amount: Some(moved),
+                    });
+                }
+                held.amount -= moved;
+                if held.amount > 0 {
+                    self.cursor = Some(Drag::Item(held));
+                }
+            }
+            Drag::Slot(from, mut held) => {
+                let Some(source) = self.stack(from) else {
+                    return;
+                };
+                if held.item != source.item || held.amount > source.amount {
+                    return;
+                }
+                if from == slot {
+                    if one && held.amount > 1 {
+                        held.amount -= 1;
+                        self.cursor = Some(Drag::Slot(from, held));
+                    }
+                    return;
+                }
+                let amount = if one { 1 } else { held.amount };
+                let partial = amount < source.amount || one;
+                let full = self.stack(slot).is_some_and(|there| {
+                    there.item == held.item
+                        && self
+                            .entry(there.item)
+                            .is_some_and(|entry| entry.limit == there.amount)
+                });
+                if full
+                    || (slot >= FIRST_GADGET && !held.item.fits_a_gadget_slot())
+                    || (partial && self.stack(slot).is_some_and(|s| s.item != held.item))
+                {
+                    self.cursor = Some(drag);
+                    return;
+                }
+                self.asks.push(Ask::Move {
+                    from,
+                    to: slot,
+                    amount: partial.then_some(amount),
+                });
+                if one && held.amount > 1 {
+                    held.amount -= 1;
+                    self.cursor = Some(Drag::Slot(from, held));
+                }
+            }
         }
     }
 
     fn take(&mut self, item: Item, slot: usize) {
-        // The bar shows itself even if the same item was there.
-        self.hotbar.triggered |= slot < SLOTS;
-        let item = Some(item.number);
-        self.asks.push(Ask::Take { item, slot });
+        self.deposit(Drag::Item(item.into()), slot, false);
     }
 
     fn draw_dragged(&self, ui: &Ui) {
-        let Some(drag) = egui::DragAndDrop::payload::<Drag>(ui.ctx()) else {
+        let Some(drag) = self
+            .cursor
+            .or_else(|| egui::DragAndDrop::payload::<Drag>(ui.ctx()).map(|d| *d))
+        else {
             return;
         };
-        let item = match *drag {
-            Drag::Item(item) => Some(item),
-            Drag::Slot(slot) => self.stack(slot).map(|stack| stack.item),
+        let Stack { item, amount } = match drag {
+            Drag::Item(stack) | Drag::Slot(_, stack) => stack,
         };
-        if let Some(entry) = item.and_then(|item| self.entry(item))
+        if let Some(entry) = self.entry(item)
             && let Some(at) = ui.ctx().pointer_latest_pos()
         {
             let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("dragged"));
-            pixel::icon(&ui.ctx().layer_painter(layer), at, &entry.icon);
+            let painter = ui.ctx().layer_painter(layer);
+            pixel::icon(&painter, at, &entry.icon);
+            if amount > 1 {
+                pixel::amount(&painter, at + Vec2::splat(14.), amount);
+            }
         }
     }
 

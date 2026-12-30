@@ -100,17 +100,7 @@ impl Navigation {
         if self.biome == name {
             return;
         }
-        self.label = name
-            .split('_')
-            .map(|word| {
-                let mut chars = word.chars();
-                chars
-                    .next()
-                    .map(|c| format!("{}{}", c.to_ascii_uppercase(), chars.as_str()))
-                    .unwrap_or_default()
-            })
-            .collect::<Vec<_>>()
-            .join(" ");
+        self.label = crate::names::biome(&name);
         self.biome = name;
         // Reverse a closing transition from exactly its current opacity.
         self.remaining = 3.6 - self.reveal();
