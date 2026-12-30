@@ -1,8 +1,9 @@
 # Compare CI and Proofs runs
 
-Open **measurement** in an Actions run summary for a first look at the
-completed jobs. This optional job runs after the required results. It can
-still be waiting for a runner when those results are ready. A superseded
+Open **measurement** in the summary of a complete CI run for a first look at the
+completed jobs. Complete runs happen at night if main has changed and when someone starts CI by hand.
+Other runs skip checks that already passed, so their times are not comparable.
+The job starts after the required results. A superseded
 run may have no summary. CI uses `--windows-logs` to include cache evidence
 from completed Windows jobs in the latest attempt. It reads at most five
 job logs, allowing 10 seconds and 4 MiB each. Unavailable logs leave gaps.
@@ -40,8 +41,8 @@ for a faster report.
   log output, a slightly later boundary.
 - **Separate waiting from work.** The last chain follows the last finishing
   input into `verification` (proof parts) or `windows` (Windows runners).
-  The optional reporter waits for the required results. These are the only
-  dependencies inferred. Queue estimates run from job
+  Those wait for `plan`, and the optional reporter waits for the required
+  results. These are the only dependencies inferred. Queue estimates run from job
   creation or dependency completion, whichever came later, to job start.
   Other pre-start gaps are unexplained. For example, [run 252](https://github.com/nahharris/wyram/actions/runs/51759446966)
   waited 13:09 for a six-second audit job.

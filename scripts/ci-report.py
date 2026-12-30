@@ -48,19 +48,19 @@ def windows(job):
 
 
 def inputs(job, jobs):
-    # REST does not expose needs. Infer the two gates and their reporter.
+    # REST does not expose needs. Infer the plan, the two gates and their reporter.
     if job["name"] == "measurement":
         return [j for j in jobs if j["name"] in ("windows", "verification")]
     if job["name"] == "verification":
         return [j for j in jobs if j["name"].startswith("parts /")]
     if job["name"] == "windows":
         return [j for j in jobs if j is not job and windows(j)]
-    return []
+    return [j for j in jobs if j is not job and j["name"] == "plan"]
 
 
 def chain(job, jobs, metric):
     parent = max(inputs(job, jobs), key=lambda j: j[metric], default=None)
-    return [parent, job] if parent else [job]
+    return [*chain(parent, jobs, metric), job] if parent else [job]
 
 
 def active_time(path):
@@ -297,7 +297,7 @@ def report(run, jobs, created, case, groups, expected):
     last = max(results, key=lambda j: j["end"])
     first = min(j["start"] for j in work)
     longest = max((chain(j, work, "seconds") for j in results), key=active_time)
-    slowest = max((j["seconds"] for j in work if re.search(r"\(kani-\d+\)", j["name"])),
+    slowest = max((j["seconds"] for j in work if re.search(r"\((kani-\d+|client)\)", j["name"])),
                   default=None)
     span = elapsed(start, last["end"])
     group.append(Metrics(from_attempt_seconds=span, from_first_job_seconds=last["end"] - first,

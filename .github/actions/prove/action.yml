@@ -1,26 +1,23 @@
 name: Prove
-description: Runs one part of Wyram's formal checks.
+description: Runs some of Wyram's formal checks.
 inputs:
-  part:
-    description: The proof group for this runner
+  parts:
+    description: The arguments for verification/verify.sh
     required: true
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-      with:
-        version: '2026.9.17'
-        install: false
     - name: Cache the Lynx tool build
-      if: inputs.part == 'logic'
+      if: inputs.parts == 'logic'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/wyram/verify/lynx
         key: lynx-ubuntu-24.04-${{ hashFiles('verification/lynx/mix.*', 'verification/verify.sh') }}
     - name: Check formal guarantees
       shell: bash
-      run: mise run verify "$PART"
+      run: |
+        read -ra parts <<< "$PARTS"
+        bash verification/verify.sh "${parts[@]}"
       env:
-        PART: ${{ inputs.part }}
+        PARTS: ${{ inputs.parts }}
         PROOF_REPORTS: ${{ runner.temp }}/reports
-        MISE_DISABLE_TOOLS: erlang,elixir,rust

@@ -1,4 +1,4 @@
-param([switch]$HexInstalled, [switch]$EngineOnly)
+param([switch]$HexInstalled, [switch]$EngineOnly, [switch]$NoClient)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
@@ -13,8 +13,10 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Elixir compile failed' }
   if ($EngineOnly) { return }
 
-  cargo build --manifest-path native/Cargo.toml --locked -p wyram_client
-  if ($LASTEXITCODE -ne 0) { throw 'Native client build failed' }
+  if (-not $NoClient) {
+    cargo build --manifest-path native/Cargo.toml --locked -p wyram_client
+    if ($LASTEXITCODE -ne 0) { throw 'Native client build failed' }
+  }
   & (Join-Path $PSScriptRoot 'pack-plugin.ps1') -Name wyram
   $data = if ($env:WYRAM_DATA_DIR) { $env:WYRAM_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Wyram' }
   New-Item -ItemType Directory -Force -Path (Join-Path $data 'plugins') | Out-Null

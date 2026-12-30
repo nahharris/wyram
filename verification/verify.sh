@@ -11,7 +11,7 @@ if [[ $(uname -sm) != 'Linux x86_64' ]]; then
   exit 1
 fi
 export LC_ALL=C
-part=${1:-all}
+parts=("${@:-all}")
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 reports=${PROOF_REPORTS:-$scratch/reports}
@@ -34,9 +34,10 @@ declare -A large=(
   [memory]=worldgen::structures::proofs::a_new_memory_has_256_slots_and_knows_nothing
   [realms]=worldgen::realm_proofs::blocks_change_only_in_their_realm_above_an_underworld
 )
-parallel=(kani-{1..5})
+parallel=(kani-{1..3})
 
-schedule() {
+# Deal the harnesses of the core over its runners.
+schedule_core() {
   local inventory=$1 group
   test -s "$inventory"
   sort -cu "$inventory"
@@ -48,6 +49,20 @@ schedule() {
   # Reject stale and duplicate entries in the list of large harnesses.
   sort "$scratch/large" "$scratch/parallel" | diff -u "$inventory" -
 
+  order "$scratch/parallel" "$scratch/ordered"
+  distribute "$scratch/ordered" "${parallel[@]}"
+}
+
+# The client keeps all of its harnesses on one runner.
+schedule_client() {
+  test -s "$1"
+  sort -cu "$1"
+  cp "$1" "$scratch/client"
+  order "$scratch/client" "$scratch/client.ordered"
+}
+
+# Put the longest harnesses first.
+order() {
   # Every job, including a partial retry, reads the same committed snapshot.
   # A malformed row invalidates the whole snapshot. Never schedule from its names.
   if ! git show HEAD:verification/kani-times.tsv 2>/dev/null | awk -F '\t' '
@@ -65,8 +80,7 @@ schedule() {
   awk '
     FILENAME == ARGV[1] { ms[$1] = $2; next }
     { weight = ($0 in ms ? ms[$0] : 13000); print weight, $0 }
-  ' "$scratch/weights" "$scratch/parallel" | sort -k1,1nr -k2 > "$scratch/ordered"
-  distribute "$scratch/ordered" "${parallel[@]}"
+  ' "$scratch/weights" "$1" | sort -k1,1nr -k2 > "$2"
 }
 
 # Longest processing time first, breaking ties by shard or worker index.
@@ -75,7 +89,10 @@ distribute() {
   local ordered=$1 weight name i least group
   shift
   local -a groups=("$@") load=()
-  for i in "${!groups[@]}"; do load[i]=0; done
+  for i in "${!groups[@]}"; do
+    load[i]=0
+    : > "$scratch/${groups[i]}.ordered"
+  done
   while read -r weight name; do
     least=0
     for i in "${!groups[@]}"; do
@@ -92,48 +109,75 @@ distribute() {
 }
 
 audit() {
-  local group inventory="$reports/proof-columns/all"
-  for group in logic "${!large[@]}" "${parallel[@]}"; do
-    identity "$group" | diff -u "$reports/proof-$group/identity" -
+  local check
+  for check in "$@"; do
+    case $check in
+      logic)
+        identity logic | diff -u "$reports/proof-logic/identity" -
+        echo passed | diff -u "$reports/proof-logic/result" -
+        ;;
+      kani-core)
+        schedule_core "$reports/proof-columns/all"
+        audit_harnesses "$reports/proof-columns/all" "${!large[@]}" "${parallel[@]}"
+        ;;
+      kani-client)
+        schedule_client "$reports/proof-client/all"
+        audit_harnesses "$reports/proof-client/all" client
+        ;;
+      *)
+        echo "Unknown proof check: $check" >&2
+        exit 1
+        ;;
+    esac
   done
-  echo passed | diff -u "$reports/proof-logic/result" -
-  for group in "${!large[@]}" "${parallel[@]}"; do
+  summarize >> "$GITHUB_STEP_SUMMARY" || echo "::warning::Unable to write proof timings"
+}
+
+audit_harnesses() {
+  local inventory=$1 group
+  shift
+  : > "$scratch/combined"
+  for group in "$@"; do
+    identity "$group" | diff -u "$reports/proof-$group/identity" -
     diff -u "$inventory" "$reports/proof-$group/all"
     diff -u "$scratch/$group" "$reports/proof-$group/ran"
+    cat "$reports/proof-$group/ran" >> "$scratch/combined"
   done
   # Keep duplicates. A repeated harness must fail just like a missing one.
-  sort "$reports"/proof-*/ran > "$scratch/combined"
-  diff -u "$inventory" "$scratch/combined"
-  echo "Verified all $(wc -l < "$inventory") Kani harnesses exactly once."
-  summarize >> "$GITHUB_STEP_SUMMARY" || echo "::warning::Unable to write proof timings"
+  sort "$scratch/combined" | diff -u "$inventory" -
+  echo "Verified all $(wc -l < "$inventory") Kani harnesses of $check exactly once."
 }
 
 summarize() {
   local group
   printf '## Verification for %s\n\n' "$GITHUB_SHA"
-  cat "$reports/proof-logic/durations" || echo "Logic timings unavailable."
+  cat "$reports/proof-logic/durations" 2>/dev/null || echo "Lean, Lynx and TLC did not run here."
   echo
   echo "| Kani part | Harnesses | Setup and inventory (s) | Proof command (s) |"
   echo "| --- | ---: | ---: | ---: |"
-  cat "$reports"/proof-*/shard || echo "Shard timings unavailable."
+  cat "$reports"/proof-*/shard 2>/dev/null || echo "| None | | | |"
   echo
   echo '<details><summary>Kani verification times in milliseconds by harness</summary>'
   echo
   echo '```tsv'
   echo "# $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-  sort "$reports"/proof-kani-*/timings.tsv || echo "# Ordinary timings incomplete"
+  find "$reports" \( -path '*/proof-kani-*' -o -path '*/proof-client/*' \) -name timings.tsv -exec cat {} + | sort
   printf '```\n\nIsolated harnesses\n\n```tsv\n'
   for group in "${!large[@]}"; do
-    cat "$reports/proof-$group/timings.tsv" || echo "# Missing $group timing"
+    cat "$reports/proof-$group/timings.tsv" 2>/dev/null || echo "# No $group timing"
   done
   printf '```\n\n</details>\n'
 }
 
-if [[ $part == audit ]]; then
-  schedule "$reports/proof-columns/all"
-  audit
+if [[ ${parts[0]} == audit ]]; then
+  audit "${parts[@]:1}"
   exit 0
 fi
+
+# Whether this run includes a part. Without arguments it includes all of them.
+wants() {
+  [[ " ${parts[*]} " == *" $1 "* || ${parts[0]} == all ]]
+}
 
 for tool in java curl zstd rustup cargo unzip flock jq make; do
   command -v "$tool" >/dev/null || { echo "Missing prerequisite: $tool" >&2; exit 1; }
@@ -233,7 +277,7 @@ model_checks() (
   done
 )
 
-if [[ $part == all || $part == logic ]]; then
+if wants logic; then
   lean_checks
   lean_seconds=$SECONDS
   model_checks
@@ -242,7 +286,7 @@ if [[ $part == all || $part == logic ]]; then
     "$lean_seconds" "$(( SECONDS - lean_seconds ))" > "$reports/proof-logic/durations"
   identity logic > "$reports/proof-logic/identity"
   echo passed > "$reports/proof-logic/result"
-  if [[ $part == logic ]]; then exit 0; fi
+  if [[ ${parts[*]} == logic ]]; then exit 0; fi
 fi
 
 kani_start=$SECONDS
@@ -253,33 +297,50 @@ fi
 cd kani
 cargo metadata --locked --format-version 1 >/dev/null
 
-# Ask the compiler so new harnesses join the matrix automatically.
-cargo kani list -Z stubbing --format json --output "$scratch"
-jq -er '
-  [.["standard-harnesses"][][], .["contract-harnesses"][][]] as $names |
-  if ($names | unique | length) == (.totals["standard-harnesses"] + .totals["contract-harnesses"])
-  then $names[] else error("Inconsistent Kani harness inventory") end
-' "$scratch/kani-list.json" | sort > "$scratch/all"
-# A new file also needs a Rust module declaration to reach the compiler.
+# Ask the compiler so new harnesses join automatically. Kani takes the target before `list`.
+inventory() {
+  local names=$1
+  shift
+  cargo kani "$@" list -Z stubbing --format json --output "$scratch"
+  jq -er '
+    [.["standard-harnesses"][][], .["contract-harnesses"][][]] as $names |
+    if ($names | unique | length) == (.totals["standard-harnesses"] + .totals["contract-harnesses"])
+    then $names[] else error("Inconsistent Kani harness inventory") end
+  ' "$scratch/kani-list.json" | sort > "$names"
+}
+
+if [[ -e src/main.rs ]]; then
+  inventory "$scratch/client.all" --bin client
+else
+  # A runner for the core has no files of the client. Cargo only wants to see one.
+  echo 'fn main() {}' > src/main.rs
+  : > "$scratch/client.all"
+fi
+inventory "$scratch/core.all" --lib
+
+# A new file also needs a Rust module declaration to reach the compiler. Git searches only
+# the files that are checked out.
 declared=$(git grep -Eh '^[[:space:]]*#\[kani::proof(_for_contract)?\b' -- '*.rs' | wc -l)
-compiled=$(wc -l < "$scratch/all")
+compiled=$(cat "$scratch/core.all" "$scratch/client.all" | wc -l)
 if (( declared != compiled )); then
   echo "Found $declared Kani proofs in source but compiled $compiled. Check module declarations." >&2
   exit 1
 fi
-schedule "$scratch/all"
+schedule_core "$scratch/core.all"
+if [[ -s $scratch/client.all ]]; then schedule_client "$scratch/client.all"; fi
 setup_seconds=$(( SECONDS - kani_start ))
 
 run_batch() {
   local jobs=$1 group=$2 lane=${3:-} name log="$scratch/$2.log"
-  local -a filters=()
+  local -a filters=() target=(--lib)
+  if [[ $group == *client* ]]; then target=(--bin client); fi
   while read -r name; do
     filters+=(--harness "$name")
   done < "$scratch/$group"
   local count=$((${#filters[@]} / 2))
   if (( count == 0 )); then echo "Empty Kani part: $group" >&2; exit 1; fi
   echo "Checking $count Kani harnesses ($group)"
-  local -a kani=(cargo kani -Z stubbing -j "$jobs" --output-format terse --exact "${filters[@]}")
+  local -a kani=(cargo kani "${target[@]}" -Z stubbing -j "$jobs" --output-format terse --exact "${filters[@]}")
   if [[ -n $lane ]]; then
     # Kani instruments goto files in place. Only worker 0 inherits the finished
     # inventory build. Keep intermediates under each worker's own target.
@@ -331,7 +392,7 @@ run_group() {
   local elapsed=$(( SECONDS - start ))
   mkdir -p "$report"
   identity "$group" > "$report/identity"
-  cp "$scratch/all" "$report/all"
+  if [[ $group == client ]]; then cp "$scratch/client.all" "$report/all"; else cp "$scratch/core.all" "$report/all"; fi
   cp "$scratch/$group.ran" "$report/ran"
   printf '| %s | %s | %s | %s |\n' "$group" "$count" "$setup_seconds" "$elapsed" > "$report/shard"
   # Timing data is optional. Each raw log has its own worker namespace.
@@ -341,19 +402,38 @@ run_group() {
   fi
 }
 
-for group in "${!large[@]}"; do
-  if [[ $part == all || $part == "$group" ]]; then
-    run_group 1 "$group"
-  fi
-done
-for group in "${parallel[@]}"; do
-  if [[ $part == all || $part == "$group" ]]; then
-    run_group 2 "$group"
-  fi
-done
-if [[ $part == all ]]; then
-  audit
-elif [[ ! -s "$reports/proof-$part/ran" ]]; then
-  echo "Unknown proof part: $part" >&2
-  exit 1
+# Try single proofs without a report, so that nothing counts them as a whole check.
+run_named() {
+  local word target name
+  for word in "$@"; do
+    cat "$scratch/core.all" "$scratch/client.all" | grep -F -- "$word" ||
+      { echo "No Kani harness contains $word" >&2; exit 1; }
+  done | sort -u > "$scratch/named"
+  for target in core client; do
+    comm -12 "$scratch/named" "$scratch/$target.all" > "$scratch/named-$target.all"
+    comm -23 "$scratch/named-$target.all" "$scratch/large" > "$scratch/named-$target"
+    if [[ -s $scratch/named-$target ]]; then run_batch 2 "named-$target"; fi
+  done
+  comm -12 "$scratch/named" "$scratch/large" > "$scratch/named-large.all"
+  while read -r name <&3; do
+    echo "$name" > "$scratch/named-large"
+    run_batch 1 named-large
+  done 3< "$scratch/named-large.all"
+}
+
+if [[ ${parts[0]} == named ]]; then
+  run_named "${parts[@]:1}"
+  exit 0
 fi
+
+known=" all logic ${!large[*]} ${parallel[*]} client "
+for part in "${parts[@]}"; do
+  if [[ $known != *" $part "* ]]; then echo "Unknown proof part: $part" >&2; exit 1; fi
+done
+for group in "${!large[@]}"; do
+  if wants "$group"; then run_group 1 "$group"; fi
+done
+for group in "${parallel[@]}" client; do
+  if wants "$group"; then run_group 2 "$group"; fi
+done
+if [[ ${parts[0]} == all ]]; then audit logic kani-core kani-client; fi

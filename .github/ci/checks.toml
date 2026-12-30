@@ -1,0 +1,188 @@
+# What each check reads. CI skips a check if the same files already passed it, and its job
+# checks out only these files, so reading anything else fails there.
+#
+# An entry is a folder ending in / or one file. A check that searches a folder needs the whole
+# folder here, because a search over missing files can pass in silence. "@name" is a list
+# from [shared]. `helpers` are checked out too but change only speed or reports, so an edit
+# doesn't repeat the check. A file on no list counts for every check.
+
+# No check reads these. The plan job tests .github/ci itself.
+unread = [
+  ".agents/",
+  ".editorconfig",
+  ".github/ci/",
+  ".github/workflows/proofs.yml",
+  ".github/workflows/web.yml",
+  ".gitignore",
+  "AGENTS.md",
+  "GLOSSARY.md",
+  "README.md",
+  "docs/",
+  "verification/README.md",
+  "web/",
+]
+
+[shared]
+every = [".gitattributes", ".github/actions/record/"]
+proving = [
+  "@every",
+  ".github/actions/prove/",
+  ".github/workflows/verification-parts.yml",
+  "verification/verify.sh",
+]
+building = [
+  "@every",
+  ".github/actions/windows/",
+  ".github/workflows/ci.yml",
+  "mise.lock",
+  "mise.toml",
+]
+engine = [
+  "@building",
+  ".credo.exs",
+  ".formatter.exs",
+  "apps/",
+  "bench/",
+  "config/",
+  "docs/plugins.md",
+  "mix.exs",
+  "mix.lock",
+  "native/Cargo.lock",
+  "native/Cargo.toml",
+  "native/crates/wyram_client/Cargo.toml",
+  "native/crates/wyram_client/src/fixtures/",
+  "native/crates/wyram_core/",
+  "native/crates/wyram_nif/",
+  "plugins/",
+  "scripts/",
+  "test/",
+]
+rust = [
+  "@building",
+  "native/",
+  "scripts/check.ps1",
+  "scripts/test.ps1",
+  "test/fixtures/rings.json",
+  "verification/kani/",
+]
+timings = ["scripts/kani_timings.py", "verification/kani-times.tsv"]
+
+[checks.logic]
+group = "proofs"
+inputs = [
+  "@proving",
+  "apps/wyram_engine/lib/wyram/engine/chunk_data.ex",
+  "apps/wyram_engine/lib/wyram/engine/chunk_stream.ex",
+  "apps/wyram_engine/lib/wyram/engine/distant_terrain.ex",
+  "apps/wyram_engine/lib/wyram/engine/liquid_flow.ex",
+  "apps/wyram_engine/lib/wyram/engine/region.ex",
+  "apps/wyram_engine/lib/wyram/engine/submerged.ex",
+  "apps/wyram_engine/lib/wyram/engine/weather.ex",
+  "apps/wyram_engine/lib/wyram/engine/world.ex",
+  "apps/wyram_plugin_api/lib/",
+  "apps/wyram_plugin_api/test/structure_compaction_test.exs",
+  "native/crates/wyram_core/src/worldgen/noise.rs",
+  "plugins/wyram/lib/crownbacks.ex",
+  "plugins/wyram/lib/crownbacks/",
+  "plugins/wyram/lib/giant_trees.ex",
+  "plugins/wyram/lib/stone_trunks.ex",
+  "plugins/wyram/lib/stone_trunks/",
+  "scripts/test-hollow-forms.exs",
+  "scripts/test-stone-trunk-breaks.exs",
+  "test/fixtures/plugins/test_playground/lib/archer.ex",
+  "verification/lean/",
+  "verification/lynx/",
+  "verification/noise/",
+  "verification/tla/",
+]
+
+# The library with the proofs inside it. A new proof file of the core belongs here.
+[checks.kani-core]
+group = "proofs"
+helpers = ["@timings"]
+inputs = [
+  "@proving",
+  ".github/actions/close-proofs/",
+  "native/crates/wyram_client/src/clouds/heights.rs",
+  "native/crates/wyram_client/src/distant/ground.rs",
+  "native/crates/wyram_client/src/distant/place.rs",
+  "native/crates/wyram_client/src/distant/top.rs",
+  "native/crates/wyram_client/src/light/plan.rs",
+  "native/crates/wyram_client/src/rings.rs",
+  "native/crates/wyram_client/src/sky/weather.rs",
+  "native/crates/wyram_core/src/",
+  "verification/kani/Cargo.lock",
+  "verification/kani/Cargo.toml",
+  "verification/kani/box_ray.rs",
+  "verification/kani/caverns.rs",
+  "verification/kani/chunks.rs",
+  "verification/kani/halls.rs",
+  "verification/kani/height.rs",
+  "verification/kani/islands.rs",
+  "verification/kani/kelp.rs",
+  "verification/kani/plain.rs",
+  "verification/kani/realms.rs",
+  "verification/kani/src/bands.rs",
+  "verification/kani/src/columns.rs",
+  "verification/kani/src/heights.rs",
+  "verification/kani/src/near.rs",
+  "verification/kani/src/place.rs",
+  "verification/kani/src/shadows.rs",
+  "verification/kani/src/sky.rs",
+  "verification/kani/src/top.rs",
+  "verification/kani/structures.rs",
+  "verification/kani/structures/",
+  "verification/kani/tile.rs",
+  "verification/kani/trails.rs",
+  "verification/kani/trees.rs",
+  "verification/kani/waterfalls.rs",
+]
+
+# The files of the client that verification/kani/src/main.rs includes, and the library below them.
+[checks.kani-client]
+group = "proofs"
+helpers = ["@timings"]
+inputs = [
+  "@proving",
+  "native/crates/wyram_client/src/camera.rs",
+  "native/crates/wyram_client/src/chunk_faces.rs",
+  "native/crates/wyram_client/src/chunk_mesh.rs",
+  "native/crates/wyram_client/src/clouds/heights.rs",
+  "native/crates/wyram_client/src/descriptors.rs",
+  "native/crates/wyram_client/src/distant/ground.rs",
+  "native/crates/wyram_client/src/distant/packed.rs",
+  "native/crates/wyram_client/src/distant/place.rs",
+  "native/crates/wyram_client/src/distant/top.rs",
+  "native/crates/wyram_client/src/distant/wet.rs",
+  "native/crates/wyram_client/src/double_tap.rs",
+  "native/crates/wyram_client/src/effects.rs",
+  "native/crates/wyram_client/src/faces.rs",
+  "native/crates/wyram_client/src/facing.rs",
+  "native/crates/wyram_client/src/hotbar.rs",
+  "native/crates/wyram_client/src/light/plan.rs",
+  "native/crates/wyram_client/src/passages.rs",
+  "native/crates/wyram_client/src/play.rs",
+  "native/crates/wyram_client/src/replica.rs",
+  "native/crates/wyram_client/src/rings.rs",
+  "native/crates/wyram_client/src/rooms.rs",
+  "native/crates/wyram_client/src/sight.rs",
+  "native/crates/wyram_client/src/sky/weather.rs",
+  "native/crates/wyram_core/src/",
+  "verification/kani/",
+]
+
+[checks.engine]
+group = "windows"
+inputs = ["@engine"]
+
+[checks.rust]
+group = "windows"
+inputs = ["@rust"]
+
+[checks.game]
+group = "windows"
+inputs = ["@engine", "@rust"]
+
+[checks.package]
+group = "windows"
+inputs = ["@building", "LICENSE", "apps/", "config/", "mix.exs", "mix.lock", "native/", "plugins/", "scripts/"]

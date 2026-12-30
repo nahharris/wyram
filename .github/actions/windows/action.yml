@@ -2,7 +2,7 @@ name: Prepare Windows
 description: Install the pinned toolchain and restore dependencies for a Windows job.
 inputs:
   suite:
-    description: Windows workload (engine, native or package).
+    description: Windows workload (engine, client or package).
     required: true
   cargo-scope:
     description: Profiles and feature set built by this job. Leave empty to skip Cargo caching.
@@ -12,9 +12,9 @@ outputs:
     description: Suite whose required tools and early checks ran successfully.
     value: >-
       ${{ steps.tools.outcome == 'success' && steps.hex.outcome == 'success' &&
-          (inputs.suite == 'package' || inputs.suite == 'native' ||
-           (inputs.suite == 'engine' && steps.elixir.outcome == 'success' &&
-            steps.components.outcome == 'success' && steps.rust.outcome == 'success'))
+          (inputs.suite == 'package' ||
+           (inputs.suite == 'client' && steps.components.outcome == 'success') ||
+           (inputs.suite == 'engine' && steps.elixir.outcome == 'success'))
           && inputs.suite || '' }}
 runs:
   using: composite
@@ -26,22 +26,17 @@ runs:
         install: true
         cache: true
 
-    # Report format errors before restoring build caches or compiling anything.
     - name: Install Rust quality components
       id: components
-      if: inputs.suite == 'engine'
+      if: inputs.suite == 'client'
       shell: pwsh
       run: mise exec -- rustup component add rustfmt clippy
-    - name: Check Rust formatting
-      id: rust
-      if: inputs.suite == 'engine'
-      shell: pwsh
-      run: mise exec -- cargo fmt --manifest-path native/Cargo.toml --all --check
     # Every suite compiles the development engine in its own checkout.
     - name: Install Hex
       id: hex
       shell: pwsh
       run: mise exec -- mix local.hex --force
+    # Report format errors before restoring build caches or compiling anything.
     - name: Check Elixir formatting
       id: elixir
       if: inputs.suite == 'engine'

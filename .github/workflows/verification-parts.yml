@@ -2,26 +2,43 @@ name: Verification parts
 
 on:
   workflow_call:
+    inputs:
+      jobs:
+        description: The proof jobs that the plan chose
+        type: string
+        required: true
 
 permissions:
   contents: read
 
 jobs:
   prove:
+    name: prove (${{ matrix.job.name }})
     strategy:
       fail-fast: false
       matrix:
-        part: [logic, columns, expansion, batch, carvers, memory, realms, kani-1, kani-2, kani-3, kani-4, kani-5]
+        job: ${{ fromJSON(inputs.jobs) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
+      # Only the listed files, so that reading any other one fails.
       - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ matrix.job.files }}
+          sparse-checkout-cone-mode: false
       - uses: ./.github/actions/prove
         with:
-          part: ${{ matrix.part }}
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+          parts: ${{ matrix.job.parts }}
+      # Named proofs leave no report, because they are not a whole check.
+      - if: matrix.job.name != 'named'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: proof-${{ matrix.part }}
-          path: ${{ runner.temp }}/reports/proof-${{ matrix.part }}
+          name: proof-${{ matrix.job.name }}
+          path: ${{ runner.temp }}/reports
           if-no-files-found: error
           overwrite: true
+      - if: matrix.job.record != ''
+        uses: ./.github/actions/record
+        with:
+          name: ${{ matrix.job.record }}
