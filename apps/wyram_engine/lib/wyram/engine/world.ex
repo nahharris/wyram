@@ -115,6 +115,56 @@ defmodule Wyram.Engine.World do
     call_region(region(key), {:harvest, key, local, expected})
   end
 
+  @doc "Read only resident portions of these vertical intervals, grouped by owner."
+  def weather_snapshot(intervals) do
+    by_chunk =
+      Enum.group_by(intervals, fn {x, _, z, _} ->
+        {Integer.floor_div(x, 16), Integer.floor_div(z, 16)}
+      end)
+
+    owners = Enum.group_by(by_chunk, fn {{x, z}, _} -> region(x, z) end)
+
+    Enum.reduce(owners, {%{}, %{}}, fn {owner, entries}, {stamps, cells} ->
+      columns = Map.new(entries)
+      {stamp, values} = resident(owner, {:weather_read, columns}, {%{}, []})
+      {Map.put(stamps, owner, {columns, stamp}), Map.merge(cells, Map.new(values))}
+    end)
+  end
+
+  def weather_apply(stamps, changes) do
+    batches =
+      Enum.group_by(changes, fn {pos, _, _} -> elem(address(pos), 0) end, fn {pos, old, new} ->
+        {_, {x, y, z}} = address(pos)
+        {x, y, z, old, new}
+      end)
+
+    grouped = Enum.group_by(batches, fn {key, _} -> region(key) end)
+
+    for {owner, {columns, stamp}} <- stamps,
+        map_size(stamp) > 0,
+        resident(owner, {:weather_apply, columns, stamp, Map.get(grouped, owner, [])}, :stale) ==
+          :ok,
+        into: MapSet.new(),
+        do: owner
+  end
+
+  def accepted_weather?(owners, position),
+    do: MapSet.member?(owners, region(elem(address(position), 0)))
+
+  defp resident(owner, message, fallback) do
+    case Registry.lookup(Wyram.Engine.RegionRegistry, owner) do
+      [{pid, _}] -> GenServer.call(pid, message)
+      [] -> fallback
+    end
+  catch
+    :exit, {reason, _} when reason in [:normal, :noproc] -> fallback
+  end
+
+  def empty_catcher(position, full, empty) do
+    {key, local} = address(position)
+    call_region(region(key), {:empty_catcher, key, local, full, empty})
+  end
+
   def get_blocks(positions) do
     {supported, outside} = positions |> Enum.uniq() |> Enum.split_with(&supported_position?/1)
 

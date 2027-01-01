@@ -64,6 +64,25 @@ defmodule Wyram.Engine.SkyTest do
 
   defp saved_world(dir), do: File.write!(Path.join(dir, "world.json"), "{}")
 
+  test "a front reaches different places at different times and survives reopening", %{
+    tmp_dir: dir
+  } do
+    saved_world(dir)
+    {sky, pass} = start(dir, id: :crossing)
+    here = {0, 80, 0}
+    far = {2400, 80, 0}
+    a = Sky.at(here, sky)
+    b = Sky.at(far, sky)
+    refute a.rain == b.rain
+    assert Sky.at(here, sky) == a
+    pass.(610)
+    changed = Sky.at(here, sky)
+    refute changed == a
+    stop_supervised!(:crossing)
+    {again, _} = start(dir)
+    assert Sky.at(here, again) == changed
+  end
+
   test "a new world starts in the morning and an hour lasts a minute", %{tmp_dir: dir} do
     {sky, pass} = start(dir)
     assert %{hour: 8.0, hours_per_second: pace} = Sky.at({0, 0, 0}, sky)

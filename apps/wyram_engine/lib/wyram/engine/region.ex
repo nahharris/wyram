@@ -107,6 +107,21 @@ defmodule Wyram.Engine.Region do
     {:reply, id, state}
   end
 
+  defp serve({:weather_read, columns}, state) do
+    {:reply, weather_read(state.chunks, columns), state}
+  end
+
+  defp serve({:weather_apply, columns, revisions, edits}, state) do
+    if weather_revisions(state.chunks, columns) == revisions do
+      {:reply, :ok, Enum.reduce(edits, state, &weather_write/2)}
+    else
+      {:reply, :stale, state}
+    end
+  end
+
+  defp serve({:empty_catcher, key, local, full, empty}, state),
+    do: edit_block(state, key, local, empty, full)
+
   defp serve({:harvest, key, local, expected}, state) do
     edit_block(state, key, local, 0, expected)
   end
@@ -368,6 +383,60 @@ defmodule Wyram.Engine.Region do
   defp notify_edit({cx, cy, cz}, {x, y, z}, old, id, table) do
     if map_size(table) > 0,
       do: notify_liquid({cx * 16 + x, cy * 16 + y, cz * 16 + z}, old, id, table)
+  end
+
+  # Never load terrain for the weather. A roof edit during sampling
+  # invalidates the region's whole observation, including the ground below.
+  defp weather_revisions(chunks, columns) do
+    for {{x, y, z}, chunk} <- chunks,
+        Map.has_key?(columns, {x, z}),
+        into: %{},
+        do: {{x, y, z}, chunk.revision}
+  end
+
+  defp weather_read(chunks, columns) do
+    revisions = weather_revisions(chunks, columns)
+
+    values =
+      Enum.flat_map(revisions, fn {{cx, cy, cz} = key, _} ->
+        points =
+          for {x, low, z, high} <- columns[{cx, cz}],
+              j <- 0..15,
+              (cy * 16 + j) in low..high,
+              do: {x, cy * 16 + j, z}
+
+        read_weather(chunks[key], points)
+      end)
+
+    {revisions, values}
+  end
+
+  defp read_weather(_, []), do: []
+
+  defp read_weather(chunk, points) do
+    locals =
+      Enum.map(points, fn {x, y, z} ->
+        {Integer.mod(x, 16), Integer.mod(y, 16), Integer.mod(z, 16)}
+      end)
+
+    {:ok, values} = Native.read_blocks(chunk.data, locals)
+    Enum.zip(points, values)
+  end
+
+  defp weather_write({key, batch}, state) do
+    chunk = state.chunks[key]
+
+    case Native.compare_write_blocks(chunk.data, batch) do
+      {:ok, data} ->
+        Enum.each(batch, fn {x, y, z, old, id} ->
+          notify_edit(key, {x, y, z}, old, id, state.liquids)
+        end)
+
+        commit_edit(state, key, chunk.revision + 1, data)
+
+      _ ->
+        state
+    end
   end
 
   defp commit_edit(state, key, revision, data) do

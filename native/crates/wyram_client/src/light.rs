@@ -274,6 +274,10 @@ struct Uniform {
     heaven: [f32; 4],
     /// Fog, rain, lightning and the direction of its bolt.
     weather: [f32; 4],
+    wind: [f32; 4],
+    origin: [f32; 4],
+    field: [[f32; 4]; 64],
+    strike: [f32; 4],
     /// How far chunks, heights of the ground and all land reach, and the light that the
     /// deepest places keep.
     deep: [f32; 4],
@@ -1116,7 +1120,13 @@ impl Light {
             );
         }
         let [chunks, ground, land] = self.depths;
-        let slabs = mood.heights.slabs();
+        let mut slabs = mood.heights.slabs();
+        // Mature towers fill most of the gap, while their tops stay below
+        // the next deck. Layer ordering and proximity mist use the same slab.
+        for i in 0..LAYERS - 1 {
+            let room = (slabs[i + 1].base - slabs[i].top).max(0.);
+            slabs[i].top += room * 0.85 * mood.tower.clamp(0., 1.);
+        }
         let order = clouds::order(slabs, eye.y);
         let order = [order.up, order.down, 0].map(|v| v as f32);
         let flicker = mood.flicker;
@@ -1143,6 +1153,10 @@ impl Light {
                 f32::from(self.glows),
             ],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
+            origin: mood.origin,
+            wind: mood.wind,
+            field: mood.field,
+            strike: mood.strike.map_or([0.; 4], |[x, y, z]| [x, y, z, 1.]),
             // The maps end this far towards the sun, even if there is more land.
             deep: [
                 chunks,
@@ -1163,12 +1177,12 @@ impl Light {
                 [base, top - base, mood.clouds[i], clouds::SQUARES[i]]
             }),
             drifts: std::array::from_fn(|i| {
-                let [x, z] = clouds::drift(i, mood.seconds);
+                let [x, z] = mood.drift[i];
                 [x, z, order[i], 0.0]
             }),
             storm: [
-                eye.x + flicker.away.x,
-                eye.z + flicker.away.z,
+                mood.cloud_flash.map_or(eye.x + flicker.away.x, |p| p[0]),
+                mood.cloud_flash.map_or(eye.z + flicker.away.z, |p| p[2]),
                 flicker.light,
                 bolt,
             ],

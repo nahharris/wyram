@@ -853,6 +853,14 @@ graphics card.
 The picture tests in `whole_pictures.rs` compare them with maps that are drawn
 in every frame, see [the testing guide](../docs/testing.md#whole-pictures).
 
+The [geology harness](kani/geology.rs) checks how much moisture remains after
+one historical divide. It calls the production integer calculation for all
+signed 16-bit heights and supplies from 0 to 1000. A flat or downhill path
+leaves supply unchanged. A rise removes some positive supply and retains at
+least half rounded down. See [the implementation record](../docs/superpowers/plans/2027-01-01-surface-atmosphere.md#verification)
+for a counterexample and field tests. This excludes present weather,
+interception, gameplay, rendering and the accuracy of reconstructed relief.
+
 The [harnesses for the sky](kani/src/sky.rs) read two files of the client,
 `clouds/heights.rs` and `sky/weather.rs`. They cover all heights that a plugin may
 choose for the clouds, and any height of the eye. The nearest layer comes first, up

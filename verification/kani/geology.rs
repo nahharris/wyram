@@ -1,6 +1,24 @@
 use super::{district, ocean_passage, offset};
 
 #[kani::proof]
+fn rain_shadow_retains_moisture_without_creating_it() {
+    let supply: u16 = kani::any();
+    let ridge: i16 = kani::any();
+    let basin: i16 = kani::any();
+    kani::assume(supply <= 1000);
+    let left = super::across_divide(supply, ridge, basin);
+    assert!(left <= supply);
+    if ridge <= basin {
+        assert_eq!(left, supply);
+    } else if supply > 0 {
+        assert!(left < supply);
+        assert!(left >= supply / 2);
+    }
+    kani::cover!(supply == 800 && left == 400);
+    kani::cover!(left == 1000);
+}
+
+#[kani::proof]
 fn signed_plate_edges_keep_an_open_ocean_passage() {
     let x: i32 = kani::any();
     let z: i32 = kani::any();

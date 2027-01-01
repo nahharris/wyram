@@ -242,6 +242,101 @@ fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
     basin(seed, x, z, age).key()
 }
 
+// Moisture in thousandths. Intervening relief can remove water but cannot
+// create it. Keep the residual separate from local fog and spring inputs.
+fn across_divide(supply: u16, ridge: i16, basin: i16) -> u16 {
+    let rise = (i32::from(ridge) - i32::from(basin)).clamp(0, 500) as u32;
+    (u32::from(supply) * (1000 - rise) / 1000) as u16
+}
+
+fn former_relief(seed: u64, x: i32, z: i32, age: usize) -> i16 {
+    let shelf = [0.5, 0.36, 0.56, 0.47, 0.48][age];
+    let crust = field(seed, x, z, 4900., 0x434f4153);
+    let folds = field(seed, x, z, 1070., 0x52414e47);
+    let uplift = [90., 240., 150., 470., 310.][age];
+    ((crust - shelf) * 670. + (folds - 0.5) * uplift) as i16
+}
+
+fn prevailing(seed: u64, z: i32) -> i32 {
+    if ((z as f64 / 13000.) + (seed % 997) as f64 * 0.013).sin() >= 0. {
+        1
+    } else {
+        -1
+    }
+}
+
+fn former_supply(seed: u64, old: &Basin, age: usize, height: i16) -> u16 {
+    let (x, z) = (old.x, old.z);
+    let wind = prevailing(seed, z);
+    let h = |dx| former_relief(seed, x - dx * wind, z, age);
+    let feed = field(seed, x, z, 2800., 0x57455453) * 680.;
+    let sea = if h(1600) <= 0 { 310. } else { 70. };
+    across_divide((feed + sea) as u16, h(384).max(h(900)), height)
+}
+
+/// Basin identity and reconstructed source location, relief above the sea
+/// of the time, prevailing flow, temperature (tenths C), moisture and ice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateRecord {
+    pub basin: u64,
+    pub origin: (i32, i32),
+    pub elevation: i16,
+    pub eastward: bool,
+    pub temperature: i16,
+    pub moisture: u16,
+    pub ice: bool,
+    pub island: bool,
+}
+
+impl Generator {
+    /// Old climates depend only on their own plate reconstruction. Modern
+    /// biome edits cannot reach back into an earlier habitat.
+    pub fn climate_history(&self, x: i32, z: i32) -> [ClimateRecord; 6] {
+        let c = self.column(x, z);
+        std::array::from_fn(|age| {
+            let old = basin(self.seed, x, z, age.min(4));
+            let (u, v) = if age == 5 { (x, z) } else { (old.x, old.z) };
+            let wind = prevailing(self.seed, v);
+            let height = if age == 5 {
+                (c.height - self.settings.sea_level) as i16
+            } else {
+                former_relief(self.seed, u, v, age)
+            };
+            let wet = if age == 5 {
+                (c.climate[1] * 1000.) as u16
+            } else {
+                former_supply(self.seed, &old, age, height)
+            };
+            let warmth = if age == 5 {
+                c.climate[0]
+            } else {
+                field(self.seed, u, v, 5600., 0x48454154)
+            };
+            let t = ([175, 135, 110, 125, 40, 120][age] as f64 + (warmth - 0.5) * 340.
+                - f64::from(height.max(0)) * 0.64) as i16;
+            let island = if age == 5 {
+                c.island.is_some()
+            } else {
+                self.settings
+                    .islands
+                    .as_ref()
+                    .is_some_and(|s| s.at(self.seed, [u as f64, 0., v as f64]).is_some())
+                    && age >= (old.key() % 5) as usize
+            };
+            ClimateRecord {
+                basin: old.key(),
+                origin: (u, v),
+                elevation: height,
+                eastward: wind > 0,
+                temperature: t,
+                moisture: wet,
+                ice: t < 0 && wet > 300,
+                island,
+            }
+        })
+    }
+}
+
 // Reconstruct two reaches of an older drainage. Moving one grid cell
 // upstream must strictly increase the former height, including at a divide.
 fn upstream(seed: u64, x: i32, z: i32, wind: bool) -> [i32; 2] {
@@ -366,20 +461,22 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let fen = family == Some(3);
     let river = family == Some(4);
     let carbonate = matches!(mud, 13 | 16 | 21);
-    // Old lowlands can now lie under ocean or upland. Modern conditions
-    // select younger material independently of the buried deposit.
-    let deposit = if salt {
-        88 + (site % 2) as usize
-    } else if hot {
-        90
-    } else if carbonate {
-        91
-    } else if fen {
-        93
-    } else {
-        92
-    };
-    if site.is_multiple_of(5) || salt || fen {
+    // This lens belongs to the age IV basin. Modern cover can change
+    // without turning its buried peat into an evaporite.
+    if site.is_multiple_of(5) || sediment.is_multiple_of(7) {
+        let height = former_relief(g.seed, lower.x, lower.z, 3);
+        let supply = former_supply(g.seed, &lower, 3, height);
+        let deposit = if supply < 260 {
+            88 + (site % 2) as usize
+        } else if matches!(lava, 0 | 9 | 10) {
+            90
+        } else if carbonate {
+            91
+        } else if supply > 620 {
+            93
+        } else {
+            92
+        };
         let y = (datum - 18).min(top - 7);
         lens(&mut bands, y, y + 2 + (site % 4) as i32, at(deposit));
     }
@@ -698,6 +795,13 @@ fn chamber_ceiling(ground: i32, requested: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_divide_removes_only_part_of_the_supply() {
+        for (ridge, expected) in [(-40, 800), (0, 800), (125, 700), (500, 400), (850, 400)] {
+            assert_eq!(across_divide(800, ridge, 0), expected);
+        }
+    }
 
     #[test]
     fn neighbouring_beds_overlap_without_a_vertical_step() {

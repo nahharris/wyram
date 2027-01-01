@@ -113,6 +113,7 @@ defmodule Wyram.Engine.WorldGenerator do
          seed: seed,
          bounds: bounds,
          biome_names: Enum.map(settings.biomes, &biome_name/1),
+         atmosphere: if(settings.geology != [], do: settings.sea_level),
          weather: Enum.map(settings.biomes, & &1.weather),
          air: Enum.map(settings.biomes, & &1.air),
          clouds: clouds(settings),

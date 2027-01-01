@@ -234,7 +234,7 @@ What other rules do by reading the weather:
 
 What weather never writes:
 
-- A liquid. Rain floods nothing and refills nothing, and water never freezes.
+- Rain floods nothing and refills nothing. The [Surface temperature decision](../../adr/0018-temperature-belongs-to-the-world.md) reopens freezing for exposed water. Which waters freeze and how they thaw remain open.
 - Generated ground. Nothing erodes (A4).
 - A tree. Weather fells none (A4).
 - Anything a creature placed (Q2).
@@ -267,7 +267,7 @@ What weather never writes:
 
 ### B. Travelling weather
 
-**B1. The model.** Proposal: weather is a function of seed, time and place. A field of weather drifts with the wind, and a front is a band in it. Only the time is saved, and nothing is simulated far from the dwarf. ADR 0009 decides that weather travels, and X1 says that which weather a place has follows the clock.
+**B1. The model.** The [Surface atmosphere specification](../../superpowers/specs/2027-01-01-surface-atmosphere.md) settles the behaviour of travelling fronts and independent storm cells. Read the weather from seed, time and place. Save the clock and local changes to terrain. Do not simulate distant air masses or replay missed weather. ADR 0009 and X1 apply.
 
 **B2. The wind.** Decided (W6, W11, W12).
 
@@ -278,7 +278,7 @@ What weather never writes:
 - What follows: lift moves with the wind (C2). The calm side of a wall changes (D1). Rain falls on the side a front comes from (B5). A sail or a mill must turn to the wind or lose strength (engineering E15).
 - How a flier reads it: clouds drift, rain slants, grass and crowns lean, snow blows off edges.
 
-**B3. Speed and size.** Proposal: fronts move at about 6 blocks a second, between walking (5) and running (10). A dwarf can outrun rain or keep up with it. A front then crosses a Balanced family of 1,200 to 1,800 blocks in three to five minutes.
+**B3. Speed and size.** Start moving fronts at about 6 blocks a second, between walking (5) and running (10). A dwarf can outrun rain or keep up with it. A front then crosses a Balanced family of 1,200 to 1,800 blocks in a little over three to five minutes. A stalled boundary can linger for days.
 
 **B4. What the place supplies.** The biome already has `temperature` and `humidity`. Proposal: weather reads them at the place, so the same front brings rain to the forest and snow to the pass. A biome adds what the air can carry there (sand, ash, pollen) as a named ingredient with a look, and with the material of its cover if it settles (A1). These replace the four shares of `Weather`.
 
@@ -350,9 +350,9 @@ Build the value with the glider. The wind itself is needed sooner, for cover and
 
 ### E. A year
 
-**E1. Does a year exist?** Open. The Surface docs settle that seasonal simulation waits. Proposal: no year, as in Minecraft. The day is the only cycle, and seasons are read in space: north and uphill are colder. Growth needs a clock, not a calendar. Yearly leaf fall and die-back are the nearest thing to the decline going on. Cover follows the weather of a place, never a time of year.
+**E1. Does a year exist?** No. [Regional climate](../../adr/0018-temperature-belongs-to-the-world.md) stays stable during play. Warm and cold belts recur. Cover follows local weather. The clock measures elapsed days without an annual cycle.
 
-**E2. Where seasonal traits are recorded.** Proposal: in the design docs, as the atlas does. No field in the plugin API until something reads it.
+**E2. Where seasonal traits are recorded.** A family may have a lasting look such as autumn foliage. Describe it in the Atlas. No seasonal field is needed in the plugin API.
 
 ### F. Sound
 
@@ -442,7 +442,7 @@ What other teams asked of this one, with the answer:
 | magic | Whether cover on a lift stops its column | No. Cover never lies where air rises strongly (A1). |
 | life | How a plugin writes a sound recipe | The sketch in F3. |
 | engineering | Wind as a readable value | Yes: a direction and a strength that turn with fronts and never fall still (B2, C3). |
-| engineering | Whether water ever freezes or dries | No (A1, E1). A wheel never stops for the weather. |
+| engineering | Whether water ever freezes or dries | A1 and E1 assumed continuous wheel operation. Review the effect of [exposed water freezing](../../adr/0018-temperature-belongs-to-the-world.md) on a working channel with hydrology. Drying remains excluded. |
 | reaching-the-realms | Whether wind ever pushes a body or a glider | Level wind: open, default no (C1). Rising air: decided (C2). |
 | reaching-the-realms | The value of rising air, and island water | C3, and I8. |
 | building-and-habitation | The one definition of shelter | Decided: a roof overhead, and something solid upwind (D1). |
@@ -497,7 +497,6 @@ Each has a default that stands until Hannah is asked, and what it waits for.
 | 3 | Do an island's pond and brook give drink as picture blocks, and do they become the liquid later (I8)? | Yes to both. The falls stay pictures until they get a new answer. | The thirst slice, then the Surface water work. |
 | 4 | Where does water get its look (G1)? | From the biome, with one water block. | Water inland. |
 | 5 | What does a place give a front (B4)? | Temperature, humidity and one named thing in the air, in place of today's four shares. | The step with travelling fronts. |
-| 6 | Does a year exist (E1)? | No. | Someone proposing seasons. |
 | 7 | Does weather take away a layer that a dwarf placed (A1)? | No. Only layers that weather laid, told apart by a state. This is this team's reading of Q2. | Cover is built. |
 | 8 | How thick does weather lay cover, and how fast (A1)? | At most three parts. One part every two to three minutes. | Cover is built. |
 | 9 | Must a region be saved when only weather wrote in it (A1)? | Yes, cover is a block like any other. It makes saves grow where a dwarf walks in weather. | Cover is built. |

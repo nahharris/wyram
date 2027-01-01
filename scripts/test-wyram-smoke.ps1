@@ -14,10 +14,18 @@ if ($LASTEXITCODE -ne 0) { throw 'Survival HUD replay failed' }
 mix run scripts/test-legacy-surface-save.exs prepare
 if ($LASTEXITCODE -ne 0) { throw 'Preparing an edited legacy world failed' }
 $originalWorld = $env:WYRAM_WORLD
+$originalSeed = $env:WYRAM_SEED
 try {
     $env:WYRAM_WORLD = 'legacy'
     mix run scripts/test-legacy-surface-save.exs reopened
     if ($LASTEXITCODE -ne 0) { throw 'Reopening the edited legacy world failed' }
+    $env:WYRAM_WORLD = 'atmosphere-survey'
+    $env:WYRAM_SEED = '2026'
+    foreach ($visit in 'initial', 'reopened') {
+        mix run scripts/survey-atmosphere.exs
+        if ($LASTEXITCODE) { throw "Atmosphere survey failed on the $visit visit" }
+    }
 } finally {
+    $env:WYRAM_SEED = $originalSeed
     $env:WYRAM_WORLD = $originalWorld
 }

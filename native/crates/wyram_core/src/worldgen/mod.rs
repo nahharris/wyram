@@ -6,6 +6,7 @@ mod edits;
 mod features;
 mod formations;
 mod geology;
+pub use geology::ClimateRecord;
 mod groves;
 pub use groves::Grove;
 mod halls;

@@ -83,6 +83,16 @@ fn density(p: vec3<f32>) -> f32 {
   let low = exp(-max(p.y - 2.0, 0.0) / 110.0);
   let clouds = clouds_begin(RAIN_CLOUDS);
   let everywhere = 0.25 * (1.0 - smoothstep(clouds - 80.0, clouds, p.y));
+  if light.origin.z > 0.0 {
+    // Displace the bank edge continuously in world space. Never project a
+    // straight grid crease along the skyline or extend the last row forever.
+    let curl = vec2<f32>(sin(p.z*0.037+p.x*0.012),cos(p.x*0.041-p.z*0.016));
+    let air = air_column(p.xz+curl*12.0);
+    let limit = 1.0 - smoothstep(245.0,415.0,distance(light.eye.xz,p.xz));
+    let bank = (1.0-smoothstep(air.y-14.0,air.y+12.0,p.y+wisps*9.0))*air.x;
+    let curtain = (1.0-smoothstep(clouds-16.0,clouds,p.y))*air.w;
+    return 0.00035 + limit*(bank*0.052+curtain*0.009)*(0.55+wisps);
+  }
   return light.weather.x * (everywhere + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
 }
 
@@ -239,6 +249,19 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
   if farthest < depth * 0.9 {
     dark = edge_along(dir, select(ahead(farthest) * length(line), ENDLESS, farthest == 0.0)).dark;
   }
-  let bolt = rising_bolt(dir, edge.distance);
+  var bolt = rising_bolt(dir, edge.distance);
+  // Project the impact into this ray's vertical plane. The same world
+  // position lights the struck block and ends the visible channel.
+  if light.strike.w > 0.0 && light.weather.z > 0.001 {
+    let offset = light.strike.xyz - light.eye.xyz;
+    let t = dot(offset.xz,dir.xz) / max(0.00001,dot(dir.xz,dir.xz));
+    let relative = t*dir - offset;
+    if t > 0.0 && t < edge.distance && relative.y >= 0.0 && relative.y < clouds_begin(RAIN_CLOUDS)-light.strike.y {
+      let kink = (noise2(vec2<f32>(floor(relative.y*2.0),light.strike.x))-0.5)*min(0.65,relative.y*0.14);
+      let width = 0.075 + 0.003*t;
+      let gap = length(relative.xz + vec2<f32>(kink,-kink));
+      bolt += vec3<f32>(9.0,11.0,14.0)*light.weather.z*(1.0-smoothstep(width,width*2.0,gap));
+    }
+  }
   return Output(vec4<f32>(glow, through), vec2<f32>(open, 1.0 - dark), vec4<f32>(clouds.rgb + bolt, 1.0 - clouds.a));
 }

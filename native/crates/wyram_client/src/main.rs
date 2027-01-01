@@ -76,6 +76,8 @@ mod sky;
 mod stacks;
 #[cfg(diagnostics)]
 mod telemetry;
+#[cfg(windows)]
+mod thunder;
 mod transparency;
 #[cfg(test)]
 mod view_sheets;
@@ -668,7 +670,7 @@ impl Graphics {
         let pipeline = make_pipeline("vs_main", false, false);
         let hand_pipeline = make_pipeline("vs_hand", false, false);
         let blended_pipeline = make_pipeline("vs_main", true, false);
-        let spray_pipeline = make_pipeline("vs_main", false, true);
+        let spray_pipeline = make_pipeline("vs_spray", false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,
@@ -1221,8 +1223,13 @@ impl Graphics {
             pass.draw(0..3, 0..1);
             pass.set_pipeline(&self.blended_pipeline);
             self.blended.draw(&mut pass);
-            if self.mood.rain > 0.0 {
-                let share = |count: f32| (count * self.mood.rain) as u32;
+            let particles = match self.mood.wind[2] as u8 {
+                7 => self.mood.wind[3],
+                8..=10 => 0.18,
+                _ => self.mood.rain,
+            };
+            if particles > 0.0 {
+                let share = |count: f32| (count * particles) as u32;
                 pass.set_pipeline(&self.rain);
                 pass.draw(0..6, 0..share(DROPS as f32));
                 pass.draw(0..6, DROPS..DROPS + share(SPLASHES as f32));
@@ -1481,6 +1488,15 @@ impl Game {
             ServerPacket::Sky(mut message) => {
                 if let Some(name) = message.biome.take() {
                     self.hud.biome(name);
+                }
+                #[cfg(windows)]
+                if let Some(hit) = message.atmosphere.strike.or(message.atmosphere.cloud_flash) {
+                    let delta = Vec3::from(hit) - self.position;
+                    let enclosed = (1..=12).any(|i| {
+                        let p = (self.position + Vec3::Y * i as f32).floor().as_ivec3();
+                        self.world.block(p.x, p.y, p.z) != 0
+                    });
+                    thunder::roll(delta, self.yaw, enclosed);
                 }
                 self.sky.receive(message);
             }

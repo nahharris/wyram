@@ -74,6 +74,33 @@ A group of landscapes that share a recognizable way of life. In grasslands, open
 **Biome variant**:
 A distinct form of a **Biome family**. The ground, water, plants, weather or magic give it away even when the family is familiar.
 
+**Climate**:
+The long pattern of heat, moisture and wind in a place. A snowy morning in the Red Desert can be exceptional weather within a warm, dry climate.
+
+**Prevailing wind**:
+The direction from which the wind most often comes in a region. Bent crowns and drifts can record it even as today's wind turns.
+
+**Relative humidity**:
+How close the air is to saturation at its current temperature. Air can reach saturation as it cools overnight without taking on more water vapour.
+
+**Rain shadow**:
+A region that receives less precipitation because air arriving over a divide has already shed much of its moisture. A storm from the other side may still soak it.
+
+**Weather front**:
+A moving boundary between bodies of air. A front can bring rain to a valley and snow to a ridge on the same journey.
+
+**Storm cell**:
+A local system of rising air and cloud that can develop its own precipitation and lightning. Several cells can travel along one front. A cell can also grow over a single hillside.
+
+**Virga**:
+Streaks of precipitation that evaporate or sublime before reaching the ground.
+
+**Fog**:
+Cloud in contact with the ground. A bank seen from above a valley becomes fog for a dwarf walking through it.
+
+**Whiteout**:
+A loss of contrast so complete that the horizon and the shape of the ground disappear into the surrounding whiteness.
+
 **Magic**:
 The tendency of a place to sustain extraordinary things. Even two valleys with the same climate can differ in how much magic they hold.
 

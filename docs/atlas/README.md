@@ -11,7 +11,7 @@ A pale line runs along a red cliff and stops at the river. Pick it up again on t
 | Chapter | A question for the traveler | Design review |
 | --- | --- | --- |
 | I. [Geology and the ancient landscape](surface/geology.md) | How much of the buried world can you read from a cliff? | [Specification](../superpowers/specs/2026-12-31-surface-geology.md) · [Review #410](https://github.com/nahharris/wyram/issues/410) |
-| II. Atmosphere | Which side of the pass will get the storm? | [Planned](https://github.com/nahharris/wyram/issues/411) |
+| II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Specification](../superpowers/specs/2027-01-01-surface-atmosphere.md) · [Review #411](https://github.com/nahharris/wyram/issues/411) |
 | III. Hydrology | Where will the water go when the brook disappears? | [Planned](https://github.com/nahharris/wyram/issues/412) |
 | IV. Ecology | Why does the forest stop halfway up the hill? | [Planned](https://github.com/nahharris/wyram/issues/413) |
 | V. Families and variants | How do you recognize a country you have never visited? | [Planned](https://github.com/nahharris/wyram/issues/414) |
@@ -78,6 +78,26 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | I.52 | [Sand on the slope · Revised](surface/plates/sand-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
 | I.53 | [The coastal ledge · Earlier](surface/plates/lip-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
 | I.54 | [The coastal ledge · Revised](surface/plates/lip-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| II.1 | [High Ranges · Before the front](surface/plates/front-before.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.2 | [High Ranges · During the front](surface/plates/front-during.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.3 | [High Ranges · After the front](surface/plates/front-after.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.4 | [High Ranges · A front from the west](surface/plates/wind-west.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
+| II.5 | [High Ranges · A front from the east](surface/plates/wind-east.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
+| II.6 | [High Ranges · Two shores, two sources of water](surface/plates/two-shores.svg) | [Measured relief, proposed moisture paths](surface/atmosphere.md#two-shores-two-sources-of-water), 1 January 2027 |
+| II.7 | [High Ranges · Clear morning](surface/plates/pass-clear.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.8 | [High Ranges · Fog](surface/plates/pass-fog.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.9 | [High Ranges · Storm](surface/plates/pass-storm.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.10 | [High Ranges · Late light](surface/plates/pass-dusk.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.11 | [High Ranges · A western squall](surface/plates/western-squall.html) | [Interactive timing study on measured ground](surface/atmosphere.md#a-western-squall), 1 January 2027 |
+| II.12 | [The grove behind the divide](surface/plates/grove-in-the-lee.svg) | [Illustrative section through two ages](surface/atmosphere.md#the-older-landscape), 1 January 2027 |
+| II.13 | [Water at first contact](surface/plates/first-contact.svg) | [Illustrative water account](surface/atmosphere.md#what-the-next-chapters-need), 1 January 2027 |
+| II.14 | [High Ranges · The open saddle](surface/plates/clear-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.15 | [High Ranges · Snow at the crossing](surface/plates/snow-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.16 | [High Ranges · Inside the bank](surface/plates/fog-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.17 | [High Ranges · The ledge after the squall](surface/plates/saddle-after.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.18 | [High Ranges · Above the bank](surface/plates/above-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.19 | [High Ranges · Last light over the divide](surface/plates/saddle-evening.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.20 | [High Ranges · The deck at dawn](surface/plates/saddle-dawn.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

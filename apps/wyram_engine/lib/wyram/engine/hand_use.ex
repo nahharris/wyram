@@ -8,10 +8,15 @@ defmodule Wyram.Engine.HandUse do
 
   def read_cells(cells) do
     liquids = PluginManager.liquids()
+    blocks = PluginManager.blocks()
+    puddle = blocks["wyram:puddle"]
+    full = blocks["wyram:filled_catcher"]
 
     for {cell, id} <- World.get_blocks(cells), id != 0, into: %{} do
       {cell,
        case liquids[id] do
+         nil when id == puddle -> "wyram:water"
+         nil when id == full -> {:catcher, id, blocks["wyram:rain_catcher"]}
          nil -> {:block, id}
          liquid -> liquid.identity
        end}
@@ -53,6 +58,14 @@ defmodule Wyram.Engine.HandUse do
     end
   catch
     :exit, _ -> :miss
+  end
+
+  defp consume({:catcher, full, empty}, cell, _, %{thirst: thirst} = survival)
+       when thirst < 1.0 do
+    case World.empty_catcher(cell, full, empty) do
+      {:ok, _} -> {:ok, %{survival | thirst: 1.0}}
+      _ -> :miss
+    end
   end
 
   defp consume({:block, id}, cell, id, %{hunger: hunger} = survival)

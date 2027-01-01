@@ -32,4 +32,5 @@ defmodule Wyram.Blocks do
   include Wyram.Blocks.CrystalDark
   include Wyram.Blocks.SealedCaverns
   include Wyram.Blocks.Surfaces
+  include Wyram.Blocks.Weather
 end
