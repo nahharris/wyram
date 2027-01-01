@@ -58,15 +58,41 @@ Temperature varies continuously during play and uses degrees Celsius internally.
 
 Both illustrations reuse the [sampled section](#one-ridge-three-skies) from plates II.1–3. West is the assumed prevailing direction for this comparison. The arrows, rain and shelter are illustrative. Neither plate records an in-game wind simulation.
 
-**Study · Three scales of circulation**
+**Agreed · [Circulation and prevailing winds](../../adr/0009-weather-travels-across-biomes.md)**
 
-| Scale | Proposed behaviour | How a dwarf reads it |
+| Scale | Behaviour | How a dwarf reads it |
 | --- | --- | --- |
-| Regional | Let the broad heat belts guide corridors of prevailing wind. Bend them along coasts and mountain chains. Keep a common direction across neighbouring families, with gradual turns between regions. | Compare bent crowns, dune ridges and the frosted faces of the [Glass Reefs](../../game-design/glass-reefs.md). |
-| Passing front | An occasional sustained reversal can bring moisture inland from the other shore. | High cloud changes course before the rain reaches the path. A familiar dry slope takes the storm. |
-| Local | Let sunlight draw air upslope and cool air drain downhill after dusk. Add coastal breezes, faster flow through narrow passes and short wakes behind low islands. A strong front can overwhelm a local breeze. | Watch snow leaving a cornice or grass stirring at the mouth of a pass while the hollow stays quiet. |
+| Continental | Broad eastward and westward air currents alternate loosely along the heat belts. | Recognise a familiar direction of travel in cloud banks over several continents. |
+| Regional | Coasts and mountain chains bend the prevailing wind across neighbouring families. A front can bring a sustained reversal. | Compare bent crowns, dune ridges and the frosted faces of the [Glass Reefs](../../game-design/glass-reefs.md) with the direction of today's rain. |
+| Local | Air rises along sunlit slopes and drains downhill after dusk. Sea breezes reverse at night. Passes funnel wind and ridges leave turbulent wakes. | Watch snow leaving a cornice or grass stirring at the mouth of a pass while the hollow stays quiet. |
+| Immediate | Gusts reach exposed plants first. A boulder or a built wall can shelter a traveller. | Step behind a wall and listen for the change. |
 
-**Study · The Skies.** Start with a shared circulation from valley to island. Allow high air to move faster and turn with altitude. A low island can cast a shadow, lift air along one rim and shelter the opposite side. Keep its influence local enough that a traveller can still follow the front beyond it.
+**Agreed · The Skies.** A floating island can cast a persistent shadow, lift air along one rim, shelter the opposite side and gather cloud or precipitation. A whole Surface habitat may depend on it. Reserve a few places for extraordinary winds, including permanent updrafts into the Skies, passes that never fall quiet and valleys where opposing currents hold a bank of cloud.
+
+**Agreed · Travel.** Ordinary winds guide a glider, fill a sail or turn a mill. Exceptional winds can carry loose material and impede walking. A traveller should see grit streaming across the open path before stepping out of shelter.
+
+## Two shores, two sources of water
+
+**Study · Humidity and the Ocean.** The western storm passes. By morning, a dwarf crossing the eastern plain finds wet grass and fog, although no rain reached the camp. Where did the water come from?
+
+![Relief map of the High Ranges between two shores. Gold arrows follow a western storm and blue arrows trace a separate sea breeze into the Winter Gardens.](plates/two-shores.svg)
+
+*II.6 · Field map and proposed weather.* North is up. The [geology build](https://github.com/nahharris/wyram/tree/ca9dfccb5d7f655a17136e8e922c7bc15d548420) supplied 37,265 ground heights on a 16-block grid, Balanced, seed 2026, X −10000 to −5904 and Z −1248 to 1056. Colours show ground elevation in blocks. The dotted line is Z −96. The points mark the marble stop and the Winter Gardens at X −6864, Z −288. The arrows and weather are illustrations of separate events.
+
+**From the west.** Follow the air over open water, then up the first wall of the High Ranges. Some moisture falls as rain or snow. The air that crosses the divide carries less water and warms as it descends. Repeated storms from this direction can leave a lasting rain shadow. A particularly deep storm might still wet both slopes.
+
+**From the east.** On the dotted line at X −6864 the Winter Gardens stand at Y 70. Just 448 blocks east, X −6416 is already over the kelp forest. On a different morning, let moist air cool over a cold stretch of sea and a breeze carry the resulting fog inland. Droplets collect on low branches and drip onto the moss. The rain shadow survives.
+
+### What the air carries
+
+**In the game.** The [terrain generator](../../../native/crates/wyram_core/src/worldgen/mod.rs) derives a humidity value from a seeded field with a coastal adjustment. The weather system draws from biome settings. The map proposes how moisture could travel between those places.
+
+**Proposed.** Track how much water vapour the air carries separately from how close it is to saturation at its current temperature. Air can cool into fog without gaining any water. A warm afternoon can clear the fog without a change of wind.
+
+- Let the wind's path over open water and the temperature of that water matter. A warm offshore current can supply a wet onshore flow. A cold current can favour fog along a coast that rarely sees rain. Use broad, persistent sea temperatures for the first study.
+- Allow lakes, marshes, wet ground and forests to return moisture locally. Follow the prevailing winds to place enduring wet and dry country. Follow today's winds to decide where the next shower falls.
+- Let [Cloud Forests](../../game-design/cloud-forests.md) collect fog on foliage. A low island might intercept cloud too, leaving a drip line below one rim and a dry recess beneath its centre. Count intercepted water only once.
+- Keep salt spray close to breaking water and exposed headlands. A fresh shower carried inland from the sea should leave no salt crust. This distinction needs no second seawater block.
 
 ## The older landscape
 
@@ -78,4 +104,4 @@ Both illustrations reuse the [sampled section](#one-ridge-three-skies) from plat
 
 For [hydrology](https://github.com/nahharris/wyram/issues/412), distinguish rain reaching the ground, water held as snow, moisture collected from fog and water returned to the air. Follow the west slope and the sheltered hollow separately. For ecology, keep the long pattern of heat and available moisture distinct from a single hard winter.
 
-**Still open.** Review regional circulation, local breezes and the influence of the Skies. Then settle moisture transport, front timing, cloud layers and visibility, seasonal swings, extremes and magical weather. Return to this section for a map, dwarf-eye studies and in-game views. The exact shelter and sight lines need a field visit.
+**Still open.** Review moisture transport and ocean influence. Then settle front timing, cloud layers and visibility, seasonal swings, extremes and magical weather. Return to this section for dwarf-eye studies and in-game views. The exact shelter and sight lines need a field visit.
