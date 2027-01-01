@@ -544,7 +544,13 @@ fn any_simple_pair() -> Pair {
 
 /// `region_map` starts with `region_ids()?`. Check that exact exit before
 /// omitting the atlas calculations. Neither world has seven or twenty profiles.
-fn no_region(g: &Generator, _: [f64; 6], _: [f64; 3], _: f64) -> Option<regions::Region> {
+fn no_region(
+    g: &Generator,
+    _: [f64; 6],
+    _: [f64; 3],
+    _: f64,
+    _: f64,
+) -> Option<regions::Region> {
     assert!(g.region_ids().is_none(), "unexpected atlas in realm pair");
     None
 }
