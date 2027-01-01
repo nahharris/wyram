@@ -57,6 +57,7 @@ pub struct Column {
     pub exposed: bool,
     pub climate: [f64; 6],
     stand: Option<groves::Stand>,
+    strata: Option<[(i32,u16);2]>,
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
     pub land: usize,
@@ -125,6 +126,7 @@ struct Land {
 /// The highest block of the ground at a place, and the biome that it belongs to.
 struct Top {
     border: Option<regions::Border>,
+    beds: Option<rifts::Beds>,
     water: f64,
     rim: bool,
     land: usize,
@@ -225,9 +227,18 @@ impl Generator {
             .as_ref()
             .and_then(|i| i.at(self.seed, p));
         let own = |realm| move || self.own_climate(realm, p);
+        let stand = self.stand(&ground, climate, p);
+        let biome = &self.settings.biomes[land];
+        let strata = ground.beds.and_then(|beds| {
+            let base = self.settings.sea_level + beds.limestone?;
+            let limestone = biome.grove.as_ref()?.beds[5];
+            let rock = stand.as_ref().map_or(biome.rock, |s| s.ground.rock);
+            biome.bands.is_empty().then_some([(base, limestone), (base + 5, rock)])
+        });
         Column {
+            strata,
             height: ground.height,
-            stand: self.stand(&ground, climate, p),
+            stand,
             exposed: ground.exposed,
             climate,
             land,
@@ -256,6 +267,7 @@ impl Generator {
             let (low, high) = self.bounds();
             return Top {
                 border: Some(r.border),
+                beds: r.beds,
                 land: r.land,
                 height: (self.settings.sea_level + r.height).clamp(low + 4, high - 2),
                 in_sea: false,
@@ -275,6 +287,7 @@ impl Generator {
         let (low, high) = self.bounds();
         Top {
             border: None,
+            beds: None,
             water: 0.,
             rim: false,
             land,
@@ -506,7 +519,7 @@ impl Generator {
     fn layer(&self, y: i32, column: &Column) -> Option<(u16, Option<i32>)> {
         self.layers(column).block(y)
     }
-    fn layers(&self, column: &Column) -> Layers<'_> {
+    fn layers<'a>(&'a self, column: &'a Column) -> Layers<'a> {
         let biome = |index: usize| &self.settings.biomes[index];
         let ground = |top: i32, b: &Biome| Ground {
             top,
@@ -535,7 +548,7 @@ impl Generator {
             roof,
             deep,
             ground: floor,
-            bands: &land.bands,
+            bands: column.strata.as_ref().map_or(&land.bands[..], |bands| &bands[..]),
             exposed: column.exposed,
             island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
             water: land.water,

@@ -36,7 +36,25 @@ fn history(key: u64, budget: i32) -> [Edges; 6] {
     })
 }
 
+// A layer records only later movement. Each half travels with its
+// plate edge. Throw lowers the eastern bank.
+fn displaced(at: Edges, now: Edges, distance: i32, base: i32) -> Option<i32> {
+    if distance <= now.west - at.west {
+        Some(base)
+    } else if distance >= now.east - at.east {
+        Some(base - (now.throw - at.throw))
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Beds {
+    pub limestone: Option<i32>,
+}
+
 pub(super) struct Rift {
+    pub beds: Beds,
     pub height: i32,
     pub exposed: bool,
 }
@@ -70,7 +88,9 @@ pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Op
     let subsidence = if distance > 0 { f64::from(now.throw) } else { 0. };
     let slope = smooth(f64::from(bank) / 72.);
     let drop = (depth * (1. - slope) + slope * subsidence * smooth(f64::from(128-bank)/64.)) * strength;
+    let datum = 14 + ((key >> 28) % 30) as i32;
     Some(Rift {
+        beds: Beds { limestone: displaced(ages[1], now, distance, datum) },
         height: (height - drop.round() as i32).max(3),
         exposed: (8..64).contains(&bank) && drop > 4.,
     })

@@ -124,7 +124,7 @@ impl Generator {
     }
 
     fn protected_height(&self, column: &Column) -> i32 {
-        if self.settings.biomes[column.land].bands.is_empty() {
+        if self.layers(column).bands.is_empty() {
             self.bounds().0 - 1
         } else {
             column.height

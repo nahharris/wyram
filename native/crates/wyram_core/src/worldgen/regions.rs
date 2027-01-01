@@ -28,6 +28,7 @@ pub(super) struct Region {
     pub land: usize,
     pub height: i32,
     pub exposed: bool,
+    pub beds: Option<super::rifts::Beds>,
     pub water: f64,
     pub rim: bool,
     pub border: Border,
@@ -332,6 +333,7 @@ impl Generator {
         Some(Region {
             land,
             height: rift.as_ref().map_or(height, |r| r.height),
+            beds: rift.as_ref().map(|r| r.beds),
             exposed: rift.is_some_and(|r| r.exposed),
             water,
             rim,

@@ -502,6 +502,28 @@ fn atlas() -> Settings {
 }
 
 #[test]
+fn the_rift_offsets_limestone_across_family_boundaries() {
+    let mut settings = atlas();
+    settings.rift_spread = 96;
+    settings.borders=Some(Field::new(28.,211));
+    let g = Generator::new(2026, settings).unwrap();
+    for (z,base,land) in [(-1238,33,4),(-1130,23,0)] {
+        let x=3743;
+        let column=g.column(x,z);
+        assert_eq!(column.land,land);
+        assert!((base..base+5).contains(&column.height));
+        assert_eq!(g.voxel([x,column.height,z]),106);
+        assert_eq!(g.voxel([x,base,z]),106);
+        assert_ne!(g.voxel([x,base-1,z]),106);
+        let key=[x.div_euclid(16),base.div_euclid(16),z.div_euclid(16)];
+        let chunk=g.computed_chunk(key).unwrap();
+        let offset=2*(x.rem_euclid(16)+z.rem_euclid(16)*16+base.rem_euclid(16)*256) as usize;
+        assert_eq!(&chunk[offset..offset+2],&106u16.to_le_bytes());
+    }
+}
+
+
+#[test]
 fn a_rift_changes_land_on_both_sides_of_a_signed_chunk_boundary() {
     for seed in [2026, 811] {
         let mut settings = atlas();
