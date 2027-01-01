@@ -11,7 +11,7 @@ A pale line runs along a red cliff and stops at the river. Pick it up again on t
 | Chapter | A question for the traveler | Design review |
 | --- | --- | --- |
 | I. [Geology and the ancient landscape](surface/geology.md) | How much of the buried world can you read from a cliff? | [Specification](../superpowers/specs/2026-12-31-surface-geology.md) · [Review #410](https://github.com/nahharris/wyram/issues/410) |
-| II. Atmosphere | Which side of the pass will get the storm? | [Planned](https://github.com/nahharris/wyram/issues/411) |
+| II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Opening study #411](https://github.com/nahharris/wyram/issues/411) |
 | III. Hydrology | Where will the water go when the brook disappears? | [Planned](https://github.com/nahharris/wyram/issues/412) |
 | IV. Ecology | Why does the forest stop halfway up the hill? | [Planned](https://github.com/nahharris/wyram/issues/413) |
 | V. Families and variants | How do you recognize a country you have never visited? | [Planned](https://github.com/nahharris/wyram/issues/414) |
@@ -78,6 +78,9 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | I.52 | [Sand on the slope · Revised](surface/plates/sand-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
 | I.53 | [The coastal ledge · Earlier](surface/plates/lip-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
 | I.54 | [The coastal ledge · Revised](surface/plates/lip-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| II.1 | [High Ranges · Before the front](surface/plates/front-before.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.2 | [High Ranges · During the front](surface/plates/front-during.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.3 | [High Ranges · After the front](surface/plates/front-after.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
