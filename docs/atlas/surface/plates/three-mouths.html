@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.6 · Three mouths of the western river — The Atlas of Wyram</title>
+<style>
+body{margin:0;color:var(--foreground,#253e40);font:14px/1.45 var(--font-sans,system-ui)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.3px;font-size:11px;text-transform:uppercase;color:var(--muted-foreground,#53655f)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+figure{position:relative;margin:0;overflow:hidden;border-radius:var(--radius,7px)}
+canvas,img{width:100%;display:block}
+svg{position:absolute;inset:0;width:100%}
+text{font:600 20px system-ui;fill:#233b35;paint-order:stroke;stroke:#fff2d4;stroke-width:5px;stroke-linejoin:round}
+.water{font:italic 25px Georgia,serif;fill:#fff9e1;stroke:#155b6a;stroke-width:4px;letter-spacing:1px}
+img,g,[data-view=field] canvas,[data-view=field] svg{display:none}
+[data-view=field] img,[data-view=delta] .delta,[data-view=bay] .bay,[data-view=bar] .bar{display:block}
+p{margin:9px 0 0;min-height:3em}
+@media(max-width:510px){text{font-size:24px}button{padding:5px 7px}}
+</style>
+<main data-view="delta">
+<header><small>III.6　·　Western mouth</small>
+<nav aria-label="Compare river mouths and a field photograph">
+<button data-mode="delta" aria-pressed="true">Delta</button>
+<button data-mode="bay">Estuary</button>
+<button data-mode="bar">Lagoon</button>
+<button data-mode="field">In game</button>
+</nav></header>
+<figure>
+<canvas width="1500" height="843" role="img" aria-label="Concept map. The river flows west towards the Ocean."></canvas>
+<svg viewBox="0 0 1000 562" aria-hidden="true">
+<text class="water" transform="translate(56 345) rotate(-90)" style="letter-spacing:6px">OCEAN</text>
+<text x="345" y="60" text-anchor="middle">Basalt point</text>
+<text x="810" y="192">Western river</text>
+<path d="M950 83L960 38L970 83L960 74Z" fill="#223e3b"/><text x="960" y="31" text-anchor="middle">N</text>
+<g class="delta">
+<text x="380" y="231" text-anchor="middle">Reed islands</text>
+<text x="590" y="365">Old channel</text>
+<text x="174" y="440" class="water" text-anchor="middle">Shallows</text>
+</g>
+<g class="bay">
+<text x="478" y="304" class="water" text-anchor="middle">Drowned valley</text>
+<text x="599" y="422">Mudflats</text>
+<text x="330" y="166" class="water" text-anchor="middle">Cove</text>
+</g>
+<g class="bar">
+<text x="450" y="262" class="water" text-anchor="middle">Lagoon</text>
+<text x="184" y="226" text-anchor="middle">Sand spit</text>
+<path d="M254 221L323 204" stroke="#fff3cd" stroke-width="2"/>
+<text x="226" y="380" class="water" text-anchor="middle">Inlet</text>
+</g>
+<text x="386" y="508" text-anchor="middle">Shell beach</text>
+<text x="974" y="537" text-anchor="end" style="font-size:15px;letter-spacing:2px">CONCEPT　·　NOT TO SCALE</text>
+</svg>
+<img src="red-headland.png" alt="In-game Red Desert coast with banded cliffs falling to a narrow beach.">
+</figure>
+<p aria-live="polite"></p>
+</main>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
+const W=canvas.width,H=canvas.height,heights=new Float32Array(W*H)
+const sq=x=>x*x, unit=x=>Math.max(0,Math.min(1,x)), bump=x=>Math.exp(-x*x)
+function noise(x,y){
+  const i=Math.floor(x),j=Math.floor(y)
+  function hash(a,b){let k=Math.imul(a,374761393)+Math.imul(b,668265263);k=Math.imul(k^k>>>13,1274126177);return ((k^k>>>16)>>>0)/4294967296-.5}
+  const smooth=a=>a*a*(3-2*a),u=smooth(x-i),v=smooth(y-j)
+  return (hash(i,j)*(1-u)+hash(i+1,j)*u)*(1-v)+(hash(i,j+1)*(1-u)+hash(i+1,j+1)*u)*v
+}
+const maps={}
+function draw(mode){
+  if(maps[mode]){ctx.putImageData(maps[mode],0,0);return}
+  const delta=mode==='delta',bay=mode==='bay',bar=mode==='bar'
+  // All three studies share their upper valley, headland and offshore shelf.
+  for(let i=0;i<W;i++){
+    const x=i/1.5,t=unit((615-x)/380),bend=278+32*Math.sin(x/65)+14*Math.sin(x/31)
+    for(let j=0;j<H;j++){
+      const y=j/1.5, k=j*W+i
+      const rough=noise(x/75,y/75)*49+noise(x/31,y/31)*20+noise(x/12,y/12)*9+noise(x/5,y/5)*4+noise(x/2,y/2)*1.9
+      const north=bump((y-62)/61), south=bump((y-495)/77)
+      const edge=376-144*north-45*south+15*Math.sin(y/26)+rough
+      let distance=x-edge
+      if(delta)distance+=bump((y-294)/117)*(202+36*Math.sin(y/31)+rough)
+      if(bar)distance+=bump((y-280)/180)*50
+      const valley=Math.abs(y-bend),hills=unit((valley-66)/110)
+      let h=Math.min(distance*.46,17+valley*.026+hills*(66+rough*2.5)+rough*.53)
+      if(distance<0)h=distance*(.41+north*.31)+rough*.2
+      h+=unit((north-.16)/.84)*unit(distance/35)*(31+rough*2)
+      const channel=bend+rough*.31
+      const widen=bay?unit((764-x)/378):0
+      const width=11+5*t+widen*(96+rough*1.2+24*Math.sin(x/55))
+      const banks=Math.abs(y-channel)-width
+      if(!bar || x>422)h=Math.min(h,Math.max(-45+rough*.28,banks*(1.18-widen*.69))+Math.max(0,banks-48)*.35)
+      if(delta){
+        const fork=unit((605-x)/380)
+        const a=channel-125*fork+21*Math.sin(x/48)*fork
+        const b=channel+117*fork-38*Math.sin(x/69)*fork
+        const c=b+unit((397-x)/167)*67
+        h=Math.min(h,(Math.abs(y-a)-8)*1.31,(Math.abs(y-b)-9)*1.3,(Math.abs(y-c)-5)*1.4)
+        const oxbow=Math.hypot((x-656)/118,(y-321)/64)
+        h=Math.min(h,Math.abs(oxbow-1)*65-3+rough*.24+Math.max(0,331-y)*1.2)
+      }
+      if(bay){
+        const arm=Math.hypot((x-551-.5*(y-300))/66,(y-307)/114)
+        h=Math.min(h,(arm-1)*40+rough*.61,Math.hypot((x-411)/114,(y-287)/43)*38-38+rough*.5,Math.hypot((x-357)/50,(y-162)/31)*36-36+rough*.5)
+      }
+      if(bar){
+        const lagoon=Math.hypot((x-443-25*Math.sin(y/45))/106,(y-280)/176)
+        h=Math.min(h,(lagoon-1)*44+rough*.49)
+        const gap=Math.abs(y-370+13*Math.sin(x/27))-15
+        if(x>237&&x<475)h=Math.min(h,gap)
+        const spit=x-328-15*Math.sin(y/46)
+        const crest=13-Math.abs(spit)*.77+rough*.21-Math.max(0,y-322)*.63-Math.max(0,133-y)*.6
+        h=Math.max(h,crest)
+      }
+      heights[k]=h
+    }
+  }
+  const pixels=ctx.createImageData(W,H)
+  const sea=[[149,215,193],[72,168,172],[41,131,151],[27,101,132],[22,74,106],[21,56,88]]
+  const woods=[[222,201,137],[170,184,105],[123,159,97],[82,132,91],[75,114,88],[121,142,105],[183,171,124],[218,199,161]]
+  const rock=[[84,91,90],[68,76,77],[56,72,77],[76,86,77],[74,99,84],[95,118,91],[148,154,112],[201,185,148]]
+  for(let k=0;k<W*H;k++){
+    let x=k%W/1.5,y=Math.floor(k/W)/1.5,h=heights[k],dx=(heights[k+1]??h)-(heights[k-1]??h),dy=(heights[k+W]??h)-(heights[k-W]??h)
+    const wet=h<0, basalt=unit((118-y+12*Math.sin(x/37)+noise(x/25,y/25)*30)/30)*unit((475-x+noise(x/37,y/37)*48)/115)
+    const bank=wet?sea:woods
+    const t=wet?unit(-h/118)*4.999:unit(h<24?h/72:.333+(h-24)/160)*6.999
+    const n=Math.floor(t)
+    const grain=noise(x*2,y*2), stands=noise(x/4,y/4)
+    let light=1+grain*.075
+    if(wet){
+      light+=.05*noise(x/23,y/2)
+      if(Math.abs((h+7)%19)<.72)light*=1.085
+      if(h> -1.75)light*=1.17
+    }else{
+      light+=Math.max(-.31,Math.min(.28,(dx+dy)*.092))+stands*.12
+      if(h>25&&Math.abs(h%16)<1.1)light*=.86
+    }
+    for(let c=0;c<3;c++){
+      let v=(1-t+n)*bank[n][c]+(t-n)*bank[n+1][c]
+      if(!wet){
+        if(h<7)v=[252,229,168][c]-h*2
+        if(bay&&h<16){
+          const mud=unit((185-Math.hypot(x-609,y-413)*2+stands*27)/44)*unit((16-h)/8)
+          v=v*(1-mud)+[165,145,101][c]*(1+stands*.14)*mud
+        }
+        if(basalt>0)v=v*(1-basalt)+(rock[n][c]*(1-t+n)+rock[n+1][c]*(t-n))*basalt
+      }
+      pixels.data[k*4+c]=v*light
+    }
+    pixels.data[k*4+3]=255
+  }
+  ctx.putImageData(pixels,0,0)
+  ctx.save();ctx.scale(1.5,1.5)
+  let seed=12
+  function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+  function fleck(x,y,a,b,r,color){
+    ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,a,b,r,0,Math.PI*2);ctx.fill()
+  }
+  for(let i=0;i<17000;i++){
+    let x=rand()*1000,y=rand()*562,h=heights[Math.floor(y*1.5)*W+Math.floor(x*1.5)]
+    if((y>110||x>420)&&h>11&&h<35&&noise(x/41,y/42)>.06){
+      let r=1.4+rand()*3.7
+      fleck(x+1.5,y+2,r,r*.9,0,'#143b3366')
+      fleck(x,y,r,r*.94,0,h<16?'#8e9d4c':'#436f4f')
+      fleck(x-1,y-1,r*.72,r*.46,-.6,'#c6cf7159')
+    }
+    if(h< -21&&h> -54&&x<282&&noise(x/33,y/36)>.19)
+      fleck(x,y,1+rand(),3+rand()*3,.55,'#103f4580')
+  }
+  ctx.restore()
+  maps[mode]=ctx.getImageData(0,0,W,H)
+}
+const notes={
+  delta:'Concept · Sediment builds new ground beyond the headland. Follow a raised bank towards the coast. It can end between two channels within sight of the surf.',
+  bay:'Concept · The Ocean fills the old valley. The sheltered cove below the black point offers a route to the shelf. The cliffs above it are impassable.',
+  bar:'Concept · Sand carried along the coast shelters the lagoon. The river turns behind the spit and leaves through a narrow gap to the south.',
+  field:'In game · Red Desert, Balanced seed 2026, build 97b91d91. Plate I.42 shows an existing narrow beach below the cliffs at a different site. The three river mouths are proposals.'
+}
+function show(mode){
+  document.querySelector('main').dataset.view=mode
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+  if(mode!=='field')draw(mode)
+  document.querySelector('p').textContent=notes[mode]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.mode))
+show('delta')
+</script>
+</html>

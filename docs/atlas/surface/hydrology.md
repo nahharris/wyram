@@ -125,14 +125,48 @@ Initial dimensions in blocks. Span follows the longest axis. Ranges overlap and 
 
 [**Open plate III.5 · Ancient ice, cold spell, thaw and open lake**](plates/where-the-ice-ended.html)
 
-*Concept section · Ice and snowmelt under review.* Above the western brook, a dwarf climbs a ridge of stones carrying rock from the high peaks. The ridge is a moraine. In the first view, the ice that brought the stones still fills the valley. By the present day, the glacier has retreated uphill. A lake occupies the hollow behind the ridge and spills through a notch.
+*Concept section · Agreed design for ice and snowmelt.* Above the western brook, a dwarf climbs a ridge of stones carrying rock from the high peaks. The ridge is a moraine. In the first view, the ice that brought the stones still fills the valley. By the present day, the glacier has retreated uphill. A lake occupies the hollow behind the ridge and spills through a notch.
 
 Compare the three present-day views. Follow the ash band through the glacier and the water running from its foot. Both stay in place while the cover on the lake changes. The proposed ice crossing runs across the valley, towards the reader. A dwarf can always take the longer path along the gravel. The cold spell and thaw are weather within one climate.
 
 The [Icefields study](../../game-design/icefields.md) explores the texture of the ice. For snow on a real mountain pass, see [the four in-game captures](atmosphere.md#snow-on-the-dark-ledge). The lake and its changing cover are design illustrations.
 
+### What the glacier leaves behind
+
+Build glaciers where the climate of a geological age supports them. Advance and retreat belong to world creation. Today the glacier stays in place and a dwarf can quarry it. A tongue must lead back to its source uphill. A hanging glacier ends at a cliff, a cirque glacier fills a mountain bowl, a piedmont glacier spreads out of a valley and a tidewater glacier reaches the Ocean.
+
+Initial dimensions in blocks. Measure a tongue along its course and a cap or sheet across its extent.
+
+| Formation | Length or extent | Maximum thickness |
+| --- | ---: | ---: |
+| Small mountain glacier | 50–300 | 10–40 |
+| Valley glacier | 300–2,000 | 30–150 |
+| Great glacier | 1,500–5,000 | 80–300 |
+| Ice cap | 500–4,000 | 50–250 |
+| Continental ice sheet | 3,000–12,000 | 100–500 |
+
+Wind exposes blue ice lanes between rough snow shoulders. Crevasses, ice caves and buried valleys can lead to streams under the ice, warm openings and occasional passages to the Underworld. Follow ash bands, bubble ice and boulders carried from distant ranges. Even a warm region can retain U-shaped valleys, deep lake chains, hanging waterfalls, polished rock, abandoned channels and fjords. Keep the evidence tied to the age that left it.
+
+**Two kinds of meltwater.** Ordinary sources supply enduring streams from snowfields and glaciers. Weather snow thaws locally into damp ground, brief puddles or drips. Count the stored snow once. Thaw creates no permanent source and changes neither natural discharge nor lake level. Protect snow placed by dwarves, permanent ice and ice used in construction.
+
+**Where the ice forms.** Puddles freeze readily. Exposed still water can freeze across a pond, between wetland plants and from sheltered lake shores outwards. Slow river margins, waterfall edges and exceptionally cold Ocean shores can ice over. Leave deeper water, active flow, working mill channels and hot springs open. Preserve the source beneath the cover. Glaze and icicles from freezing rain and spray are visual details, with no additional slipping, impact damage or structural rules.
+
+**Crossing the lake.** Forming ice is translucent and cannot bear a dwarf. Solid cover is continuous, walkable and slippery. Dark edges, visible cracks and sound warn of thaw before the crossing disappears. Start playtests with 2–5 real minutes of sustained cold to form a crossing and at least 30 seconds of warning before it fails. Use these three states without simulating load or thickness. Local weather and daylight drive the changes. There is no annual cycle.
+
+## Three mouths of the western river
+
+[**Open plate III.6 · Delta, estuary, lagoon and field comparison**](plates/three-mouths.html)
+
+*Design study.* Follow the [western river](#two-sides-of-a-divide) west from the ford. Keep the basalt point to the north in sight. Compare three possible histories of the last bend. These are alternatives at world creation. Plate III.1 uses the delta.
+
+1. **The delta.** Sediment has built low land out into the shallows. Walk towards the sea between a living channel and the old bend. The firmest ridge may still leave a swim to the next island.
+2. **The drowned valley.** The Ocean reaches far up the river. The headland ends in a drop. Turn south to the cove and look back from the shelf for the gap in the rock.
+3. **The lagoon.** A spit shelters quiet water behind the surf. Follow its crest south and the river appears again at the narrow inlet. The sheltered and exposed shores are only a short walk apart.
+
+**Field comparison.** The fourth view revisits [the Red Desert beach](field-views.md#red-desert--bands-above-the-beach) at another site in an earlier geology build. It shows how little room a cliff can leave for a path. For an actual measured journey from shell sand into kelp, see [the heath crossing](crossings.md#two-turns-from-the-heath).
+
 ## What the game provides
 
 [Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
 
-The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.
+The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover coasts, composition, player works and the traces of ancient drainage in habitats and journeys.

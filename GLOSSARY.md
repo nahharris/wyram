@@ -71,6 +71,9 @@ Ground shaped by shallow water or persistent saturation. A wetland can occupy a 
 **Oasis**:
 A pocket of life sustained by local water or warmth in otherwise inhospitable country. A spring grove in a desert and a thermal pool in frozen ground are both oases.
 
+**Moraine**:
+Rock and sediment carried and deposited by glacial ice. A ridge of this material can mark a former edge of the glacier long after the ice has gone.
+
 **Aquifer**:
 A body of rock or loose sediment that holds and transmits groundwater through pores, fractures or passages. Several aquifers can lie at different heights in one mountain.
 

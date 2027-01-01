@@ -40,11 +40,11 @@ A place keeps its regional climate through play. Days, nights and passing weathe
 
 **Agreed · [Temperature belongs to the world](../../adr/0018-temperature-belongs-to-the-world.md).** Broad warm and cold belts recur at irregular intervals. Their general direction can be learned over several continents. Elevation cools summits. A nearby ocean moderates the difference between day and night. Sunlit slopes, shade under a low island and the heat of springs, volcanic ground, exposed magma or a large Underworld opening can all change local conditions.
 
-Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. [Weather snow settles and thaws](../../superpowers/plans/2027-01-01-surface-atmosphere.md). Freezing exposed water is [under review in Chapter III](hydrology.md#where-the-ice-ended).
+Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. [Weather snow settles and thaws](../../superpowers/plans/2027-01-01-surface-atmosphere.md). [Chapter III](hydrology.md#where-the-ice-ended) sets out the agreed design for freezing exposed water.
 
 **Falling and settling.** Let the air decide what falls and the ground decide what stays. The first flakes could vanish on warm sandstone. A shaded ledge cold enough to hold snow could turn white during the same shower. Let warmth remove weather-laid snow gradually. Preserve snow placed by a dwarf and the enduring ice of the Icefields.
 
-**Study · Ice.** Start with the exposed surface of still fresh water after sustained cold. Leave deeper water liquid and flowing channels open. A pool beside a mill could freeze while the wheel turns. The earlier [changing world study](../../game-design/mechanics/changing-world.md) assumed that water never freezes. Review flowing water, salinity, ice strength and machinery with Chapter III.
+**Agreed design · Ice.** After sustained cold a pool beside a mill can carry a dwarf across while the wheel keeps turning. The [ice crossing](hydrology.md#what-the-glacier-leaves-behind) gives visible and audible warning before it thaws. Flowing channels and the water beneath the cover remain liquid.
 
 ## When the wind turns
 
