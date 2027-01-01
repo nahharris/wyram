@@ -151,7 +151,7 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
-        if let Some(([low, high], water)) = column.tidal_water() {
+        if let Some(([low, high], water)) = column.tidal_water(self) {
             blocks.change(low, high, |_, _| water);
         }
         let near = self.cover_depth().max(i32::from(self.has_trails()));

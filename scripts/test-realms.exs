@@ -31,11 +31,41 @@ for {z, profile, base, top} <- [{-1238, :riverlands, 33, 35}, {-1130, :woodland,
   end
 
   limestone = World.get_block(3743, top, z)
-  {:ok, _} = World.set_block(3743, top, z, 0)
+  feet = [3743.5, top + 1.0, z + 1.5]
+
+  player =
+    Map.merge(Characters.snapshot(), %{
+      id: "player",
+      x: hd(feet),
+      y: top + 2.2,
+      z: List.last(feet),
+      feet: feet,
+      velocity: [0.0, 0.0, 0.0]
+    })
+
+  {:ok, _} = Wyram.Engine.PlayerEdit.request({3743, top, z}, 0, [player])
   0 = World.get_block(3743, top, z)
-  {:ok, _} = World.set_block(3743, top, z, limestone)
+  {:ok, _} = Wyram.Engine.PlayerEdit.request({3743, top, z}, limestone, [player])
   ^limestone = World.get_block(3743, top, z)
 end
+
+# Follow the measured descent with the game's walking and collision rules.
+alias Wyram.Character.{Input, State, Step}
+[dwarf | _] = PluginManager.character_definitions()
+start = State.new(%{dwarf | position: {3743.5, 36.0, -1237.5}})
+walk = %{Input.idle() | forward: 1.0, yaw: :math.pi()}
+
+finish =
+  Enum.reduce_while(1..500, start, fn _, body ->
+    {:ok, %{"player" => next}} = Step.advance([{"player", body, walk}], &Collision.sweep/1)
+    false = next.unavailable
+    :walk = next.mode
+    if elem(next.position, 2) >= -1206.5, do: {:halt, next}, else: {:cont, next}
+  end)
+
+IO.inspect(finish.position, label: "Rift walk")
+{_, fy, fz} = finish.position
+true = fz >= -1206.5 and fy < 25.0
 
 for z <- -1210..-1130 do
   true = World.get_block(3840, 42, z) == blocks["wyram:sandstone"]
@@ -82,6 +112,9 @@ placeable = PluginManager.placeable()
 icons = PluginManager.block_icons()
 rocks = PluginManager.worldgen().geology
 145 = length(Enum.uniq(rocks))
+# Check the boundaries of the palette sections used by the native and Wasm readers.
+~w(granite sandstone white_quartzite rock_salt malachite clear_quartz slate_chips granite_gravel veiled_granite sky_slate) =
+  for i <- [0, 33, 64, 88, 94, 102, 119, 127, 133, 144], do: Enum.at(rocks, i).local_id
 
 for ref <- rocks do
   name = Ref.canonical_id(ref)

@@ -104,6 +104,7 @@ pub struct SettingsWire {
     relief: i32,
     #[serde(default)]
     rift_spread: i32,
+    #[serde(default)]
     geology: Vec<u16>,
     blend: f64,
     borders: Option<FieldWire>,

@@ -24,6 +24,7 @@ false = File.exists?(Path.join(Paths.data_dir(), "control.json"))
 {:error, :out_of_world} = World.set_block(0, low - 1, 0, stone)
 :ok = World.save()
 Code.require_file("test-realms.exs", __DIR__)
+Code.require_file("survey-geology.exs", __DIR__)
 
 # The release has no model validation switch. Check the loaded production catalog
 # against the same models and poses that the native client tests import.

@@ -92,11 +92,14 @@ impl Column {
             .find(|[low, high]| (*low..=*high).contains(&y))
             .copied()
     }
-    fn tidal_water(&self) -> Option<([i32; 2], u16)> {
-        let water = self.sea?;
+    fn tidal_water(&self, g: &Generator) -> Option<([i32; 2], u16)> {
+        let water = g.settings.biomes[self.land].water;
         let h = self.profile.as_ref()?.hollow?;
-        (h.origin == geology::Origin::Surf && self.openings.contains(&h.interval))
-            .then_some((h.interval, water))
+        let [lo, hi] = h.interval;
+        (h.origin == geology::Origin::Surf
+            && self.openings.contains(&h.interval)
+            && lo <= g.settings.sea_level)
+            .then_some(([lo, hi.min(g.settings.sea_level)], water))
     }
     /// Whether a height carries the floor of an opening, which carvers must not take away.
     fn is_floor(&self, y: i32) -> bool {
@@ -494,7 +497,7 @@ impl Generator {
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
             Some((_, Some(top))) if self.opened(p, top, column) => column
-                .tidal_water()
+                .tidal_water(self)
                 .filter(|([a, b], _)| (*a..=*b).contains(&p[1]))
                 .map_or(0, |(_, water)| water),
             Some((id, Some(_))) => self.covered(p, id, column),
@@ -568,7 +571,9 @@ impl Generator {
         let mut roof = roof;
         if let Some(profile) = &column.profile {
             bands = &profile.bands;
-            roof = self.bounds().0;
+            if column.underworld.is_some() {
+                roof = self.bounds().0;
+            }
             if let Some(soil) = profile.soil {
                 floor.soil = soil;
             }

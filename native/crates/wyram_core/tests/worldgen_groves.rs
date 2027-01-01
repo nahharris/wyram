@@ -762,3 +762,46 @@ fn geology_materials_span_the_sea_and_the_deep_rock() {
         }
     }
 }
+
+#[test]
+fn geology_placer_grains_are_recoverable_below_river_soil() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut found = std::collections::BTreeSet::new();
+    for z in (-2800..2600).step_by(17) {
+        for x in (-3200..3200).step_by(19) {
+            let c = g.column(x, z);
+            if g.settings().biomes[c.land]
+                .grove
+                .as_ref()
+                .is_none_or(|v| v.profile != 4)
+            {
+                continue;
+            }
+            for y in c.height - 15..=c.height - 10 {
+                let b = g.voxel([x, y, z]);
+                if [1000, 1001].contains(&b) {
+                    found.insert(b);
+                }
+            }
+            if found.len() == 2 {
+                return;
+            }
+        }
+    }
+    panic!("missing river silver or gold, found {found:?}");
+}
+
+#[test]
+fn geology_keeps_a_solid_bottom_without_an_underworld() {
+    let mut s = geology();
+    s.biomes.retain(|b| b.realm != Realm::Underworld);
+    let g = Generator::new(2026, s).unwrap();
+    let y = g.bounds().0;
+    let bottom = g.voxel([0, y, 0]);
+    assert_ne!(bottom, 0);
+    let chunk = g.chunk([0, y / 16, 0]).unwrap();
+    assert_eq!(&chunk[..2], bottom.to_le_bytes());
+    let tile = g.distant_tile(1, [0, 0], &[]).unwrap();
+    let tile = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+    assert_eq!(tile.column(0, 0)[0].1, bottom);
+}

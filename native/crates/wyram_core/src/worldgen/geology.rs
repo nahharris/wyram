@@ -29,6 +29,7 @@ fn district(v: i32) -> i32 {
 }
 
 struct Margin {
+    positions: [[i32; 3]; 5],
     join: f64,
     old: f64,
     shortening: f64,
@@ -42,18 +43,22 @@ fn margin(seed: u64, x: i32, z: i32) -> Margin {
     let mut right = 0.;
     let mut old = 0.;
     let mut slip = 0.;
-    for age in 2..=4 {
+    let mut positions = [[0; 3]; 5];
+    for (epoch, position) in positions.iter_mut().enumerate().skip(2) {
+        let age = epoch as i32;
         let motion = |i| hash(seed, i, age, z);
         let a = motion(x);
         let b = motion(x + 1);
         left += (a % 801) as f64 - 400.;
         right += (b % 801) as f64 - 400.;
         slip += ((a >> 16) % 401) as f64 - ((b >> 16) % 401) as f64;
+        *position = [left as i32, right as i32, slip as i32];
         if age == 2 {
             old = (left + right) * 0.5;
         }
     }
     Margin {
+        positions,
         join: (left + right) * 0.5,
         old,
         shortening: left - right,
@@ -142,6 +147,52 @@ fn variety(host: usize, key: u64) -> usize {
     START[host] + (key % (START[host + 1] - START[host]) as u64) as usize
 }
 
+// Look up a point in the coordinate system of the plate at deposition.
+// An old intrusion experiences two more events than a late sediment bed.
+fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
+    let (i, j) = (district(x), district(z));
+    let m = margin(seed, i, j);
+    let horizontal = hash(seed, i, 0x504c4154, j) & 1 == 0;
+    let (u, v) = if horizontal { (x, z) } else { (z, x) };
+    let right = f64::from(offset(u)) >= m.join;
+    let travel = |t: usize| {
+        let [left, east, shear] = m.positions[t];
+        if right { (east, shear) } else { (left, 0) }
+    };
+    let (now, slip) = travel(4);
+    let (then, old) = travel(age);
+    let (u, v) = (u - now + then, v - slip + old);
+    let (x, z) = if horizontal { (u, v) } else { (v, u) };
+    hash(seed, x.div_euclid(1792), 0x424544, z.div_euclid(1792))
+}
+
+// Reconstruct two reaches of an older drainage. Moving one grid cell
+// upstream must strictly increase the former height, including at a divide.
+fn upstream(seed: u64, x: i32, z: i32, wind: bool) -> [i32; 2] {
+    if wind {
+        return [x - 960, z];
+    }
+    let height = |[x, z]: [i32; 2]| hash(seed, x, 0x444956, z);
+    let mut p = [x.div_euclid(480), z.div_euclid(480)];
+    for _ in 0..2 {
+        let [a, b] = p;
+        let n = [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]]
+            .into_iter()
+            .max_by_key(|&q| height(q))
+            .unwrap();
+        if height(n) <= height(p) {
+            break;
+        }
+        p = n;
+    }
+    p.map(|v| v * 480 + 240)
+}
+
+const SOILS: usize = 119;
+const ALTERED: usize = 133;
+const METALS: usize = 94;
+const CRYSTALS: usize = 102;
+
 // A basin keeps its source even when the receiving bank changes family.
 // Bed heights follow a tilted datum rather than following the modern surface.
 pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profile> {
@@ -154,14 +205,14 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let sea = g.settings.sea_level;
     let top = c.height;
     let low = g.bounds().0;
-    let basin = |x: i32, z: i32| hash(g.seed, x.div_euclid(1792), 0x424544, z.div_euclid(1792));
-    let key = basin(x, z);
+    let key = source_key(g.seed, x, z, 1);
+    let sediment = source_key(g.seed, x, z, 3);
     let site = hash(g.seed, x.div_euclid(153), 0x534f49, z.div_euclid(153));
     let fold = ((x + z / 3 + (key % 600) as i32).rem_euclid(840) - 420).abs() / 13;
     let datum = sea + fold - 17;
     let host = |index: usize, k: u64| at(variety(index, k));
     let lava = (key % 12) as usize;
-    let mud = 12 + ((key >> 10) % 10) as usize;
+    let mud = 12 + ((sediment >> 10) % 10) as usize;
     let root = 22 + ((key >> 18) % 8) as usize;
     let parent = if matches!(lava, 0 | 9 | 10) { 0 } else { 1 };
     let family = land.grove.as_ref().map(|v| v.profile);
@@ -172,7 +223,7 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     } else {
         parent
     };
-    let altered = 133 + 3 * alteration;
+    let altered = ALTERED + 3 * alteration;
     let distance = ((x + z / 3).rem_euclid(487) - 243).abs();
     let lifted = at(altered + if distance < 70 { 2 } else { 1 });
     let roof = c.underworld.map_or(low, |(roof, _)| roof);
@@ -209,7 +260,7 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     };
     start(roof + 1, host(root, key >> 28));
     start(datum - 76, host(lava, key >> 32));
-    start(datum - 31, host(mud, key >> 36));
+    start(datum - 31, host(mud, sediment >> 36));
     start(
         datum + 19,
         host(12 + ((key >> 26) % 10) as usize, key >> 40),
@@ -249,23 +300,12 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
         let y = (datum - 18).min(top - 7);
         lens(&mut bands, y, y + 2 + (site % 4) as i32, at(deposit));
     }
-    minerals(g, &mut bands, [x, top, z], datum, key, carbonate, river);
+
     // Rock carried by water, ice or wind remains sorted by source and reach.
     // Trace the last influx back through two saved stages of the old
     // valley. The bar can outlive the ridge upstream of it.
-    let divide = x.div_euclid(2048) * 2048;
-    let uphill = if x - divide < 1024 { -1 } else { 1 };
-    let source_x = if wet < 0.32 {
-        x - 960
-    } else {
-        x + uphill * 480
-    };
-    let intermediate = basin(source_x, z);
-    let source = if river && intermediate & 1 == 0 {
-        basin(source_x + uphill * 480, z - 320)
-    } else {
-        intermediate
-    };
+    let [sx, sz] = upstream(g.seed, x, z, wet < 0.32 && !river && !cold);
+    let source = source_key(g.seed, sx, sz, if cold { 1 } else { 3 });
     let transport = if cold {
         130
     } else if river {
@@ -296,8 +336,25 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     } else {
         1
     };
-    let depth = [1, 6, 8, 11, 9, 4, 5, 7][profile] + (site % 3) as i32;
-    let soil = at(119 + profile);
+    let salinity = if salt {
+        1.
+    } else if top <= sea + 5 {
+        0.65
+    } else {
+        0.
+    };
+    let organic = wet * (1. - salinity) * if cold || hot { 0.3 } else { 1. };
+    let fine = matches!(mud, 14 | 17 | 18) || transport == 131;
+    let retention = if fine {
+        1.
+    } else if carbonate {
+        0.45
+    } else {
+        0.15
+    };
+    let depth =
+        [1, 6, 8, 11, 9, 4, 5, 7][profile] + ((organic + retention * wet) * 1.5).round() as i32;
+    let soil = at(SOILS + profile);
     let patch = hash(site, x.div_euclid(12), 0, z.div_euclid(12));
     let surface = if c.sea.is_some() || c.exposed || !patch.is_multiple_of(3) {
         None
@@ -328,13 +385,19 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
                 &mut bands,
                 top - depth - sorted - 1,
                 top - depth - sorted,
-                host(carried, source >> 36),
+                host(carried, source >> if cold { 32 } else { 36 }),
             );
         }
         if !c.exposed && c.sea.is_none() {
             lens(&mut bands, top - depth, top - 3, soil);
         }
     }
+    let gravel = if river && c.strata.is_none() && patch % 4 != 1 {
+        Some(top - depth - 1)
+    } else {
+        None
+    };
+    let pocket = minerals(g, &mut bands, [x, top, z], datum, key, carbonate, gravel);
     // The rift has its own known sequence. Only the actual bed intervals
     // replace the regional stack, never the enclosing host.
     if let Some(rift) = &c.strata {
@@ -353,7 +416,12 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
         };
         lens(&mut bands, datum - 72, datum - 69, transformed);
     }
-    let hollow = hollow(g, c, x, z);
+    if site.is_multiple_of(19) && roof > low + 32 {
+        let y = roof - 24 - fold;
+        lens(&mut bands, y - 4, y, at([0, 5, 38, 72][alteration]));
+        lens(&mut bands, y, y + 2, at(altered));
+    }
+    let hollow = hollow(g, c, x, z).or(pocket);
     if let Some(Hollow {
         origin: Origin::Spring,
         interval: [floor, _],
@@ -364,7 +432,7 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
             &mut bands,
             floor - 1,
             floor,
-            at(102 + ((site >> 26) % 17) as usize),
+            at(CRYSTALS + ((site >> 26) % 17) as usize),
         );
     }
     Some(Profile {
@@ -384,8 +452,8 @@ fn minerals(
     datum: i32,
     key: u64,
     carbonate: bool,
-    river: bool,
-) {
+    gravel: Option<i32>,
+) -> Option<Hollow> {
     let k = hash(g.seed, x.div_euclid(96), 0x4f5245, z.div_euclid(96));
     let dx = x.rem_euclid(96) - 36 - (k % 24) as i32;
     let dz = z.rem_euclid(96) - 36 - ((k >> 8) % 24) as i32;
@@ -393,10 +461,10 @@ fn minerals(
     let rich = (key >> 12).is_multiple_of(4);
     let reach = if rich { 32 } else { 16 };
     if r > reach * reach {
-        return;
+        return None;
     }
     let grain = hash(k, x, 0, z);
-    let ores = &g.settings.geology[94..102];
+    let ores = &g.settings.geology[METALS..CRYSTALS];
     let ore = ores[((if rich { key } else { k } >> 29) % 8) as usize];
     let y = datum - 35 - ((k >> 23) % 95) as i32;
     let (base, size, block) = match (k >> 17) % 6 {
@@ -406,11 +474,22 @@ fn minerals(
         3 if carbonate && r < 120 + (grain % 50) as i32 => {
             (datum - 27, 4, ores[4 + (grain % 2) as usize])
         }
-        4 if river && grain.is_multiple_of(4) => (top - 6, 1, ores[6 + (grain % 2) as usize]),
-        5 if r < 65 => (y, 2, g.settings.geology[102 + ((k >> 36) % 17) as usize]),
-        _ => return,
+        4 if grain.is_multiple_of(4) => (gravel?, 1, ores[6 + ((grain >> 2) % 2) as usize]),
+        5 if r < 65 && y + 12 < top && y > g.bounds().0 + 1 => {
+            let gem = g.settings.geology[CRYSTALS + ((k >> 36) % 17) as usize];
+            let bottom = y + (grain % 3) as i32;
+            let ceiling = y + 8 - r / 12;
+            lens(bands, bottom - 2, bottom, gem);
+            lens(bands, ceiling + 1, ceiling + 2, gem);
+            return Some(Hollow {
+                interval: [bottom, ceiling],
+                origin: Origin::Growth,
+            });
+        }
+        _ => return None,
     };
     lens(bands, base, base + size, block);
+    None
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -423,6 +502,7 @@ pub(super) enum Origin {
     Surf,
     Melt,
     Spring,
+    Growth,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -452,7 +532,7 @@ pub(super) fn hollow(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Hollow
         Some(7 | 8 | 18) => Melt,
         Some(14 | 15) => Collapse,
         _ if c.strata.is_some() => Fault,
-        _ if k % 7 == 0 => Spring,
+        _ if k.is_multiple_of(7) => Spring,
         _ => Ledge,
     };
     let line = (b - (a.abs() - 42) / 5).abs();
@@ -470,6 +550,7 @@ pub(super) fn hollow(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Hollow
         Surf => (9, base - 7, 11 - line / 2),
         Melt => (10, base + 35 + a / 3, 15 - line),
         Spring => (7, base + 7, 9 - line),
+        Growth => unreachable!("crystal cavities originate at mineral lenses"),
     };
     if line >= width || height <= 0 || (origin == Collapse && chip == 3 && line > 3) {
         return None;

@@ -58,7 +58,22 @@ plain = fn id ->
   Enum.find(-63..62, fn cy -> World.get_chunk(512, cy, -512).data == <<id::little-16>> end)
 end
 
-{rock, sky} = {plain.(PluginManager.blocks()["wyram:cream_gneiss"]) * 16, plain.(0) * 16}
+# Use an actual plain chunk of geological rock, below every possible sea floor.
+natural =
+  MapSet.new(
+    Enum.take(config.geology, 88),
+    &Map.fetch!(PluginManager.blocks(), Wyram.Block.Ref.canonical_id(&1))
+  )
+
+{rock, host} =
+  Enum.find_value(-63..-24, fn cy ->
+    case World.get_chunk(512, cy, -512).data do
+      <<id::little-16>> -> if MapSet.member?(natural, id), do: {cy * 16, id}
+      _ -> nil
+    end
+  end)
+
+sky = plain.(0) * 16
 {lowest, highest} = context.bounds
 {:ok, 1} = World.set_block(px, rock, pz, 0)
 {:ok, 1} = World.set_block(px, sky, pz, stone)
@@ -69,7 +84,7 @@ true = World.get_block(px, lowest, pz) == dark_rock
 owner = World.region_pid(512, -512)
 :ok = DynamicSupervisor.terminate_child(Wyram.Engine.RegionSupervisor, owner)
 true = World.get_block(px, rock, pz) == 0
-true = World.get_block(px + 1, rock, pz) == PluginManager.blocks()["wyram:cream_gneiss"]
+true = World.get_block(px + 1, rock, pz) == host
 true = World.get_block(px, sky, pz) == stone
 true = World.get_block(px + 1, sky, pz) == 0
 true = World.get_block(px, lowest, pz) == 0
