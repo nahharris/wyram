@@ -87,12 +87,27 @@ Both illustrations reuse the [sampled section](#one-ridge-three-skies) from plat
 
 **In the game.** The [terrain generator](../../../native/crates/wyram_core/src/worldgen/mod.rs) derives a humidity value from a seeded field with a coastal adjustment. The weather system draws from biome settings. The map proposes how moisture could travel between those places.
 
-**Proposed.** Track how much water vapour the air carries separately from how close it is to saturation at its current temperature. Air can cool into fog without gaining any water. A warm afternoon can clear the fog without a change of wind.
+**Agreed.** Distinguish how much water vapour the air carries from how close it is to saturation at its current temperature. Air can cool into fog without gaining any water. A warm afternoon can clear the fog without a change of wind.
 
 - Let the wind's path over open water and the temperature of that water matter. A warm offshore current can supply a wet onshore flow. A cold current can favour fog along a coast that rarely sees rain. Use broad, persistent sea temperatures for the first study.
-- Allow lakes, marshes, wet ground and forests to return moisture locally. Follow the prevailing winds to place enduring wet and dry country. Follow today's winds to decide where the next shower falls.
+- Let air shed some of its water on the climb. Repeated crossings leave a rain shadow. Follow the prevailing winds to place enduring wet and dry country. Follow today's winds to decide where the next shower falls.
+- Allow lakes, marshes, wet ground and forests to return moisture locally. Fog, dew and the water they leave on leaves and stone can sustain a habitat through long spells without rain.
 - Let [Cloud Forests](../../game-design/cloud-forests.md) collect fog on foliage. A low island might intercept cloud too, leaving a drip line below one rim and a dry recess beneath its centre. Count intercepted water only once.
 - Keep salt spray close to breaking water and exposed headlands. A fresh shower carried inland from the sea should leave no salt crust. This distinction needs no second seawater block.
+
+### How far back must we follow the wind?
+
+**Agreed.** [Weather travels across biomes](../../adr/0009-weather-travels-across-biomes.md) without simulating air masses in real time. The cost of looking west from the marble stop must stay bounded even if the nearest sea is thousands of blocks away.
+
+**Proposed method.** At generation, sample the broad geography on a coarse grid. For a small set of wind directions, record the influence of open water, warm or cold currents and intervening ridges. Use a fixed number of samples at increasing distances from each point. Read terrain fields directly, without generating distant chunks. Blend across grid points and directions so a turning wind carries moisture smoothly over a regional boundary.
+
+At play time, locate a front from its seed, path and the world clock. Combine it with the stored exposure, elevation and local temperature. Add moisture from a lake or forest once those features exist. Keep the initial climate independent of the forest it will help place. A coarse grid around the viewer can update at a low rate while the client blends between samples. The method approximates moisture transport. Hydrology still needs a separate account of the water that reaches the ground.
+
+**Field test.** Watch the western bank from the ridge. Approach it, return after an absence and compare with a second observer at the same time. Its position should agree from either side, even across a chunk seam. Measure the work for a coastal and a deep inland query. Neither should grow with elapsed time away. Changes to snow or ice in active terrain follow their own rules.
+
+## Looking through the pass
+
+In the [four game views and proposed study](visibility.md), watch the green ridge, the snow line and the island overhead. Can a dwarf see a clear summit across a valley full of fog?
 
 ## The older landscape
 
@@ -104,4 +119,4 @@ Both illustrations reuse the [sampled section](#one-ridge-three-skies) from plat
 
 For [hydrology](https://github.com/nahharris/wyram/issues/412), distinguish rain reaching the ground, water held as snow, moisture collected from fog and water returned to the air. Follow the west slope and the sheltered hollow separately. For ecology, keep the long pattern of heat and available moisture distinct from a single hard winter.
 
-**Still open.** Review moisture transport and ocean influence. Then settle front timing, cloud layers and visibility, seasonal swings, extremes and magical weather. Return to this section for dwarf-eye studies and in-game views. The exact shelter and sight lines need a field visit.
+**Still open.** Review clouds, fog, visibility and light. Then settle front timing, seasonal swings, extremes and magical weather. Return on foot to check the shelter and sight lines along the trail.

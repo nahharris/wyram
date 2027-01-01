@@ -80,6 +80,12 @@ The long pattern of heat, moisture and wind in a place. A snowy morning in the R
 **Prevailing wind**:
 The direction from which the wind most often comes in a region. Bent crowns and drifts can record it even as today's wind turns.
 
+**Relative humidity**:
+How close the air is to saturation at its current temperature. Air can reach saturation as it cools overnight without taking on more water vapour.
+
+**Rain shadow**:
+A region that receives less precipitation because air arriving over a divide has already shed much of its moisture. A storm from the other side may still soak it.
+
 **Weather front**:
 A moving boundary between bodies of air. A front can bring rain to a valley and snow to a ridge on the same journey.
 

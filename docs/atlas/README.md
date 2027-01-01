@@ -84,6 +84,10 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.4 | [High Ranges · A front from the west](surface/plates/wind-west.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
 | II.5 | [High Ranges · A front from the east](surface/plates/wind-east.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
 | II.6 | [High Ranges · Two shores, two sources of water](surface/plates/two-shores.svg) | [Measured relief, proposed moisture paths](surface/atmosphere.md#two-shores-two-sources-of-water), 1 January 2027 |
+| II.7 | [High Ranges · Clear morning](surface/plates/pass-clear.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.8 | [High Ranges · Fog](surface/plates/pass-fog.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.9 | [High Ranges · Storm](surface/plates/pass-storm.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.10 | [High Ranges · Late light](surface/plates/pass-dusk.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
