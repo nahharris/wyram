@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.4 · The island on dry land — The Atlas of Wyram</title>
+<style>
+body{margin:0;font:14px/1.45 var(--font-sans,system-ui);color:var(--foreground,#253e40)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.3px;font-size:11px;text-transform:uppercase;color:var(--muted-foreground,#53655f)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+figure{margin:0;position:relative;border-radius:var(--radius,7px);overflow:hidden}
+canvas{display:block;width:100%}
+svg{position:absolute;inset:0;width:100%}
+text{font:600 21px system-ui;fill:#39372c;paint-order:stroke;stroke:#fff4d8;stroke-width:5px;stroke-linejoin:round}
+.water{font:italic 28px Georgia,serif;letter-spacing:2px;fill:#fff8df;stroke:#145569;stroke-width:3px}
+.ancient,.walk,[data-mode=ancient] .today{display:none}
+[data-mode=ancient] .ancient,[data-mode=walk] .walk{display:inline}
+p{margin:9px 0 0;min-height:3em}
+@media(max-width:520px){text{font-size:25px}button{padding:5px 7px}}
+</style>
+<main data-mode="lake">
+<header><small>III.4　·　Eastern basin</small>
+<nav aria-label="View the basin"><button data-mode="ancient">Ancient sea</button><button data-mode="lake" aria-pressed="true">Salt lake</button><button data-mode="walk">Walk the shore</button></nav></header>
+<figure>
+<canvas width="1500" height="840" role="img" aria-label="Concept map of a closed basin in the rain shadow. The ancient inland sea once surrounded the hill south of the salt lake."></canvas>
+<svg viewBox="0 0 1000 560" aria-hidden="true">
+<defs>
+<path id="trail" d="M125 376Q155 342 192 361T250 406L284 435Q325 459 375 463T473 448L520 453L566 432L607 406"/>
+</defs>
+<g class="walk" fill="none" stroke-linecap="round">
+<use href="#trail" stroke="#ffefc6" stroke-width="8"/>
+<use href="#trail" stroke="#983821" stroke-width="5" stroke-dasharray="10 8"/>
+<g stroke="#fff1d0" stroke-width="3" fill="#a33724"><circle cx="125" cy="376" r="8"/><circle cx="607" cy="406" r="8"/></g>
+</g>
+<text x="102" y="431" text-anchor="middle">Spring oasis</text>
+<g class="today">
+<text x="345" y="162" text-anchor="middle">Reed marsh</text>
+<text x="521" y="304" text-anchor="middle" class="water">Salt lake</text>
+<text x="742" y="345">Salt flats</text>
+<path d="M733 340L693 351" stroke="#5f4630" stroke-width="2"/>
+<text x="613" y="460" text-anchor="middle">Former island</text>
+<text x="294" y="517">Old shoreline</text>
+<path d="M353 494L355 467" stroke="#5f4630" stroke-width="2"/>
+<text x="773" y="171">Ponds</text>
+<path d="M769 173L733 198" stroke="#5f4630" stroke-width="2"/>
+</g>
+<g class="ancient">
+<text x="511" y="281" text-anchor="middle" class="water">Inland sea</text>
+<text x="607" y="405" text-anchor="middle">Island</text>
+</g>
+<text x="30" y="43" style="letter-spacing:3px;font:italic 24px Georgia,serif">Western divide</text>
+<text x="972" y="534" text-anchor="end" style="font-size:15px;letter-spacing:2px">CONCEPT　·　NOT TO SCALE</text>
+<path d="M951 84l9-39 9 39-9-8Z" fill="#253b37"/><text x="960" y="38" text-anchor="middle">N</text>
+</svg>
+</figure>
+<p aria-live="polite"></p>
+</main>
+<script>
+const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d")
+const W=canvas.width,H=canvas.height,land=new Float32Array(W*H);
+const sq=x=>x*x, gaussian=x=>Math.exp(-x*x), unit=x=>Math.max(0,Math.min(x,1));
+function noise(x,y){
+  const ix=Math.floor(x),iy=Math.floor(y);
+  function hash(a,b){let k=Math.imul(a,374761393)+Math.imul(b,668265263);k=Math.imul(k^k>>>13,1274126177);return ((k^k>>>16)>>>0)/4294967296-.5}
+  const smooth=a=>a*a*(3-2*a),u=smooth(x-ix),v=smooth(y-iy);
+  return (hash(ix,iy)*(1-u)+hash(ix+1,iy)*u)*(1-v)+(hash(ix,iy+1)*(1-u)+hash(ix+1,iy+1)*u)*v
+}
+
+// Draw both shorelines from one relief. These levels express different ages.
+function relief(x,y){
+  const rough=noise(x/85,y/85)*.48+noise(x/39,y/39)*.24+noise(x/16,y/16)*.09+noise(x/6,y/6)*.032+noise(x/3,y/3)*.015
+  const r=Math.hypot((x-512)/350,(y-277)/211)
+  const rim=unit((r-.88)*2.7), rise=unit((r-.5)*1.7)
+  const island=.89*gaussian((x-607+.32*(y-397))/47)*gaussian((y-397)/27)
+  const saddle=.49*gaussian((x-118)/64)*gaussian((y-380)/53)
+  return r+.065*Math.sin(x/57+y/81)+rough*(.3+rim)+.49*rim*rise+island*(1+rough)-saddle
+}
+for(let j=0;j<H;j++)for(let i=0;i<W;i++)land[j*W+i]=relief(i/1.5,j/1.5)
+const sand=[[255,249,222],[244,230,196],[235,202,152],[223,173,119],[195,132,86],[158,104,74],[180,142,104],[216,193,165],[252,247,228]]
+const lake=[[23,77,97],[24,105,125],[41,138,148],[89,169,166],[158,211,189]]
+function paint(ancient){
+  const pixels=ctx.createImageData(W,H), level=ancient?1.02:.48
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    let k=j*W+i,h=land[k],dx=land[k+(i<W-1?1:0)]-land[k-(i?1:0)],dy=(land[k+W]??h)-(land[k-W]??h)
+    const wet=h<level, colors=wet?lake:sand
+    const t=wet?unit(1-(level-h)*2.8)*3.999:unit((h-.53)*.56)*7.999,n=Math.floor(t)
+    const contour=Math.abs(h*10-Math.round(h*10))<.016+Math.min(.1,Math.hypot(dx,dy)*3)
+    let light=wet?1+noise(i/40,j/2)*.05:1+Math.max(-.38,Math.min(.32,11*(dx+dy)))+noise(i,j)*.075
+    if(contour)light*=wet?.92:.89
+    if(!ancient && Math.abs(h-1.02)<.012)light*=.68
+    if(Math.abs(h-level)<.009)light*=.71
+    for(let c=0;c<3;c++)pixels.data[4*k+c]=((1-t+n)*colors[n][c]+(t-n)*colors[n+1][c])*light
+    pixels.data[4*k+3]=255
+  }
+  ctx.putImageData(pixels,0,0)
+  ctx.save()
+  ctx.scale(1.5,1.5)
+  ctx.lineCap='round'
+  function stroke(d,w,color){ctx.lineWidth=w;ctx.strokeStyle=color;ctx.stroke(new Path2D(d))}
+  function patch(x,y,a,b,angle,color){
+    ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,a,b,angle,0,Math.PI*2);ctx.fill()
+  }
+  let seed=108
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  function grove(x,y,a,b,angle,count,trees){
+    for(let i=0;i<count;i++){
+      let r=Math.sqrt(rand()),p=rand()*Math.PI*2,u=a*r*Math.cos(p),v=b*r*Math.sin(p)
+      let cx=x+u*Math.cos(angle)-v*Math.sin(angle),cy=y+v*Math.cos(angle)+u*Math.sin(angle)
+      let size=2+rand()*6
+      patch(cx+2,cy+3,size,size*.8,angle,'#534d2d55')
+      patch(cx,cy,size,size*.8,angle,(trees?['#416948','#60804b','#809345','#365d42']:['#9b9f4f','#708648','#abb564','#789348'])[i%4])
+      patch(cx-2,cy-2,size*.45,size*.32,angle,'#f7e88244')
+    }
+  }
+  grove(120,376,45,23,-.45,170,true)
+  patch(118,374,24,12,-.48,'#bdd9a3')
+  patch(118,374,21,10,-.48,'#218b96')
+  patch(110,376,9,3,-.48,'#6fc5bb')
+  const inlet='M141 -9Q142 48 192 52T254 100Q259 132 293 138'+(ancient?'':'T323 168')
+  const east='M935 -9Q908 48 853 55T797 109Q796 139 775 147'
+  stroke(inlet,8,'#a4a765');stroke(inlet,5,'#27677c')
+  stroke(east,4,'#27677c')
+  if(!ancient){
+    grove(345,197,82,37,.56,480,false)
+    grove(307,171,45,18,.33,90,true)
+    grove(730,204,47,30,-.46,165,false)
+    for(const [x,y,a,b] of [[720,197,17,8],[749,207,10,7],[706,219,11,6],[319,212,14,6]]){
+      patch(x,y,a+2,b+2,-.6,'#c1cf89');patch(x,y,a,b,-.6,'#2c7f88')
+    }
+    stroke('M323 168C328 195 367 172 368 202S399 230 423 238',6,'#247685')
+    stroke('M335 183Q336 207 362 219T395 249M357 188Q390 185 408 224',3,'#247685')
+    stroke('M775 147Q753 148 760 171T721 197',4,'#367c84')
+    stroke('M972 415Q917 393 892 397T825 368Q797 354 780 360',3,'#47818b')
+  }
+  ctx.restore()
+}
+const notes={
+  ancient:'An earlier wet age. A rocky island rises above the inland sea. The western divide still separates this water from the Ocean.',
+  lake:'Today the river spreads through reeds. Ponds survive along a second inlet. The dark contour beyond the flats traces the former shore.',
+  walk:'Start at the spring and follow the old beach to the foot of the island. Look back across dry ground for the matching ledge on the far slope.'
+}
+function show(mode){
+  document.querySelector('main').dataset.mode=mode
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+  paint(mode==='ancient')
+  document.querySelector('p').textContent=notes[mode]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.mode))
+show('lake')
+</script>
+</html>

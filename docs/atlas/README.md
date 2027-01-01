@@ -101,6 +101,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | III.1 | [Two sides of a divide](surface/plates/two-catchments.html) | [Interactive concept map](surface/hydrology.md#two-sides-of-a-divide), 1 January 2027 |
 | III.2 | [Beneath the high path](surface/plates/beneath-the-high-path.html) | [Interactive concept section](surface/hydrology.md#beneath-the-high-path), 1 January 2027 |
 | III.3 | [Reading a riverbank](surface/plates/reading-a-riverbank.html) | [Dwarf-eye field study](surface/hydrology.md#reading-a-riverbank) using I.2 and I.25, 1 January 2027 |
+| III.4 | [The island on dry land](surface/plates/island-on-dry-land.html) | [Interactive basin study](surface/hydrology.md#the-island-on-dry-land), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

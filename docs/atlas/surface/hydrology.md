@@ -70,10 +70,34 @@ See [caves and crossings](caves.md) for the protected dry routes and [deposits](
 
 [**Open plate III.3 · The red plateau and the birch bank**](plates/reading-a-riverbank.html)
 
-*Design study · River courses and sediment.* Select the numbered stops on two earlier concept paintings, [The river that cut through a giant](geology.md#the-river-that-cut-through-a-giant) and [Two Riverbeds](soils.md#two-riverbeds). At the ford, trace a route all the way to the far shore. At the cut bank, compare the stones at your feet with the cobbles high in the wall. These are separate places. Their rivers need not share a source.
+*Agreed design · River courses and sediment.* Select the numbered stops on two earlier concept paintings, [The river that cut through a giant](geology.md#the-river-that-cut-through-a-giant) and [Two Riverbeds](soils.md#two-riverbeds). At the ford, trace a route all the way to the far shore. At the cut bank, compare the stones at your feet with the cobbles high in the wall. These are separate places. Their rivers need not share a source.
+
+**Follow a river through several landscapes.** Local slope, discharge, bedrock and sediment shape each reach. A mountain torrent can cut a gorge, split around gravel bars where the valley widens, gather into a meandering lowland river and spread through swamp channels. Where conditions favour braiding, permanent islands can support woods or a settlement. Elsewhere a stream may disappear in limestone or carry a green corridor through desert.
+
+**Look for a break in the rock.** A resistant ledge, a fault step or a hanging valley can explain a fall. Look for broad curtains, slender plunges, branching streams, cliff springs and stairs of pools. Some conceal a cave or expose a buried bed in the plunge pool. These overlapping heights in blocks describe the whole drop of each feature.
+
+| Fall | Height |
+| --- | ---: |
+| Small cascade | 1–5 |
+| Rapids and stepped falls | 3–15 |
+| Conventional waterfall | 8–30 |
+| Great waterfall | 30–80 |
+| Rare monumental waterfall | 80–200 |
+
+**Descend to the floor.** Narrow slots, stepped canyons, V-shaped gorges, fractured basalt walls and stone bridges make different journeys. A sheltered, humid canyon can sustain a forest far below an arid plateau. Across the valley a dry waterfall, high terrace, abandoned bend or oxbow lake can reveal a former course. The [stones in the bars](soils.md#two-riverbeds) travel from upstream during world creation and remain collectible.
+
+**Find a crossing.** An exposed shoal, fallen trunk or natural arch can reward a detour. A long reach with no easy crossing gives a dwarf reason to build a bridge. Major barriers still have a discoverable way across or around. Use foam, spray, sound, moving surface detail and exposed rocks to convey the strength of the current. Ordinary water mechanics apply throughout.
+
+## The island on dry land
+
+[**Open plate III.4 · Ancient sea, salt lake and shore walk**](plates/island-on-dry-land.html)
+
+*Concept map · Still waters under review.* Return to the [eastern basin](#two-sides-of-a-divide). A dwarf walks out of a spring grove and follows a gravel ridge around the salt flats. The ridge bends towards a solitary hill. Halfway up the hill, the dwarf finds a second wave-cut shelf at the same height as the one across the plain. Switch to the ancient sea to see when the hill was an island.
+
+The two waterlines belong to different geological ages. The reed beds at the river mouth, the ponds on the eastern inlet and the spring beyond the flats show how different sources could sustain patches of life in one dry basin. Even at its greatest extent the enclosed sea left a separate journey [over the divide to the Ocean](geology.md#the-world-and-its-shores).
 
 ## What the game provides
 
 [Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
 
-The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover river shapes and sediment, still waters, ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.
+The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover still waters, ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.
