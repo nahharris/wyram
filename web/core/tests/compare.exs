@@ -77,6 +77,10 @@ world = fn op, args -> check.(op, [native | args], [handle | args]) end
 {_, _, _} = world.(:generator_spawn, [])
 
 places = [
+  # Both ends of one displaced limestone bed and the sandstone bridge.
+  {3743, 33, -1238},
+  {3743, 23, -1130},
+  {3840, 42, -1167},
   {672, 12, 672},
   {863, -200, 1054},
   {850, -8, 462},

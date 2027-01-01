@@ -506,7 +506,7 @@ fn the_rift_preserves_buried_bands_in_plain_chunks_and_coarse_tiles() {
     let mut settings = atlas();
     settings.rift_spread = 96;
     let g = Generator::new(2026, settings).unwrap();
-    // A separate rift also exposes limestone. Its base and offset are different.
+    // A separate rift also exposes limestone. It starts eight blocks higher.
     assert_eq!(g.voxel([-3346, 41, -1163]), 106);
     assert_eq!(g.voxel([-3244, 31, -1163]), 106);
     for z in [-1210, -1167, -1130] {

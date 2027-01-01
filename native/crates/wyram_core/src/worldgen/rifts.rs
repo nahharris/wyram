@@ -180,6 +180,9 @@ mod tests {
         assert_eq!(sample(edge - 1).limestone, None);
         assert_eq!(sample(edge).limestone, Some(23));
         assert_eq!(sample(axis).sandstone, Some(42));
+        // A different district received its cover before the final movement.
+        let early = section(2026, 96, -3280, -1163, 90).unwrap();
+        assert!(early.beds.sandstone.is_none());
         let still = history(key, 0);
         for z in [axis, edge - 1, edge] {
             assert_eq!(Beds::deposited(&still, z - axis, 33, 4).limestone, Some(33));
@@ -197,15 +200,32 @@ mod tests {
         assert_eq!(layers(3, 0).sandstone, None);
         // Read the actual block transitions with the same host and palette.
         let block = |age, x, y| {
-            let beds = layers(age, x).strata(0, 1, &[2; 11]);
-            beds.as_ref()
-                .and_then(|s| s.bands().iter().rev().find(|&&(start, _)| start <= y))
-                .map_or(1, |&(_, id)| id)
+            use crate::worldgen::{Ground, Layers};
+            let mut palette = [2; 11];
+            palette[1] = 3;
+            let beds = layers(age, x).strata(0, 1, &palette);
+            let column = Layers {
+                bounds: (-128, 127),
+                sea_level: 0,
+                roof: -100,
+                deep: 1,
+                ground: Ground {
+                    top: 90,
+                    surface: 4,
+                    soil: 5,
+                    rock: 1,
+                },
+                bands: beds.as_ref().map_or(&[][..], Strata::bands),
+                exposed: false,
+                island: None,
+                water: 6,
+            };
+            column.block(y).unwrap().0
         };
-        assert_eq!(block(4, 0, 42), 2);
+        assert_eq!(block(4, 0, 42), 3);
         assert_eq!(block(3, 0, 42), 1);
         assert_eq!(block(4, 0, 33), 1);
-        assert_eq!(block(1, 96, 42 - now.throw), 2);
+        assert_eq!(block(1, 96, 42 - now.throw), 3);
         assert_eq!(block(1, 96, 33 - now.throw), 2);
         for (age, at) in ages.iter().enumerate().take(5).skip(1) {
             let west = layers(age, -96);
