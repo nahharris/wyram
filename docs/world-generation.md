@@ -110,7 +110,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
 17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
 18. **Red Desert**, `-3168 65 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
-19. **Salt Basins**, `-4064 11 -12768`. Look for smoke tamarisk on the old lake margin. For a broad salt pan, try `800 2 32032`.
+19. **Salt Basins**, `5392 24 19700`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
 20. **Firelands**, `800 27 7328`. Climb from black sand to the red cinder beds.
 21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
 22. **Cloud Forests**, `1184 163 2848`. Find orchid mats under the crooked canopy.

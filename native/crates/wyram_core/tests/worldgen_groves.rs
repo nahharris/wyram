@@ -705,3 +705,60 @@ fn the_wash_carries_coastal_deposits_right_to_sea_level() {
         "{checked} beaches with {beaches:?}"
     );
 }
+
+fn geology() -> Settings {
+    let mut s = atlas();
+    s.rift_spread = 96;
+    s.realms.highest_land = 650;
+    s.geology = (900..1045).collect();
+    s
+}
+
+#[test]
+fn geology_open_sea_separates_continents() {
+    for seed in [2026, 811] {
+        let g = Generator::new(seed, geology()).unwrap();
+        let mut sea = 0;
+        for i in -64..64 {
+            for j in -64..64 {
+                let x = i * 917;
+                let z = j * 1139;
+                sea += usize::from(g.column(x, z).sea.is_some());
+                assert!(g.column(10000 + i * 20000, z).sea.is_some());
+            }
+        }
+        eprintln!("ocean {sea}/16384");
+        assert!((9011..10650).contains(&sea));
+    }
+}
+
+#[test]
+fn geology_materials_span_the_sea_and_the_deep_rock() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for i in -18..18 {
+        let x = i * 587 + 19939;
+        let z = i * 479;
+        let c = g.column(x, z);
+        for y in [-801, -416, -214, c.height - 27, c.height - 12] {
+            ids.insert(g.voxel([x, y, z]));
+        }
+    }
+    assert!(ids.range(900..988).count() >= 14, "{ids:?}");
+    for key in [[1249, -33, -17], [1249, 2, -17], [-1, -1, 0], [244, 2, -73]] {
+        let actual = g.chunk(key).unwrap();
+        let dense = g.computed_chunk(key).unwrap();
+        if actual.len() == 2 {
+            assert!(
+                dense
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|v| v.as_slice() == actual),
+                "{key:?}"
+            );
+        } else {
+            assert_eq!(actual, dense);
+        }
+    }
+}

@@ -80,6 +80,16 @@ end
 
 placeable = PluginManager.placeable()
 icons = PluginManager.block_icons()
+rocks = PluginManager.worldgen().geology
+145 = length(Enum.uniq(rocks))
+
+for ref <- rocks do
+  name = Ref.canonical_id(ref)
+  id = Map.fetch!(blocks, name)
+  ^id = Map.fetch!(placeable, name)
+  true = Map.has_key?(icons, id)
+end
+
 families = Enum.filter(biomes, &(&1.realm == :surface))
 
 # This is the order the native generator expects in each local palette.
@@ -125,7 +135,7 @@ route = [
   thornlands:
     {{-2272, 155, -5728}, ~w(umbrella_tree_log bottle_tree_log candle_thorn hook_scrub)},
   red_desert: {{-3168, 65, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
-  salt_basins: {{-4064, 11, -12768}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
+  salt_basins: {{5392, 24, 19700}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
   firelands: {{800, 27, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
   high_ranges: {{-7776, 457, -96}, ~w(marble alpine_turf moraine_gravel packed_snow)},
   cloud_forests: {{1184, 163, 2848}, ~w(comb_yew_log crook_laurel_log cloud_lichen orchid_mat)},

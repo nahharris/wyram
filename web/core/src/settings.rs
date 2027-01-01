@@ -104,6 +104,7 @@ pub struct SettingsWire {
     relief: i32,
     #[serde(default)]
     rift_spread: i32,
+    geology: Vec<u16>,
     blend: f64,
     borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
@@ -308,6 +309,7 @@ pub fn compile(seed: u64, wire: SettingsWire) -> Result<Generator, &'static str>
         },
         relief: wire.relief,
         rift_spread: wire.rift_spread,
+        geology: wire.geology,
         blend: wire.blend,
         borders: wire.borders.map(field),
         terrain: Terrain {

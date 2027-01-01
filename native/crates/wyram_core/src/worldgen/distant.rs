@@ -151,6 +151,9 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
+        if let Some(([low, high], water)) = column.tidal_water() {
+            blocks.change(low, high, |_, _| water);
+        }
         let near = self.cover_depth().max(i32::from(self.has_trails()));
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
             // One can see the floor of the underworld from the sky, with the trail in it.

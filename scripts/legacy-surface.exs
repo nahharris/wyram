@@ -49,7 +49,13 @@ defmodule Wyram.Test.LegacySurface do
         end
       end
 
-    WorldGenerator.normalize(%{config | biomes: biomes})
+    WorldGenerator.normalize(%{
+      config
+      | biomes: biomes,
+        geology: [],
+        rift_spread: 0,
+        realms: %{config.realms | highest_land: 532}
+    })
   end
 
   @doc "Rebuild an earlier registry without the new woods, local materials or their liquid states."
@@ -89,7 +95,14 @@ defmodule Wyram.Test.LegacySurface do
     }
 
     biomes = [former_woodland(woodland), red_desert(woodland.structures) | others]
-    WorldGenerator.normalize(%{config | biomes: biomes})
+
+    WorldGenerator.normalize(%{
+      config
+      | biomes: biomes,
+        geology: [],
+        rift_spread: 0,
+        realms: %{config.realms | highest_land: 532}
+    })
   end
 
   # Preserve the original geometry, including cuts and run order, with its original materials.

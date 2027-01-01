@@ -117,6 +117,7 @@ inputs = [
   "verification/kani/caverns.rs",
   "verification/kani/chunks.rs",
   "verification/kani/halls.rs",
+  "verification/kani/geology.rs",
   "verification/kani/height.rs",
   "verification/kani/islands.rs",
   "verification/kani/kelp.rs",

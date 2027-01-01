@@ -5,6 +5,7 @@ mod distant;
 mod edits;
 mod features;
 mod formations;
+mod geology;
 mod groves;
 pub use groves::Grove;
 mod halls;
@@ -58,6 +59,7 @@ pub struct Column {
     pub climate: [f64; 6],
     stand: Option<groves::Stand>,
     strata: Option<rifts::Strata>,
+    profile: Option<geology::Profile>,
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
     pub land: usize,
@@ -89,6 +91,12 @@ impl Column {
         openings
             .find(|[low, high]| (*low..=*high).contains(&y))
             .copied()
+    }
+    fn tidal_water(&self) -> Option<([i32; 2], u16)> {
+        let water = self.sea?;
+        let h = self.profile.as_ref()?.hollow?;
+        (h.origin == geology::Origin::Surf && self.openings.contains(&h.interval))
+            .then_some((h.interval, water))
     }
     /// Whether a height carries the floor of an opening, which carvers must not take away.
     fn is_floor(&self, y: i32) -> bool {
@@ -196,7 +204,10 @@ impl Generator {
         let relief = f64::from(self.settings.relief);
         let geology = relief * (continent * 0.72 + inland * ridge * (1.0 - f[1]) * 0.95)
             + (f[5] - 0.5) * (12.0 + inland * 20.0);
-        let land = terrain::height(self, p, geology, inland, f[1]);
+        let mut land = terrain::height(self, p, geology, inland, f[1]);
+        if !self.settings.geology.is_empty() && self.has(Realm::Ocean) {
+            land = geology::relief(self.seed, p, land, f);
+        }
         let climate = [
             (f[3] - geology.max(0.0) * 0.0015).clamp(0.0, 1.0),
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
@@ -236,7 +247,8 @@ impl Generator {
             let rock = stand.as_ref().map_or(biome.rock, |s| s.ground.rock);
             beds.strata(self.settings.sea_level, rock, &biome.grove.as_ref()?.beds)
         });
-        Column {
+        let mut column = Column {
+            profile: None,
             strata,
             height: ground.height,
             stand,
@@ -255,7 +267,9 @@ impl Generator {
             openings: vec![],
             sealed: vec![],
             trail: vec![],
-        }
+        };
+        column.profile = geology::profile(self, &column, x, z);
+        column
     }
     /// The ground at a place, before anything opens it.
     fn ground(&self, climate: [f64; 6], shaped: f64, p: [f64; 3]) -> Top {
@@ -479,7 +493,10 @@ impl Generator {
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {
-            Some((_, Some(top))) if self.opened(p, top, column) => 0,
+            Some((_, Some(top))) if self.opened(p, top, column) => column
+                .tidal_water()
+                .filter(|([a, b], _)| (*a..=*b).contains(&p[1]))
+                .map_or(0, |(_, water)| water),
             Some((id, Some(_))) => self.covered(p, id, column),
             Some((id, None)) => id,
             None => 0,
@@ -543,18 +560,31 @@ impl Generator {
                 (roof, biome(deep).rock)
             });
         let island = column.island.zip(column.skies);
+        let mut bands = column
+            .strata
+            .as_ref()
+            .map_or(&land.bands[..], rifts::Strata::bands);
+        let mut island = island.map(|((low, top), skies)| (low, ground(top, biome(skies))));
+        let mut roof = roof;
+        if let Some(profile) = &column.profile {
+            bands = &profile.bands;
+            roof = self.bounds().0;
+            if let Some(soil) = profile.soil {
+                floor.soil = soil;
+            }
+            if let Some((_, sky)) = &mut island {
+                sky.rock = profile.lifted;
+            }
+        }
         Layers {
             bounds: self.bounds(),
             sea_level: self.settings.sea_level,
             roof,
             deep,
             ground: floor,
-            bands: column
-                .strata
-                .as_ref()
-                .map_or(&land.bands[..], rifts::Strata::bands),
+            bands,
             exposed: column.exposed,
-            island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
+            island,
             water: land.water,
         }
     }

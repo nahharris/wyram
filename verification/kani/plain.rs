@@ -77,6 +77,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        profile: None,
         strata: (land >= 2).then(rifts::proofs::two_beds),
     }
 }
@@ -469,6 +470,7 @@ fn any_column(g: &Generator) -> Column {
         sealed: vec![],
         trail: any_trail(),
         stand: None,
+        profile: None,
         strata: None,
     }
 }
@@ -762,6 +764,7 @@ fn whole_ground(height: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        profile: None,
         strata: None,
     }
 }
@@ -1207,6 +1210,7 @@ fn sample_column() -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        profile: None,
         strata: None,
     }
 }

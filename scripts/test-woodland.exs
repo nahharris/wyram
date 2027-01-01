@@ -204,7 +204,28 @@ kinds =
 islands = for x <- 9..12, y <- 34..37, z <- 33..36, do: {x, y, z}
 sky = WorldGenerator.chunks(new, islands)
 true = sky == WorldGenerator.chunks(old, islands)
-true = sky == WorldGenerator.chunks(World.generation(), islands)
+# The later geological atlas changes only the island's stone into lifted rock.
+lifted =
+  PluginManager.worldgen().geology |> Enum.take(-12) |> Enum.map(&Map.fetch!(blocks, name.(&1)))
+
+stone = Map.fetch!(blocks, "wyram:stone")
+today_sky = WorldGenerator.chunks(World.generation(), islands)
+true = today_sky != sky
+
+for {{key, old_data}, {other_key, new_data}} <- Enum.zip(sky, today_sky) do
+  ^key = other_key
+  old_ids = for <<id::little-16 <- Wyram.Engine.ChunkData.full(old_data)>>, do: id
+  new_ids = for <<id::little-16 <- Wyram.Engine.ChunkData.full(new_data)>>, do: id
+
+  for {old_id, new_id} <- Enum.zip(old_ids, new_ids) do
+    if old_id == stone do
+      true = new_id in lifted
+    else
+      ^old_id = new_id
+    end
+  end
+end
+
 true = Enum.any?(sky, fn {_, data} -> byte_size(data) > 2 end)
 
 # Where dunes and mesas lay, the first Woodland build has only forest, and oaks grow.

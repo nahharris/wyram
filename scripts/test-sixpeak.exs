@@ -46,8 +46,8 @@ end
 surveys =
   for {salt, distance, stray_distance, name, extent} <- [
         {500, 1700, 3000, "wyram:weathered_bone", 81_920},
-        {501, 850, 1300, "wyram:bone", 32_768},
-        {502, 500, 500, "wyram:bright_bone", 16_384}
+        {501, 850, 1300, "wyram:bone", 49_152},
+        {502, 500, 500, "wyram:bright_bone", 32_768}
       ],
       into: %{} do
     biomes =

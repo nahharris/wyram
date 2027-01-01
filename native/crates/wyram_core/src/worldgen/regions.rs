@@ -318,7 +318,30 @@ impl Generator {
         let rise = if first >= TUNDRA { 480. } else { 8. };
         let height = (shaped + (target - shaped).clamp(-60., rise) * strength * smooth(shaped / 5.))
             .floor() as i32;
-        let limit = if first >= TUNDRA {
+        // On the outer continents, let the old regional relief control
+        // erosion. Ice cuts wide floors, running water cuts narrow notches,
+        // wind piles transverse ridges and waves lower coastal benches.
+        let height = if !self.settings.geology.is_empty() && p[0].abs().max(p[2].abs()) > 10_000. {
+            let scour = (1. - (channel / 0.13).abs()).max(0.);
+            let trough = smooth(scour * 1.7);
+            let change = match first {
+                ICEFIELDS | TUNDRA => -trough * (shaped * 0.63).min(184.),
+                HIGH_RANGES | CLOUD_FORESTS => -trough * shaped.min(280.) * 0.39,
+                RIVER => -scour.powi(3) * shaped.min(140.),
+                THORNLANDS | RED_DESERT => {
+                    let wind =
+                        (p[0] + 0.43 * p[2] + pocket(185., 0x44554e45) * 70.).rem_euclid(104.);
+                    (wind / 78.).min((104. - wind) / 26.) * 18.
+                }
+                GRASS | FEN if shaped < 105. => (46. - shaped) * 0.54,
+                COASTS => -2.5 * smooth(water),
+                _ => 0.,
+            };
+            height + (change * strength * smooth(shaped / 12.)).round() as i32
+        } else {
+            height
+        };
+        let limit = if first >= TUNDRA && self.settings.geology.is_empty() {
             self.settings
                 .realms
                 .highest_land

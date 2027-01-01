@@ -907,7 +907,9 @@ impl<'a> Nearby<'a> {
     }
     /// Whether any part may open a place in a column.
     pub fn reaches(&self, at: [i32; 2]) -> bool {
-        self.parts().iter().any(|part| part.is_near(at))
+        (!self.g.settings.geology.is_empty()
+            && super::geology::near_hollow(self.g.seed, at[0], at[1]).is_some())
+            || self.parts().iter().any(|part| part.is_near(at))
             || self.beds().iter().any(|bed| bed.opens_near(at))
     }
     /// Whether any place in the box belongs to a sealed cavern.
@@ -919,9 +921,21 @@ impl<'a> Nearby<'a> {
     pub fn open(&self, at: [i32; 2], column: &mut Column) {
         open(self.g, self.parts(), at, column);
         halls::lay(self.g, self.beds(), at, column);
+        if let Some(h) = column.profile.as_ref().and_then(|p| p.hollow) {
+            let [lo, hi] = h.interval;
+            // Leave the walking floors of existing passages and sealed shells intact.
+            if !column.sealed.iter().any(|&[a, b]| lo <= b && hi >= a)
+                && !column.openings.iter().any(|&[a, _]| lo < a && hi >= a - 3)
+            {
+                column.openings.push(h.interval);
+            }
+        }
     }
     pub fn open_all(&self, columns: &mut [([i32; 2], Column)]) {
-        if !self.parts().is_empty() || !self.beds().is_empty() {
+        if !self.g.settings.geology.is_empty()
+            || !self.parts().is_empty()
+            || !self.beds().is_empty()
+        {
             for (at, column) in columns {
                 self.open(*at, column);
             }

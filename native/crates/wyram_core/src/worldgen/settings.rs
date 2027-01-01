@@ -355,6 +355,7 @@ pub struct Settings {
     pub realms: Realms,
     pub relief: i32,
     pub rift_spread: i32,
+    pub geology: Vec<u16>,
     pub blend: f64,
     /// Shapes biome borders. Without it every column picks its biome independently.
     pub borders: Option<Field>,
@@ -394,6 +395,7 @@ impl Default for Settings {
             realms: Realms::default(),
             relief: 140,
             rift_spread: 0,
+            geology: vec![],
             blend: 0.2,
             borders: None,
             terrain: Terrain::default(),
@@ -447,6 +449,8 @@ impl Settings {
             && self.realms.valid()
             && (0..=192).contains(&self.relief)
             && (0..=96).contains(&self.rift_spread)
+            && (self.geology.is_empty()
+                || (self.geology.len() == 145 && !self.geology.contains(&0)))
             && (0.01..=1.0).contains(&self.blend)
             && self.borders.is_none_or(Field::valid)
             && self.terrain.valid()
