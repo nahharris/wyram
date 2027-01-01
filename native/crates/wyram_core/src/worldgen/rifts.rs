@@ -5,7 +5,7 @@ use super::{noise, terrain::smooth};
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/rifts.rs"]
-mod proofs;
+pub(super) mod proofs;
 
 const DISTRICT: i32 = 2048;
 
@@ -167,6 +167,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_bank_crosses_a_region_and_the_bed_moves_with_it() {
+        let key = noise::hash(2026, 1, 0x52494654, -1);
+        let ages = history(key, 96);
+        // At X 3840 the original join is at -1167, across the -1152
+        // region boundary from the final positive bank. A local-only
+        // search for initial joins would miss this one.
+        let axis: i32 = -1167;
+        let edge = axis + ages[5].east;
+        assert_ne!(axis.div_euclid(64), edge.div_euclid(64));
+        let sample = |z| section(2026, 96, 3840, z, 90).unwrap().beds;
+        assert_eq!(sample(edge - 1).limestone, None);
+        assert_eq!(sample(edge).limestone, Some(23));
+        assert_eq!(sample(axis).sandstone, Some(42));
+        let still = history(key, 0);
+        for z in [axis, edge - 1, edge] {
+            assert_eq!(Beds::deposited(&still, z - axis, 33, 4).limestone, Some(33));
+        }
+    }
+
+    #[test]
     fn the_same_sandstone_records_only_later_movement() {
         let ages = history(2026, 96);
         let layers = |age, x| Beds::deposited(&ages, x, 33, age);
@@ -175,13 +195,25 @@ mod tests {
         assert_eq!(layers(4, 0).limestone, None);
         assert_eq!(layers(4, 0).sandstone, Some(42));
         assert_eq!(layers(3, 0).sandstone, None);
-        for age in 1..=4 {
+        // Read the actual block transitions with the same host and palette.
+        let block = |age, x, y| {
+            let beds = layers(age, x).strata(0, 1, &[2; 11]);
+            beds.as_ref()
+                .and_then(|s| s.bands().iter().rev().find(|&&(start, _)| start <= y))
+                .map_or(1, |&(_, id)| id)
+        };
+        assert_eq!(block(4, 0, 42), 2);
+        assert_eq!(block(3, 0, 42), 1);
+        assert_eq!(block(4, 0, 33), 1);
+        assert_eq!(block(1, 96, 42 - now.throw), 2);
+        assert_eq!(block(1, 96, 33 - now.throw), 2);
+        for (age, at) in ages.iter().enumerate().take(5).skip(1) {
             let west = layers(age, -96);
             let east = layers(age, 96);
             assert_eq!(west.limestone, Some(33));
             assert_eq!(west.sandstone, Some(42));
             assert_eq!(east.limestone, Some(33 - now.throw));
-            assert_eq!(east.sandstone, Some(42 - (now.throw - ages[age].throw)));
+            assert_eq!(east.sandstone, Some(42 - (now.throw - at.throw)));
         }
     }
 }

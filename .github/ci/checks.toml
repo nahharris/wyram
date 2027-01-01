@@ -122,6 +122,7 @@ inputs = [
   "verification/kani/kelp.rs",
   "verification/kani/plain.rs",
   "verification/kani/realms.rs",
+  "verification/kani/rifts.rs",
   "verification/kani/src/bands.rs",
   "verification/kani/src/columns.rs",
   "verification/kani/src/heights.rs",

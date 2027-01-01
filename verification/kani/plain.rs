@@ -68,7 +68,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         height,
         exposed: kani::any(),
         climate: [0.0; 6],
-        land: land as usize,
+        land: (land % 2) as usize,
         sea: None,
         underworld: None,
         island: None,
@@ -77,7 +77,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
-        strata: None,
+        strata: (land >= 2).then(rifts::proofs::two_beds),
     }
 }
 
@@ -122,8 +122,11 @@ fn the_sampled_column_protects_its_own_bands() {
     let mut blocks = Runs::default();
     let cell = 1 << (1 + (kani::any::<u8>() % 5));
     let nearby = Nearby::new(&g, [0; 3], [0; 3]);
-    let keep = g.surface_column([height, land as i32], cell, (&[], &nearby), &mut blocks);
-    let protect = land == banded && n > 0;
+    let generated: bool = kani::any();
+    let query = land as i32 + if generated { 2 } else { 0 };
+    let keep = g.surface_column([height, query], cell, (&[], &nearby), &mut blocks);
+    let protect = generated || (land == banded && n > 0);
+    kani::cover!(generated && cell == 32 && n == 0, "generated beds alone");
     kani::cover!(
         protect && cell == 32 && n == 32,
         "all beds on a coarse cell"

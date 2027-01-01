@@ -502,6 +502,32 @@ fn atlas() -> Settings {
 }
 
 #[test]
+fn the_rift_preserves_buried_bands_in_plain_chunks_and_coarse_tiles() {
+    let mut settings = atlas();
+    settings.rift_spread = 96;
+    let g = Generator::new(2026, settings).unwrap();
+    // A separate rift also exposes limestone. Its base and offset are different.
+    assert_eq!(g.voxel([-3346, 41, -1163]), 106);
+    assert_eq!(g.voxel([-3244, 31, -1163]), 106);
+    for z in [-1210, -1167, -1130] {
+        assert_eq!(g.voxel([3840, 42, z]), 102);
+        let key = [240, 2, z.div_euclid(16)];
+        assert_eq!(g.chunk(key).unwrap(), g.computed_chunk(key).unwrap());
+    }
+    // At cell size 32 smoothing must preserve the cap.
+    let tile = g.distant_tile(32, [3, -2], &[]).unwrap();
+    let tile = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+    let x = 3856;
+    let z = -1168;
+    let runs = tile.column(24, 27);
+    for y in 41..=46 {
+        let id = runs.iter().find(|&&(top, _)| top >= y).unwrap().1;
+        assert_eq!(id, g.voxel([x, y, z]));
+    }
+    assert_eq!(g.voxel([x, 42, z]), 102);
+}
+
+#[test]
 fn the_rift_offsets_limestone_across_family_boundaries() {
     let mut settings = atlas();
     settings.rift_spread = 96;

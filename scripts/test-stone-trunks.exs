@@ -141,9 +141,10 @@ for {x, y, z, soil} <- [{5499, 41, 1608, "red_clay"}, {-1144, 22, 1028, "forest_
   end
 end
 
-# The nearest grove is buried. Find all four layers below ground and
+# A buried grove on stable ground outside the rift. Find all four layers below ground and
 # check they survive generating the chunks in reverse order.
-{x, y, z} = Enum.min_by(anchors, fn {x, _, z} -> x * x + z * z end)
+{x, y, z} = {1581, 71, 1871}
+true = {x, y, z} in anchors
 
 keys =
   for cx <- -4..4, cz <- -4..4, cy <- -5..1 do

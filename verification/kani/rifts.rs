@@ -1,6 +1,15 @@
 //! Plate edges at deposition and today. All measurements are in blocks.
 use super::{Edges, displaced};
 
+pub(in crate::worldgen) fn two_beds() -> super::Strata {
+    super::Beds {
+        limestone: Some(12),
+        sandstone: Some(22),
+    }
+    .strata(0, 1, &[2; 11])
+    .unwrap()
+}
+
 #[kani::proof]
 fn a_bed_records_only_motion_after_deposition() {
     let base: i32 = kani::any();
