@@ -2,7 +2,7 @@
 
 # I. Geology and the ancient landscape
 
-*31 December 2026 · [Design review #410](https://github.com/nahharris/wyram/issues/410) · [Geology specification](../../superpowers/specs/2026-12-31-surface-geology.md) · [First implementation milestone](../../superpowers/plans/2026-12-31-surface-geology.md)*
+*31 December 2026 · [Design review #410](https://github.com/nahharris/wyram/issues/410) · [Geology specification](../../superpowers/specs/2026-12-31-surface-geology.md) · [Implementation and field results](../../superpowers/plans/2026-12-31-surface-geology.md)*
 
 ## A western margin
 
@@ -198,12 +198,12 @@ This visit predates the twenty-family build. The map and canyon above are imagin
 
 ## Later decisions and field work
 
-The [current terrain](../../world-generation.md#pipeline-and-ownership) uses seeded fields for uplift and erosion. [Walk through a generated rift](rift.md) in plates I.37 through I.40 to see the first regional plate movement and the beds it displaced. The following questions belong to later work.
+The [current terrain](../../world-generation.md#pipeline-and-ownership) uses seeded fields for uplift and erosion. [Walk through a generated rift](rift.md) in plates I.37 through I.40 to see the first regional plate movement and the beds it displaced. [From shell sand to the Crystal Dark](crossings.md) follows the water to a kelp forest, the path to a chasm and the turn of the ramp underground.
 
-- How to measure a continent’s span and how long a journey to a usable shore should take.
-- Which traces identify a particular formation after erosion, burial or transport.
+- The [continental survey](../../world-generation.md#crust-and-continental-margins) measures connected dry land. Time to shore still varies with relief.
+- Look for tilted beds under younger cover, intrusions with altered margins, and transported stones that differ from the rock beneath a stream.
 - Which conditions and parent materials produce each magical property, how to recognize its strength and how a dwarf can use it.
-- How to test the agreed [cave crossings and walking targets](caves.md#where-the-light-ends) alongside the [initial landform scales](landforms.md) in generated worlds.
+- Compare the [cave crossing targets](caves.md#where-the-light-ends) with the [ten sampled starts](crossings.md#how-the-routes-were-checked).
 - Revisit the [preservation study](preservation.md) in Chapter VI when the remains are redesigned. Keep the [agreed burial principle](sedimentary.md#how-much-of-the-past-survives) in the meantime.
 - The follow-up weather study. Bring a front in from the western Ocean, trace it across the divide and check which valleys supply the inland sea.
 

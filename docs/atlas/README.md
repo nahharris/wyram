@@ -64,6 +64,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | I.38 | [The opposite bank](surface/plates/rift-woodland.png) | [In-game view from Woodland](surface/rift.md#the-pale-step), 1 January 2027 |
 | I.39 | [Two measured sections](surface/plates/rift-section.svg) | [Survey of seed 2026](surface/rift.md#look-beneath-the-cover), 1 January 2027 |
 | I.40 | [The shaft](surface/plates/rift-shaft.png) | [In-game excavation](surface/rift.md#look-beneath-the-cover), 1 January 2027 |
+| I.41 | [From shell sand to the Crystal Dark](surface/plates/descent.svg) | [Plan and profile of a measured return route](surface/crossings.md), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
@@ -77,6 +78,6 @@ These are reconstructions from the first lineage study. Keep them available for 
 
 **Design latitude.** Existing blocks, names and generation rules are references. Replace any of them when the new design works better. Compatibility with earlier worlds does not constrain this review.
 
-Plates I.1, I.2, I.8 through I.10, I.12 through I.19, I.21 through I.23, I.25 through I.27, I.29 through I.32, I.34 and I.35 are original concept studies made with OpenAI image generation for this volume. Plate I.39 records sampled terrain. Earlier vector drawings illustrate proposed relationships. Plate I.4 comes from the archived Windows save-continuity run. I.37, I.38 and I.40 come from the Windows development client. Keep each new illustration with its chapter and enter it in this index. Retain earlier plates with their dates when the design changes.
+Plates I.1, I.2, I.8 through I.10, I.12 through I.19, I.21 through I.23, I.25 through I.27, I.29 through I.32, I.34 and I.35 are original concept studies made with OpenAI image generation for this volume. Plates I.39 and I.41 record sampled terrain. Earlier vector drawings illustrate proposed relationships. Plate I.4 comes from the archived Windows save-continuity run. I.37, I.38 and I.40 come from the Windows development client. Keep each new illustration with its chapter and enter it in this index. Retain earlier plates with their dates when the design changes.
 
 The Ocean, Underworld and Skies share this book. Their own volumes remain open. Start with [the passages between realms](../game-design/mechanics/reaching-the-realms.md).

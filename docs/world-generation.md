@@ -20,7 +20,15 @@ A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 fr
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
 
-Continuous fields supply the initial relief. New Wyram worlds also reconstruct local spreading at rifts. Regional hydraulic erosion and interacting continental plates remain future work.
+Continuous fields supply the initial relief. New Wyram worlds reconstruct regional movement, old drainage and local spreading before play. See [the measured crossings](atlas/surface/crossings.md) and [the geology plan](superpowers/plans/2026-12-31-surface-geology.md#regional-geology).
+
+### Crust and continental margins
+
+`geology` takes either an empty list (including older saved settings) or the 145 block references in [Wyram’s palette order](../plugins/wyram/lib/world_gen.ex). The offsets are 0 for 88 rock varieties, 88 for deposits, 94 for ores, 102 for minerals, 119 for soils, 127 for transported material and 133 for altered stone. The plugin owns their names, art and use. The native and web readers share the same layers. Explicit authored bands take priority.
+
+Each 20,000-block square reconstructs the two sides of a margin. Their accumulated motion affects relief, shortening, shear and the original coordinates of older rock. The starting district retains its archipelago. A shelf fades to deep water before the edge. The largest possible diameter of the dry envelope is 19,700 blocks. A dry component spanning at least 8,000 blocks counts as a continent in the field survey. Smaller components are islands.
+
+Trace material up to two 480-block reaches against the former gradient or upwind. Source coordinates survive in the deterministic reconstruction. A gravel bar can carry another district’s stone. Sorting, weathering and depth select the ground below vegetation. Mineral bodies end within their source cells. Local cavities can open into larger rooms, existing chasms and the sea. These processes reconstruct the past on demand. They do not advance when a player returns.
 
 ### Rift valleys
 
@@ -39,7 +47,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | Realm | Heights in Wyram | What it is |
 | --- | --- | --- |
 | `:skies` | 548 to 1,000 | floating islands |
-| `:surface` | -4 to 532 | land, inland pools and river beds |
+| `:surface` | -4 to 650 | land, inland pools and river beds |
 | `:ocean` | -300 to 0 | the sea and its floor |
 | `:underworld` | -1,000 to -100 | rock with caves, below everything, also below the ocean |
 
@@ -52,7 +60,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | `underworld` | `{-1000, -100}` | its lowest and highest place |
 | `skies` | `{500, 1000}` | islands lie between these heights, see [islands](#islands) |
 
-Wyram sets `highest_land` to 532 and `skies` to `{548, 1000}`. The lowest island band starts 16 blocks above the highest possible summit.
+Wyram sets `highest_land` to 650 and `skies` to `{548, 1000}`. Exceptional summits can meet low islands. Where they overlap, ground buries the lower part of the island.
 - The underworld stays at least 96 blocks below the ground before biomes move it, so it begins deeper below the ocean. Its roof is uneven by up to 16 blocks. Its rock goes on to the bottom of the world.
 - The coast lies in the same place whatever the biomes are. An `elevation_offset` fades out toward the shore, so land never sinks into the sea and no sea floor rises out of it.
 - Heights may lie beyond the world. A world that ends above -100 has no underworld. Islands must fit into the world, so one that ends lower must not list biomes of the skies.
@@ -94,7 +102,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 
 1. **Needlewoods**, `288 58 1440`. Look for flag pine and black spruce near the fireweed. Fallen needles cover patches of the forest floor.
 2. **Spruce stand**, `710 15 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
-3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
+3. **Chasm**, `894 41 712`. Follow the [650-step winding ramp](atlas/surface/crossings.md) to `855 -196 667` and back.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.

@@ -87,7 +87,7 @@ From the meadow the hill looks like any other. The brook bends around its foot. 
 
 ### In the game
 
-The [game configuration at c0e378de](../../../plugins/wyram/lib/world_gen.ex) sets the upper land limit at 532 and the Skies at 548–1,000. The proposed high peaks and matching island rims require the Surface and Skies to share part of the height range at selected sites. The [current generator](../../world-generation.md#realms) already has relief, islands, mesas, bands and ways down. The heights alone cannot establish a passable route.
+The [game configuration](../../../plugins/wyram/lib/world_gen.ex) allows summits up to 650 and islands between 548 and 1,000. A [measured pass](crossings.md#where-two-realms-meet) leads from a summit onto an island rim.
 
 The [seed 2026 itinerary](../../world-generation.md#a-walk-through-the-realms) lists the High Ranges at (−7776, 457, −96) and a mesa in the Red Desert at (−3168, 65, −5344). These are separate candidate comparisons. A current in-game photograph and a two-way walk remain open.
 

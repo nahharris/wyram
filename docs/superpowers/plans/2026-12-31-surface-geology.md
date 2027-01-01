@@ -1,4 +1,4 @@
-# First geology milestone · Walk a rift
+# Surface geology · From the rift to the four realms
 
 Approved sequence for [#410](https://github.com/nahharris/wyram/issues/410) · [Surface geology specification](../specs/2026-12-31-surface-geology.md) · [Atlas chapter I](../../atlas/surface/geology.md)
 
@@ -57,4 +57,25 @@ Opening measures `WorldGenerator.open` inside the running engine. Memory is a sn
 
 Review the three steps together in one PR. Apply the [shared checks](../specs/2026-12-31-surface-geology.md#testing-decisions) to each. Changes to public configuration must reach all readers in the same slice. Keep the comparison cases out of normal gameplay.
 
-After the walk, use the measured cost and evidence of continuity to plan wider plate interactions and continental geography. Subsequent milestones cover regional formations and the material collection, erosion and soils, landforms, caves and realm crossings. The full roster of remains returns in Chapter VI.
+The owner expanded the same PR to all of #410. The field results below extend the three rift steps. The full roster of remains returns in Chapter VI.
+
+## Regional geology
+
+[Product and regression tests](https://github.com/nahharris/wyram/tree/fe9550621ad3613d1e362f48f7fc66bb66031772) · [Release survey and exceptions](../../atlas/surface/crossings.md)
+
+4. **Keep the Ocean reachable.** Two neighboring land envelopes must leave a passage even west or north of zero. A signed remainder mishandles negative positions. Use Euclidean division, center the district and fade the shelf before radius 9,850. The [hosted mutation](https://github.com/nahharris/wyram/actions/runs/53124849596/job/164508136838) grew the radius to 10,000. Kani rejected `ocean_passage(x, z)`. The [restored run](https://github.com/nahharris/wyram/actions/runs/53124849609/job/164508125032) passed the signed edge and distant band checks. The first pair of builds stopped on a moved palette in the comparison fixtures. Cloning the shared settings let both harnesses run. The tested offset and envelope functions are unchanged in the product commit. Kani covers the predicate, excluding final relief, structures, navigation and edits. At 16,384 positions on each of two test worlds the Rust survey counted 10,027 and 9,896 sea columns. The tolerance is 55–65%. The [Atlas](../../atlas/surface/crossings.md) distinguishes mainland and island starts from walking distances.
+5. **Retain parentage.** Using the present position for both source ages silently moves younger beds through older events. Rewind only the relative travel since each formation was laid down. Earlier joins, shear and differential uplift leave separate belts. Lookup spans a fixed number of ages and reaches regardless of visits. The game registers 88 ordinary varieties and 57 deposit, mineral, soil, transport and altered entries. Existing fossil wood and bone retain their own identities. Missing saved palettes use the original path. The native and Wasm readers agree across the rift, salt basin and deep rock on the comparison seeds.
+6. **Keep transported material recoverable.** Preserve the former catchment and its cobbles, then apply bounded mineral lenses, local weathering and soil. A surface cap hid shallow placer grains. Reusing the selection bit for the metal could also exclude one metal. The generated river test now recovers both silver and gold. Plain and computed chunks agree, including an ocean column. A separate no-Underworld test guards the lowest block in chunks and tiles. Selected slopes, weathered contacts, glacial and coastal deposits and dry basins combine with the existing family relief. Active weather and flowing drainage belong to later chapters.
+7. **Cross realm boundaries.** Preserve a parent seam beneath altered stone and permit low islands to meet high ridges. Local openings distinguish dissolution, lava, fracturing, collapse, ledges, surf, melting and springs. Mineral pockets add crystal-lined spaces. Flooded cuts must carry sea water across the dry side of the shore. Existing cave groups, descents and sealed chambers remain in use. A populated route must work in reverse without root support. The release survey checks clearance with the packaged dwarf and records unsuccessful starts as well as successes.
+8. **Build and return.** The hotbar samples a nearby placeable block by its existing ID. The client test covers selection and rejection. The packaged game checks all 145 IDs and icons, steps the dwarf down the rift with walking input and removes and replaces limestone on each bank through player reach and overlap checks. Fresh saves recover terrain, an edited plain bed and original generation settings. The legacy test reopens old terrain with its original IDs. The automated release test runs the engine headlessly and checks client startup separately. It does not replay a physical mouse click or check crafting. The earlier photographs retain their original build dates.
+
+### Regional generation cost
+
+Using the same near and far requests as above, alternate the empty and complete geological palettes twice in a running Windows release engine. Keep rift spreading at 96. Readings include the whole VM for memory and exclude native allocations outside it.
+
+| Palette | Open | Near batch | Far batch | Total BEAM memory |
+| --- | --- | --- | --- | --- |
+| Empty | 6.6–7.2 ms | 22.3–27.4 ms | 17.4–21.2 ms | 121–136 MB |
+| Complete | 6.8–7.1 ms | 26.4–29.5 ms | 6.3–6.6 ms | 123–124 MB |
+
+The remote columns can contain different terrain between configurations. A cheap empty batch can dominate the difference. This is a bounded cost observation during other test activity, with no claim of a speedup.

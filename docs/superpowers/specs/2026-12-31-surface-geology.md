@@ -1,8 +1,8 @@
 # Surface geology and the ancient landscape
 
-31 December 2026 · [Atlas chapter I](../../atlas/surface/geology.md) · [Design review #410](https://github.com/nahharris/wyram/issues/410) · [First implementation milestone](../plans/2026-12-31-surface-geology.md)
+31 December 2026 · [Atlas chapter I](../../atlas/surface/geology.md) · [Design review #410](https://github.com/nahharris/wyram/issues/410) · [Implementation and field results](../plans/2026-12-31-surface-geology.md)
 
-This specification collects the decisions for geology. It covers the land that weather, water and life inherit. The first milestone is approved as one PR under the geology ticket. The numbered plates illustrate possibilities. Specific named sites, coordinates and compositions in concept art are examples.
+This specification collects the decisions for geology. It covers the land that weather, water and life inherit. The rift walk and the full regional geology implementation share one PR under the geology ticket. The numbered plates illustrate possibilities. Specific named sites, coordinates and compositions in concept art are examples.
 
 ## Problem statement
 
@@ -78,4 +78,4 @@ Active tectonics, regional erosion during play, the full magical effect roster, 
 
 ## Further notes
 
-The continent span metric, survey tolerance for Ocean coverage and desired walking time to a usable shore need calibration before accepting the geography milestone. The exact formation clues, names and magic effects can be resolved when their respective slices need them. None changes the initial test of movement across a region boundary. [Current generation](../../world-generation.md#rift-valleys) adds local spreading to the seeded relief and erosion fields.
+For field comparisons, take the greater east–west or north–south span of a connected component of dry land. The generator also bounds its diameter in every direction. The two-seed regression allows five percentage points around 60% Ocean. Record travel to the first usable shore separately, with no fixed time limit. See [the regional implementation](../../world-generation.md#crust-and-continental-margins) and [the measured journeys](../../atlas/surface/crossings.md).
