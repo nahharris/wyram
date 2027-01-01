@@ -2,7 +2,7 @@
 
 # II. Atmosphere and climate
 
-*1 January 2027 · [Design review #411](https://github.com/nahharris/wyram/issues/411) · Opening study for discussion*
+*1 January 2027 · [Design review #411](https://github.com/nahharris/wyram/issues/411) · [Surface atmosphere specification](../../superpowers/specs/2027-01-01-surface-atmosphere.md)*
 
 From the marble face of the High Ranges, you can see the western ridge disappear while the Winter Gardens are still in sunlight. You have time to come down from the ridge. Which way would you go?
 
@@ -32,6 +32,8 @@ The tallest point sampled in this section is Y 540 at X −7814. Its outline ret
 
 **Agreed.** [Weather travels across biomes](../../adr/0009-weather-travels-across-biomes.md). The local ground and air shape what a passing front brings. [Magic has geography of its own](../../adr/0008-magic-varies-independently-of-climate.md).
 
+A place keeps its regional climate through play. Days, nights and passing weather change the view. A grove may keep copper leaves throughout its life if that suits the family. This chapter has no seasonal calendar, long-term climate simulation or separate systems for extreme or magical weather.
+
 **In the game.** The [weather model](../../../apps/wyram_engine/lib/wyram/engine/weather.ex) makes one set of draws per seed and four-minute spell, blending into the next spell over the last minute. The [sky](../../../apps/wyram_engine/lib/wyram/engine/sky.ex) mixes local responses and carries the lower rain layer into views from above. Two distant valleys with identical climate weights still receive the same draw at the same time. The travelling front in these plates remains a design study.
 
 ## Temperature in the landscape
@@ -40,7 +42,7 @@ The tallest point sampled in this section is Y 540 at X −7814. Its outline ret
 
 Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. Exposed water may freeze. These are design possibilities, and the present weather code does not produce them.
 
-**Study · Falling and settling.** Let the air decide what falls and the ground decide what stays. The first flakes could vanish on warm sandstone. A shaded ledge cold enough to hold snow could turn white during the same shower. Let warmth remove weather-laid snow gradually. Preserve snow placed by a dwarf and the enduring ice of the Icefields.
+**Falling and settling.** Let the air decide what falls and the ground decide what stays. The first flakes could vanish on warm sandstone. A shaded ledge cold enough to hold snow could turn white during the same shower. Let warmth remove weather-laid snow gradually. Preserve snow placed by a dwarf and the enduring ice of the Icefields.
 
 **Study · Ice.** Start with the exposed surface of still fresh water after sustained cold. Leave deeper water liquid and flowing channels open. A pool beside a mill could freeze while the wheel turns. The earlier [changing world study](../../game-design/mechanics/changing-world.md) assumed that water never freezes. Review flowing water, salinity, ice strength and machinery with Chapter III.
 
@@ -121,7 +123,7 @@ In the [four game views and visibility decisions](visibility.md), watch the gree
 
 The gust travels east at six blocks per second. A gap of 180 blocks gives half a minute between gust and precipitation. The band is 720 blocks deep along its path, enough for two minutes of precipitation at a fixed station if it holds together. The [dwarf](../../../plugins/wyram/lib/characters.ex) walks at five blocks per second and runs at ten. A runner on level ground can gain on this front. A steep climb changes the choice. These are real seconds of play. The [world clock](../../../apps/wyram_engine/lib/wyram/engine/sky.ex) takes 24 minutes for a full day.
 
-### What to try
+### Agreed behaviour and initial timing
 
 **1 · Give precipitation a vertical path.** Let the air decide what reaches the ground. Snow can melt into rain, with wet snow and mixed rain and snow near the transition. Allow drizzle under shallow cloud, ice pellets after refreezing and hail in strong storm towers even on warm days. Reserve freezing rain for liquid drops that freeze on contact with cold surfaces. Test its appearance and sound first. A persistent glaze needs a later decision about ice. Let dry air evaporate part or all of a fall. A streak that ends in midair is called virga.
 
@@ -135,7 +137,9 @@ The gust travels east at six blocks per second. A gap of 180 blocks gives half a
 
 **6 · Keep the consequences local.** Follow one burst from cloud to ground. Only the portion arriving at an exposed surface can fill a catcher, leave a puddle or lay snow. On a warm slab snow can melt immediately. Snow can remain on a cold ledge beside it. Account for interception and evaporation once. Take runoff, storage and refreezing to [hydrology](https://github.com/nahharris/wyram/issues/412). Keep blown sand, ash and pollen tied to local sources. A pale curtain in a dry valley may be dust lifted by the gust.
 
-**Earlier decisions · [Changing world, A1 and B7](../../game-design/mechanics/changing-world.md).** Only active world ticks write cover, puddles or lightning strikes. A bolt belongs to a cell, strikes exposed ground or a structure and can ignite flammable material. Rain puts out most exposed fires. Directional flashes and delayed thunder help a traveller locate danger. The [current weather implementation](../../../apps/wyram_plugin_api/lib/wyram/world_gen/weather.ex) leaves the terrain unchanged.
+**7 · Read the lightning.** A flash between clouds lights a tower. A bolt to ground can ignite exposed material. Distant flashes can light the horizon. Follow the direction of a flash and the delay before thunder to judge a storm's approach. Stone muffles the sound. Where rain evaporates, a dry thunderstorm can leave a fire behind.
+
+**Earlier decisions · [Changing world, A1 and B7](../../game-design/mechanics/changing-world.md).** Only active world ticks write cover, puddles or lightning strikes. Rain puts out most exposed fires. The [current weather implementation](../../../apps/wyram_plugin_api/lib/wyram/world_gen/weather.ex) leaves the terrain unchanged.
 
 **Proposed cost limit.** Derive the path, age and strength of a bounded set of nearby fronts and cells from seed, place and time. A second burst can share the first one's path and start later. Bound the neighbourhood and the age window so locating it never requires following a chain of prior storms. Sample a few heights for melting, refreezing and evaporation. The renderer can draw many drops from one sample. No individual drop needs a world tick.
 
@@ -145,10 +149,30 @@ The gust travels east at six blocks per second. A gap of 180 blocks gives half a
 
 **Agreed.** Earlier ages have their own climates. Read glacial advances and retreats, long droughts and humid periods in the surviving deposits and habitats. A present wind cannot explain every ancient dune.
 
-**Study.** Reconstruct a windward slope using the coastline and elevation of its own [age](geology.md#six-ages-of-the-world). Imagine a wet forest from the first generation, a new divide that sheltered its petrified trunks in the second, and a third generation of colossi using the pass. Today a row of buried trunks could lead out of a dry valley towards a vanished shore. An exposed rib might catch windblown snow on one side while the far end remains buried. These are clues to former habitats. They leave the cause of extinction open.
+![A western rain reaches the roots of a great grove. After uplift, snow falls on the divide while a cut in the dry valley exposes the same root.](plates/grove-in-the-lee.svg)
+
+*II.12 · The grove behind the divide.* Illustrative sections of one basin in [ages II and VI](geology.md#six-ages-of-the-world). The gold lines trace the same root. The present western storm and the eastern sea fog illustrate different days. This is an imagined history, separate from the measured High Ranges section.
+
+**Field reading.** At first the wind crossed a low saddle. Water reached the soil beneath the great trees. When the land split, sediment covered the roots. Later a collision raised the western range. The rain that once reached the grove began falling on the far slope. A younger stream cut through the fill and uncovered the tip of a stone root. Follow the bed into the bank to look for the rest of the grove.
+
+Today a traveller can wake to wet moss along the eastern shore after a dry night inland. Higher up, an exposed rib catches windblown snow while its buried end stays out of the weather. Compare the wet face, the sheltered recess and the enclosing sediment. The first two tell us about today's wind. The third may tell us where the animal came to rest. Its cause of death remains open.
 
 ## What the next chapters need
 
-For [hydrology](https://github.com/nahharris/wyram/issues/412), distinguish rain reaching the ground, water held as snow, moisture collected from fog and water returned to the air. Follow the west slope and the sheltered hollow separately. For ecology, keep the long pattern of heat and available moisture distinct from a single hard winter.
+Follow one fall of water into [Chapter III · Hydrology](https://github.com/nahharris/wyram/issues/412). At the western foot it lands as rain. On the crest it waits as snow. Behind the divide a streak can disappear in the air. The same mountain gives three different answers to a dwarf setting out a rain catcher.
 
-**Still open.** Review precipitation, fronts and storm development. Then settle seasonal swings, extremes and magical weather. Return on foot to check the shelter and sight lines along the trail.
+![Of ten units leaving a cloud, two evaporate, three reach an island, one lands as snow and four arrive as rain. Fog adds a separate unit.](plates/first-contact.svg)
+
+*II.13 · Water at first contact.* Count rain when it lands on the island. A later drip feeds the ground below from that same store. Likewise snow on the pass may feed a stream long after the cloud clears. The numbers illustrate the [handoff to hydrology](../../superpowers/specs/2027-01-01-surface-atmosphere.md#9-ancient-climate-and-the-handoff-to-hydrology) in equal units of water. They are independent of the proportions in any game build.
+
+| Place | What the air delivers | What hydrology follows |
+| --- | --- | --- |
+| Western slope | Rain on rock and soil, less where cover intercepts it | Runoff, infiltration and the receiving brook |
+| High saddle | Snow with a water equivalent and local thaw conditions | Storage, later melt and the route downhill |
+| Island rim | Water intercepted above, then released at the edge | The drip line and the sheltered patch beneath |
+| Dry hollow | Virga gives no surface input. Trace any incoming water uphill | A possible spring, dry channel or closed basin |
+| Eastern grove | Fog caught on leaves and dew on cold surfaces | Drips, retention and evaporation between showers |
+
+Ecology inherits both the enduring supply of moisture and its route. A fog-fed grove and a wet riverbank may look equally green for very different reasons.
+
+**Evidence still needed.** Plates II.7–10 show the current build. Revisit the pass on foot once fronts travel, repeat the views from above and below the fog, and follow a deposit through save and reopen. The timing, historic reconstruction and water paths are design examples.

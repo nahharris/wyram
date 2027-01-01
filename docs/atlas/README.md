@@ -11,7 +11,7 @@ A pale line runs along a red cliff and stops at the river. Pick it up again on t
 | Chapter | A question for the traveler | Design review |
 | --- | --- | --- |
 | I. [Geology and the ancient landscape](surface/geology.md) | How much of the buried world can you read from a cliff? | [Specification](../superpowers/specs/2026-12-31-surface-geology.md) · [Review #410](https://github.com/nahharris/wyram/issues/410) |
-| II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Opening study #411](https://github.com/nahharris/wyram/issues/411) |
+| II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Specification](../superpowers/specs/2027-01-01-surface-atmosphere.md) · [Review #411](https://github.com/nahharris/wyram/issues/411) |
 | III. Hydrology | Where will the water go when the brook disappears? | [Planned](https://github.com/nahharris/wyram/issues/412) |
 | IV. Ecology | Why does the forest stop halfway up the hill? | [Planned](https://github.com/nahharris/wyram/issues/413) |
 | V. Families and variants | How do you recognize a country you have never visited? | [Planned](https://github.com/nahharris/wyram/issues/414) |
@@ -89,6 +89,8 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.9 | [High Ranges · Storm](surface/plates/pass-storm.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
 | II.10 | [High Ranges · Late light](surface/plates/pass-dusk.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
 | II.11 | [High Ranges · A western squall](surface/plates/western-squall.html) | [Interactive timing study on measured ground](surface/atmosphere.md#a-western-squall), 1 January 2027 |
+| II.12 | [The grove behind the divide](surface/plates/grove-in-the-lee.svg) | [Illustrative section through two ages](surface/atmosphere.md#the-older-landscape), 1 January 2027 |
+| II.13 | [Water at first contact](surface/plates/first-contact.svg) | [Illustrative water account](surface/atmosphere.md#what-the-next-chapters-need), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

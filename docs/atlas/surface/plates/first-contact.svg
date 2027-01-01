@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 744" role="img" aria-labelledby="title desc">
+<title id="title">Following one shower</title>
+<desc id="desc">Ten equal portions of water leave a cloud. Two return to air, three land on a floating island, one lands as snow, and four reach soil as rain. Eight portions arrive. One extra portion from fog brings the total to nine. Neither drip nor thaw adds new water.</desc>
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#18364b"/><stop offset="1" stop-color="#577c83"/></linearGradient>
+  <linearGradient id="wet" x2="0" y2="1"><stop stop-color="#46827d"/><stop offset="1" stop-color="#203b42"/></linearGradient>
+  <pattern id="strata" width="46" height="22" patternUnits="userSpaceOnUse"><path d="M0 1h26m6 10h14M3 15h18" stroke="#9bc0b4" stroke-width="2" opacity=".22"/></pattern>
+  <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#85e1eb"/></marker>
+  <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#fcd699"/></marker>
+  <path id="terrain" d="M0 516L104 480 172 498 290 453 368 483 488 501 557 435 618 331 655 353 692 412 766 487 859 522 934 483 980 500 1084 428 1200 471V625H0Z"/>
+</defs>
+<rect width="1200" height="744" fill="#112c38"/>
+<g font-family="Segoe UI,sans-serif">
+<text x="32" y="42" font-size="21" fill="#a8d9d2">II.13　 /　 WATER AT FIRST CONTACT</text>
+<text x="1166" y="42" text-anchor="end" font-size="21" fill="#eed5a3">WORKED EXAMPLE</text>
+<rect y="67" width="1200" height="550" fill="url(#sky)"/>
+<path fill="#87adbb" d="M39 186Q75 148 157 155Q197 115 269 126Q300 77 412 111Q456 80 525 105Q600 77 666 119Q749 105 785 141Q863 132 901 163L979 187Z"/>
+<path fill="#d6e4db" d="M20 187Q68 159 174 164Q215 117 284 145Q348 108 415 137Q507 101 600 134Q680 111 759 159Q827 141 873 166Q938 159 991 187Z"/>
+<g fill="none" stroke-width="6">
+  <path d="M154 200V296Q154 359 73 337Q42 326 53 275" stroke="#fcd699" marker-end="url(#b)"/>
+  <g stroke="#85e1eb" marker-end="url(#a)">
+    <path d="M374 200V296"/><path d="M618 200V318"/><path d="M839 200V500"/><path d="M1086 331V418"/>
+  </g>
+  <g stroke="#85e1eb" stroke-dasharray="9 9" marker-end="url(#a)">
+    <path d="M458 330Q509 354 506 462"/><path d="M671 382Q691 454 763 499"/>
+  </g>
+</g>
+<path fill="#284452" d="M241 315L327 305 370 312 455 306 472 324 421 352 399 351 359 380 342 351 305 345Z"/>
+<path fill="#87b88a" d="M241 315L327 305 370 312 455 306 472 324 374 319 285 327Z"/>
+<path d="M313 324L358 334 405 326L449 331" stroke="#728d82" stroke-width="6" fill="none"/>
+<path fill="#cadae0" d="M924 278Q1001 232 1063 251Q1110 231 1200 249V317Q1153 298 1116 313Q1025 328 939 300L1060 290Z"/>
+<use href="#terrain" fill="url(#wet)"/>
+<use href="#terrain" fill="url(#strata)"/>
+<path d="M536 457L618 331 655 353 692 412 714 438 656 389 645 394 621 366 599 408 584 397Z" fill="#e8f1ef"/>
+<path d="M0 516L104 480 172 498 290 453 368 483 488 501M766 487L859 522 934 483 980 500 1084 428 1200 471" stroke="#91c18d" stroke-width="8" fill="none"/>
+<g font-size="25" fill="#f4f2e2" text-anchor="middle">
+  <text x="499" y="167" font-size="27" font-weight="600" fill="#183849">10 leave the cloud</text>
+  <text x="154" y="385" fill="#ffdfa4">2 evaporate</text>
+  <text x="354" y="411">3 on the island</text>
+  <text x="613" y="294" text-anchor="end" dx="-11">1 as snow</text>
+  <text x="815" y="337" text-anchor="end">4 as rain</text>
+  <text x="1074" y="288" fill="#183849">+1 from fog</text>
+  <text x="465" y="541" fill="#b9ece9">Later drip</text>
+  <text x="706" y="541" fill="#b9ece9">Later thaw</text>
+</g>
+<path d="M362 554H830" stroke="#a3d3cb" stroke-width="2" stroke-dasharray="6 7"/>
+<text x="596" y="590" text-anchor="middle" font-size="24" fill="#c3e7dd">Both move water already counted.</text>
+<text x="32" y="668" font-size="30" fill="#fae8bf">8 arrive from the shower. Fog brings the total to 9.</text>
+<text x="32" y="713" fill="#afd4cb" font-size="22">Equal units of water　 /　 Arrows show routes. Quantities are illustrative.</text>
+</g></svg>

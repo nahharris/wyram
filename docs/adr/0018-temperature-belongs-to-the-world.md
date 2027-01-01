@@ -6,4 +6,6 @@ Across Wyram's finite plane, broad, irregular warm and cold belts recur. A trave
 
 Give earlier ages their own climates. Glaciation, retreating ice, drought and humid periods help explain deposits and the former habitats of colossi and giant trees. None establishes what ended an age of life.
 
+The regional climate stays stable during play. The daily cycle and travelling weather change local conditions. There is no annual clock or long-term drift. A particular woodland can keep autumn colours as part of its identity. This gives a traveller a reason to seek it out in the world.
+
 The [atmosphere chapter](../atlas/surface/atmosphere.md#temperature-in-the-landscape) reopens the older prohibition on freezing water. The kinds of water that freeze, the time needed, the behaviour of ice and the effects on machinery still need review with hydrology.

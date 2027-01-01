@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+<title id="title">The grove behind the divide</title>
+<desc id="desc">Two illustrative sections through one basin. Rain once reached a grove from the west. After uplift the same wind sheds water on the mountains. A stream exposes a petrified root in the dry basin. Fog still comes in from the east.</desc>
+<defs>
+  <linearGradient id="air" x2="0" y2="1"><stop stop-color="#38617a"/><stop offset="1" stop-color="#e5dbac"/></linearGradient>
+  <linearGradient id="lee" x2="0" y2="1"><stop stop-color="#567e96"/><stop offset=".65" stop-color="#efcc95"/><stop offset="1" stop-color="#ffc685"/></linearGradient>
+  <linearGradient id="rain" x2="0" y2="1"><stop stop-color="#26506b" stop-opacity=".88"/><stop offset="1" stop-color="#87c5d3" stop-opacity=".1"/></linearGradient>
+  <pattern id="drops" width="23" height="34" patternUnits="userSpaceOnUse"><path d="M1 1l5 14m5 0 6 15" stroke="#b6e2eb" stroke-width="2"/></pattern>
+  <pattern id="stone" width="64" height="28" patternUnits="userSpaceOnUse"><path d="M0 6h27m8 0h29M18 16h38M3 24h8" stroke="#e4a273" stroke-width="3" opacity=".32"/></pattern>
+  <g id="tree">
+    <path d="M-51 5L-22 -9 -14 -30 -10 -72 -44 -98 -20 -90 -5 -81 1 -129 7 -89 43 -114 13 -76 12 -31 19 -11 47 5 15 0 2 -10 -16 1Z" fill="#543f37"/>
+    <path d="M-12 -6L-4 -28 1 -82 5 -30 11 -10 4 -16 -6 -8 -12 -2M-37 0L-14 -13 -22 -3Z" fill="#bf8659"/>
+    <path d="M-72 -114L-63 -134 -46 -137 -29 -152 6 -160 29 -152 46 -134 65 -130 74 -108 45 -98 22 -104 1 -94 -25 -108 -50 -101Z" fill="#154844"/>
+    <path d="M-69 -119L-55 -140 -26 -146 -15 -158 8 -164 40 -153 49 -137 67 -130 69 -119 39 -128 21 -119 -6 -130 -32 -119Z" fill="#357760"/>
+    <path d="M-51 -138L-25 -150 -15 -160 8 -164 37 -153 10 -154 -1 -146 -23 -144 -39 -136Z" fill="#adc281"/>
+  </g>
+  <path id="roots" d="M-45 0l18 7 12 11 10 -4 9 15 14 5M-3 -3l8 15 19 6 17 11m-17 -11 16 -5 14 2M-15 18l-12 8 -20 1" fill="none" stroke="#ffe4a1" stroke-width="5"/>
+  <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5 0 10Z" fill="#fff0b7"/></marker>
+</defs>
+<g font-family="Segoe UI, sans-serif">
+<rect width="1200" height="820" fill="#112c38"/>
+<text x="31" y="39" font-size="21" fill="#a8d9d2">II.12　 /　 ANCIENT CLIMATE</text>
+<text x="1167" y="39" text-anchor="end" font-size="21" fill="#eed5a3">WEST　→　EAST</text>
+<rect y="62" width="1200" height="250" fill="url(#air)"/>
+<path fill="#567a76" d="M0 258L97 213 112 221 166 174 241 198 287 182 353 220 430 201 463 220 521 181 650 240 774 183 903 220 1030 192 1200 265V350H0Z"/>
+<path fill="url(#rain)" d="M101 131L910 130 957 280H169Z"/>
+<path fill="url(#drops)" d="M127 132L899 131 948 279H185Z"/>
+<path fill="#2e4e60" d="M0 67H920L969 119Q929 137 869 130Q795 147 736 129Q605 147 561 128Q408 149 353 131Q273 154 205 133Q96 148 0 123Z"/>
+<path d="M64 187Q253 127 492 167" fill="none" stroke="#fff0b7" stroke-width="5" marker-end="url(#tip)"/>
+<path fill="#654a3e" d="M0 308L146 288 245 225 312 218 390 247 485 257 548 277 663 263 757 275 837 258 945 275 1102 316 1200 320V354H0Z"/>
+<path fill="none" stroke="#84a572" stroke-width="10" d="M144 287L245 225 312 218 390 247 485 257 548 277 663 263 757 275 837 258 945 275 1102 316"/>
+<path fill="#234f64" d="M0 268H175L111 307H0ZM1002 290H1200V339L1085 320Z"/>
+<path d="M0 273h146M1030 297h119M33 287h64" stroke="#91cbce" stroke-width="4"/>
+<use href="#tree" transform="translate(578 271) scale(.54)"/>
+<use href="#tree" transform="translate(675 265) scale(.73)"/>
+<use href="#tree" transform="translate(850 261) scale(.68)"/>
+<use href="#tree" transform="translate(917 268) scale(.4)"/>
+<use href="#tree" transform="translate(757 275)"/>
+<use href="#roots" transform="translate(757 275)"/>
+<path d="M757 314V327H883" stroke="#ffe4a1" stroke-width="2" fill="none"/>
+<text x="891" y="335" fill="#ffe4a1" font-size="23">Root in wet soil</text>
+<rect y="352" width="1200" height="67" fill="#112c38"/>
+<text x="32" y="395" font-size="27" fill="#f7f0d8">II · The First World</text>
+<text x="1168" y="395" text-anchor="end" font-size="25" fill="#a8d9d2">The western rains reach the grove.</text>
+<rect y="419" width="1200" height="291" fill="url(#lee)"/>
+<circle cx="863" cy="500" r="46" fill="#ffe8ad"/>
+<path fill="#b48467" d="M394 558L571 517 600 561 661 534 697 573 821 603 882 560 963 599 1014 562 1200 668V701H396Z"/>
+<path fill="url(#rain)" d="M0 480H399L451 655H0Z"/>
+<path fill="url(#drops)" d="M0 480H399L451 655H0Z"/>
+<path d="M0 419H387L448 471Q400 498 345 482Q296 511 236 498Q151 536 100 512Q49 534 0 512Z" fill="#38566b"/>
+<path d="M56 559Q217 510 303 472T551 475Q628 538 766 542" fill="none" stroke="#fff0b7" stroke-width="5" marker-end="url(#tip)"/>
+<path fill="#7e4737" d="M0 718L95 678 201 598 272 573 329 515 349 524 385 485 437 533 459 509 517 584 540 574 601 633 692 607 735 625 749 659 774 662 802 638 864 619 946 632 1051 669 1200 695V732H0Z"/>
+<path fill="#e1b183" d="M579 631L694 602 733 622 749 659 715 644 677 652 633 650ZM775 663L797 636 856 614 950 630 1011 657 893 649 834 655Z"/>
+<path fill="url(#stone)" d="M357 583L524 624 740 662 952 645 1070 691V730H357Z"/>
+<path fill="#dbe7df" d="M282 564L329 515 349 524 385 485 437 533 459 509 510 576 456 537 428 561 393 523 375 542 367 529 342 548 331 537Z"/>
+<path fill="none" stroke="#82c4cf" stroke-width="6" d="M332 543L300 577 270 580 242 598 210 601 164 641 100 667"/>
+<path fill="#21627a" d="M0 653H135L94 680 0 718ZM1007 656H1200V715L1058 684Z"/>
+<path d="M732 664L755 658 781 662 764 667Z" fill="#84dddc"/>
+<path d="M752 657l-18 -21 6 -8 16 9 4 14 11 -8 12 1 -12 12 -7 4Z" fill="#e7c184"/>
+<use href="#roots" transform="translate(757 658)"/>
+<path d="M756 698V710H642" fill="none" stroke="#ffe4a1" stroke-width="2"/>
+<text x="628" y="718" text-anchor="end" font-size="23" fill="#ffe4a1">Exposed stone root</text>
+<path d="M894 624Q935 593 985 604Q1000 576 1051 586Q1110 558 1200 580V653L1023 644Z" fill="#d5edeb" opacity=".82"/>
+<path d="M1160 550Q1091 534 985 567" fill="none" stroke="#fff0b7" stroke-width="5" marker-end="url(#tip)"/>
+<text x="1120" y="628" fill="#163646" text-anchor="middle" font-size="24">Sea fog</text>
+<text x="32" y="771" font-size="27" fill="#f7f0d8">VI · The Present</text>
+<text x="1168" y="771" text-anchor="end" font-size="25" fill="#a8d9d2">The grove lies in the rain shadow.</text>
+<text x="32" y="806" font-size="19" fill="#a8d9d2">Illustrative section　 /　 Same basin, different ages　 /　 Winds shown on separate days</text>
+</g></svg>

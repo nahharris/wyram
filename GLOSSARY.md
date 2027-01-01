@@ -89,6 +89,12 @@ A region that receives less precipitation because air arriving over a divide has
 **Weather front**:
 A moving boundary between bodies of air. A front can bring rain to a valley and snow to a ridge on the same journey.
 
+**Storm cell**:
+A local system of rising air and cloud that can develop its own precipitation and lightning. Several cells can travel along one front. A cell can also grow over a single hillside.
+
+**Virga**:
+Streaks of precipitation that evaporate or sublime before reaching the ground.
+
 **Fog**:
 Cloud in contact with the ground. A bank seen from above a valley becomes fog for a dwarf walking through it.
 
