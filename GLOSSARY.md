@@ -62,6 +62,15 @@ The high ground separating neighboring **Catchments**. Rain on opposite slopes d
 **Closed basin**:
 A **Catchment** whose surface water ends inland. Its lowest ground may hold a lake, a marsh or a dry bed.
 
+**Inland sea**:
+An extensive lake whose opposite shore may disappear beyond the horizon. An enclosed inland sea belongs to the Surface. Reaching its beach leaves a separate journey to the Ocean.
+
+**Wetland**:
+Ground shaped by shallow water or persistent saturation. A wetland can occupy a whole region or a small part of another **Biome family**.
+
+**Oasis**:
+A pocket of life sustained by local water or warmth in otherwise inhospitable country. A spring grove in a desert and a thermal pool in frozen ground are both oases.
+
 **Aquifer**:
 A body of rock or loose sediment that holds and transmits groundwater through pores, fractures or passages. Several aquifers can lie at different heights in one mountain.
 

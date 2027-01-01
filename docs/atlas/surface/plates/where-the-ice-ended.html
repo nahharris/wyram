@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.5 · Where the ice ended — The Atlas of Wyram</title>
+<style>
+body{margin:0;font:14px/1.45 var(--font-sans,system-ui);color:var(--foreground,#253e40)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.3px;font-size:11px;text-transform:uppercase;color:var(--muted-foreground,#53655f)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+svg{display:block;width:100%;border-radius:var(--radius,7px)}
+text{font:600 20px system-ui;fill:#15384a;paint-order:stroke;stroke:#edf7f6;stroke-width:5;stroke-linejoin:round}
+.under{fill:#fff1cb;stroke:#263848}
+.old,.cold,.crack,.warm,[data-view=old] .modern{display:none}
+[data-view=old] .old,[data-view=cold] .cold,[data-view=crack] .crack,[data-view=warm] .warm{display:inline}
+p{margin:9px 0 0;min-height:3em}
+@media(max-width:510px){text{font-size:23px}button{padding:5px 7px}}
+</style>
+<main data-view="cold">
+<header><small>III.5　·　Concept section</small>
+<nav aria-label="Compare the same valley"><button data-view="old">Ancient ice</button><button data-view="cold" aria-pressed="true">Cold spell</button><button data-view="crack">Thaw</button><button data-view="warm">Open lake</button></nav></header>
+<svg viewBox="0 0 1000 530" role="img" aria-labelledby="description">
+<title id="description">Concept section of a glacier and a lake behind a moraine. The ancient glacier filled the basin. Today only a lid of ice on the lake responds to the weather.</title>
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#86b9cb"/><stop offset=".6" stop-color="#fce8bd"/></linearGradient>
+<linearGradient id="glacier" x2=".15" y2="1"><stop stop-color="#f4fdff"/><stop offset=".45" stop-color="#a2e4eb"/><stop offset="1" stop-color="#4289ae"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#309baa"/><stop offset="1" stop-color="#124365"/></linearGradient>
+<pattern id="rock" width="145" height="54" patternUnits="userSpaceOnUse" patternTransform="rotate(-11)">
+<rect width="145" height="54" fill="#394a56"/><path fill="#465663" d="M0 8L145 4V24L0 30Z"/>
+<path fill="none" stroke="#273a48" stroke-width="3" d="M0 2H145M0 30H145M32 0L21 30M94 31L82 54"/>
+<path stroke="#6a7277" stroke-width="2" d="M66 8h35M4 39h47"/>
+</pattern>
+<pattern id="gravel" width="54" height="36" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">
+<rect width="54" height="36" fill="#8f7564"/>
+<path fill="#c39a74" stroke="#564e49" stroke-width="2" d="M3 7L10 2L21 5L24 13L8 15ZM33 20L46 16L53 23L47 33L30 32Z"/>
+<path fill="#6c7274" stroke="#534b47" stroke-width="2" d="M3 27L17 20L26 25L20 34L8 34ZM30 3L46 1L50 9L34 13Z"/>
+</pattern>
+<g id="fir">
+<path stroke="#3e403b" stroke-width="6" d="M0 0V-48"/>
+<path fill="#224756" d="M0-90L-15-53L-9-56L-23-28L-14-30L-30-5L-4-12L24-6L12-29L20-26L8-56L14-52Z"/>
+<path fill="#447074" d="M0-90L-15-53L-9-56L-23-28L-14-30L-30-5L-6-16L-14-19L0-37L-6-38L1-63Z"/>
+<path class="cold" fill="#edf8f8" d="M0-92L-15-54L-2-68L12-56ZM-8-51L-23-28L-5-41L17-30L2-50L-2-46ZM-12-27L-28-7L-1-20L18-11L6-24L-4-19Z"/>
+</g>
+<path id="mass" d="M0 100L79 130L120 140L170 179L225 194L239 217L257 201L299 220L309 253L321 232L347 255L355 315L375 350L361 370L282 329L219 302L138 256L83 198L0 186Z"/>
+<path id="ridge" d="M0 179L80 194L140 248L219 294L278 321L360 362L419 370L472 413L551 451L636 465L694 454L744 425L806 402L875 422L936 415L1000 449V530H0Z"/>
+</defs>
+<rect width="1000" height="530" fill="url(#sky)"/>
+<circle cx="837" cy="78" r="42" fill="#fff5ca"/>
+<path fill="#93b2bc" d="M0 55L61 23L152 109L209 85L285 164L385 89L419 100L512 24L594 116L633 90L731 161L774 137L864 204L947 119L1000 165V450H0Z"/>
+<path fill="#fcf5de" d="M0 55L61 23L152 109L87 68L78 84L52 54L33 71ZM318 139L385 89L419 100L512 24L594 116L633 90L691 132L626 111L600 137L536 88L550 122L502 63L460 136L466 87L427 126L393 111ZM899 165L947 119L1000 165L945 140L937 155L929 146Z"/>
+<path fill="#668795" d="M0 90L144 120L272 193L340 168L387 187L490 116L603 211L690 141L784 205L856 179L946 236L1000 204V409H0Z"/>
+<path fill="#c2d5d4" d="M388 187L490 116L562 176L503 154L521 184L475 146L451 169L446 156ZM619 199L690 141L762 190L696 159L679 180L680 169Z"/>
+<path fill="#496c75" d="M0 190L186 144L331 252L403 214L501 252L566 239L696 301L807 234L925 263L1000 194V434H0Z"/>
+<path fill="#355761" d="M316 320Q440 247 501 283T693 321L840 265L905 294L1000 250V463H365Z"/>
+<path fill="#2e494c" d="M335 333L467 299L542 318L629 312L744 322L836 289L878 301L1000 274V443L414 408Z"/>
+<g class="modern">
+<use href="#fir" transform="translate(458 345) scale(.57)"/><use href="#fir" transform="translate(483 341) scale(.81)"/><use href="#fir" transform="translate(510 347) scale(.48)"/>
+<use href="#fir" transform="translate(767 340) scale(.93)"/><use href="#fir" transform="translate(798 320) scale(1.27)"/><use href="#fir" transform="translate(834 311) scale(.77)"/>
+<use href="#fir" transform="translate(940 387) scale(.96)"/><use href="#fir" transform="translate(984 398) scale(1.53)"/>
+</g>
+<use href="#ridge" fill="url(#rock)"/>
+<path fill="none" stroke="#827363" stroke-width="14" d="M0 179L80 194L140 248L219 294L278 321L360 362L419 370L472 413L551 451L636 465L694 454L744 425L806 402L875 422L936 415L1000 449"/>
+<g class="modern">
+<path fill="#74665c" d="M736 353L778 315L810 305L824 295L851 315L892 359L926 395L854 372Z"/>
+<path fill="#bd9873" d="M765 340L788 320L814 309L818 324L844 330L829 313L857 327L874 349Z"/>
+<path fill="url(#gravel)" d="M649 458L699 427L738 398L775 351L858 353L881 374L936 405L1000 424V457L928 422L827 422L784 413L697 459Z"/>
+<path stroke="#c1ab83" stroke-width="10" fill="none" d="M737 398L775 351L858 353L881 374L937 403L1000 422"/>
+<path fill="url(#lake)" d="M340 341H872L892 367L940 395L1000 415V431L935 407L881 374L851 355H766L741 397L696 425L645 456L558 444L479 409L418 365L366 357Z"/>
+<path fill="none" stroke="#c9f5ee" stroke-width="4" d="M340 341H872L892 367L940 395L1000 415M874 352l9 18m18 6l17 10m26 16l31 11"/>
+<path fill="#384049" d="M343 342L353 320L371 313L389 333L401 337L414 341Z"/>
+<use href="#mass" fill="url(#glacier)"/>
+<path fill="#e4f7fd" d="M0 99L79 130L120 140L170 179L225 194L239 217L257 201L299 220L309 253L321 232L347 255L344 278L314 256L305 281L282 236L254 221L235 244L217 212L153 194L109 150L75 146L0 123Z"/>
+<path fill="#256985" d="M220 192L239 217L257 201L236 261L233 216ZM299 219L309 253L323 233L306 296Z"/>
+<path fill="none" stroke="#f4fcfc" stroke-width="5" d="M0 98L79 128L121 138L171 177L225 192M256 199L299 218M322 231L349 254M12 142Q86 150 135 191T215 238M224 280L310 310L350 346"/>
+<path d="M0 161Q94 159 140 219T256 287Q333 291 331 328Q320 305 276 301L220 291Q169 278 124 221T0 168Z" fill="#344e59"/>
+<path fill="#173f53" d="M328 349Q333 309 351 325L372 346L353 354Z"/>
+<path d="M339 341H457L416 361L370 357L339 349Z" fill="#51b7c4"/>
+<path class="cold" fill="#ebfbff" d="M388 338L471 332L528 336L580 331L674 335L751 330L788 336L779 349L604 348L491 352L399 347Z"/>
+<path class="cold" stroke="#84c8d6" stroke-width="4" fill="none" d="M398 345L483 348L595 343L688 347L777 342"/>
+<path class="cold" stroke="#f4fafc" stroke-width="9" fill="none" d="M773 320L788 311L822 296L846 313L866 333M924 409L942 413L1000 433"/>
+<path class="warm" fill="none" stroke="#c3f6e8" stroke-width="3" d="M380 345h51m60 8h87m34-7h44m50 9h35"/>
+<g class="crack">
+<path fill="#a3d1d6" d="M428 341L502 335L549 338L585 334L645 338L712 334L767 337V346L627 349L521 345L468 349Z"/>
+<path stroke="#f8feff" fill="none" stroke-width="3" d="M443 339L502 335L549 338L585 334L645 338L712 334L767 337"/>
+<path fill="#124365" d="M491 333L507 343L490 351L498 343ZM537 334L559 340L546 345L560 350L532 346L546 340ZM645 335L637 349L626 351L634 343ZM691 330L711 340L706 346L718 350L696 346L701 340Z"/>
+<text x="571" y="280" text-anchor="middle">Cracking ice</text>
+<path stroke="#fbfaf2" stroke-width="2" d="M564 290L548 341"/>
+</g>
+<g transform="translate(813 301)">
+<path fill="#212d37" d="M-8 0V-13H8V0H2V-6H-2V0Z"/>
+<path fill="#bc4223" d="M-11-9L-6-22L6-24L10-9Z"/>
+<path fill="#694532" d="M4-24H12V-11H6Z"/>
+<circle cy="-26" r="7" fill="#ffce91"/>
+<path fill="#a52e19" d="M-10-27L-4-34H5L9-27Z"/>
+<path fill="#582d21" d="M-8-24L-5-15L4-23Z"/>
+</g>
+<text x="111" y="93">Glacier</text>
+<path stroke="#f5d69c" stroke-width="2" d="M158 303L179 266"/>
+<text x="156" y="327" text-anchor="middle" class="under">Ash band</text>
+<text x="547" y="404" class="under">Lake</text>
+<text x="859" y="466" class="under" text-anchor="middle">Moraine</text>
+<path stroke="#ffe1ae" stroke-width="2" d="M859 442L831 392"/>
+<text class="cold" x="612" y="284" text-anchor="middle">Walkable ice</text>
+<path class="cold" stroke="#f7fbfa" stroke-width="2" d="M611 296L611 335"/>
+<text class="warm" x="612" y="284" text-anchor="middle">Open water</text>
+<text x="909" y="250" text-anchor="middle">Outlet</text>
+<path d="M898 260L856 347" stroke="#ffecbf" stroke-width="2"/>
+</g>
+<g class="old">
+<path fill="url(#glacier)" d="M0 68L112 86L250 137L339 148L373 183L394 163L526 189L566 214L594 205L705 230L743 268L756 246L791 265L802 326L820 363L815 404L765 408L691 449L635 457L554 443L478 409L419 361L365 353L290 319L217 286L148 244L78 189L0 173Z"/>
+<path fill="#f5ffff" d="M0 68L112 86L250 137L339 148L373 183L394 163L526 189L566 214L594 205L705 230L743 268L756 246L791 265L799 308L756 266L745 304L695 247L591 230L559 249L522 209L394 181L368 217L337 170L249 158L109 100L0 95Z"/>
+<path fill="#367595" d="M339 148L373 183L394 163L374 226L367 187ZM705 230L743 268L756 246L745 320L737 275Z"/>
+<path fill="none" stroke="#e3f6fd" stroke-width="6" d="M0 115Q148 134 232 196T514 286T730 359M56 163Q132 188 243 260T565 389L649 410"/>
+<path fill="none" stroke="#335064" stroke-width="9" d="M23 151Q127 160 210 229T431 320Q521 324 587 380T723 386"/>
+<path fill="url(#gravel)" d="M798 402L811 337L839 300L864 338L928 405L1000 433V453L930 420L871 429Z"/>
+<path fill="#63b4c7" d="M873 348L906 366L918 385L1000 416V439L906 393L885 369Z"/>
+<text x="413" y="251">Valley glacier</text>
+<text x="846" y="235" text-anchor="middle">Rock and gravel</text>
+<path stroke="#fff5cb" stroke-width="2" d="M838 244V350"/>
+<text x="507" y="484" text-anchor="middle" class="under">Basin beneath the ice</text>
+</g>
+</svg>
+<p aria-live="polite"></p>
+</main>
+<script>
+const notes={
+  old:'An earlier age. The glacier reached the ridge on the right. Stones carried down from the peaks piled up at its foot.',
+  cold:'Today. The lake freezes across the sheltered middle. The stream from the glacier and the fast outlet keep running.',
+  crack:'A thaw begins. A dark line opens across the pale lid. Cracks and a sharp report warn a dwarf to get off the ice.',
+  warm:'After a warm spell, the crossing is gone. The gravel ridge still makes a dry path along the shore. The ash stripe in the glacier stays put.'
+}
+function show(view){
+  document.querySelector('main').dataset.view=view
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
+  document.querySelector('p').textContent=notes[view]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.view))
+show('cold')
+</script>
+</html>

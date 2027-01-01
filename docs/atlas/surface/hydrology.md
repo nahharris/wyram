@@ -92,12 +92,47 @@ See [caves and crossings](caves.md) for the protected dry routes and [deposits](
 
 [**Open plate III.4 · Ancient sea, salt lake and shore walk**](plates/island-on-dry-land.html)
 
-*Concept map · Still waters under review.* Return to the [eastern basin](#two-sides-of-a-divide). A dwarf walks out of a spring grove and follows a gravel ridge around the salt flats. The ridge bends towards a solitary hill. Halfway up the hill, the dwarf finds a second wave-cut shelf at the same height as the one across the plain. Switch to the ancient sea to see when the hill was an island.
+*Concept map · Agreed design for standing water.* Return to the [eastern basin](#two-sides-of-a-divide). A dwarf walks out of a spring grove and follows a gravel ridge around the salt flats. The ridge bends towards a solitary hill. Halfway up the hill, the dwarf finds a second wave-cut shelf at the same height as the one across the plain. Switch to the ancient sea to see when the hill was an island.
 
 The two waterlines belong to different geological ages. The reed beds at the river mouth, the ponds on the eastern inlet and the spring beyond the flats show how different sources could sustain patches of life in one dry basin. Even at its greatest extent the enclosed sea left a separate journey [over the divide to the Ocean](geology.md#the-world-and-its-shores).
+
+### How a basin holds water
+
+At world creation, compare enduring supply with the shape of the basin, its lowest outlet and the permeability of the ground. A well-supplied lake may spill over its lip into another lake far below. Elsewhere water stops short of the outlet or drains underground, leaving a dry basin. Natural levels stay fixed through weather and thaw. Use ordinary water sources. Review deliberate changes by dwarves separately.
+
+Look for fault troughs, volcanic craters, hollows cut by ice, sinkholes, abandoned meanders, valleys dammed by landslides or lava, coastal barriers and closed basins. Ancient remains can impound water too. The lineage review will determine their shapes. A string of high lakes can descend by waterfalls from a mountain plateau.
+
+Initial dimensions in blocks. Span follows the longest axis. Ranges overlap and a small crater can be exceptionally deep.
+
+| Water body | Span | Typical maximum depth |
+| --- | ---: | ---: |
+| Forest pool | 3–15 | 1–3 |
+| Pond | 10–60 | 2–8 |
+| Small lake | 50–250 | 4–25 |
+| Lake | 200–1,000 | 10–60 |
+| Great lake | 800–3,000 | 20–120 |
+| Inland sea | 2,000–6,000 | 30–200 |
+
+**Wetlands.** A marsh can fill one bend in a woodland river. A reed sea can hide the horizon for an entire journey. Give whole regions and smaller pockets the same variety, from forested swamps, peat bogs and spring-fed fens to floodplain, coastal, alpine and desert wetlands. Follow roots, hummocks, peat islands, gravel ridges and fallen trees between channels with ordinary walking and swimming.
+
+**Oases.** Look for a spring grove, a sheltered canyon floor, an isolated lake, a river corridor or a shaft of light above a cave pool. In frozen country a thermal pool can shelter a patch of green. Leave room for long stretches without water or refuge.
+
+**Inland seas.** Give their shores the variety of an Ocean coast, with archipelagos, cliffs, bays, beaches, deltas, wetlands and drowned forests. Lakes influence local humidity, fog and precipitation. Their communities belong to the Surface. An enclosed shore never satisfies [access to the Ocean](../../adr/0015-the-ocean-stays-within-reach.md).
+
+**After the water goes.** During geological history a lake can shrink through several levels or vanish entirely. Read the old extent in matching gravel beaches, stranded islands, exposed salt plains and [buried wetland deposits](deposits.md).
+
+## Where the ice ended
+
+[**Open plate III.5 · Ancient ice, cold spell, thaw and open lake**](plates/where-the-ice-ended.html)
+
+*Concept section · Ice and snowmelt under review.* Above the western brook, a dwarf climbs a ridge of stones carrying rock from the high peaks. The ridge is a moraine. In the first view, the ice that brought the stones still fills the valley. By the present day, the glacier has retreated uphill. A lake occupies the hollow behind the ridge and spills through a notch.
+
+Compare the three present-day views. Follow the ash band through the glacier and the water running from its foot. Both stay in place while the cover on the lake changes. The proposed ice crossing runs across the valley, towards the reader. A dwarf can always take the longer path along the gravel. The cold spell and thaw are weather within one climate.
+
+The [Icefields study](../../game-design/icefields.md) explores the texture of the ice. For snow on a real mountain pass, see [the four in-game captures](atmosphere.md#snow-on-the-dark-ledge). The lake and its changing cover are design illustrations.
 
 ## What the game provides
 
 [Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
 
-The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover still waters, ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.
+The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.

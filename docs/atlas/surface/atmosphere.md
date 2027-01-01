@@ -40,7 +40,7 @@ A place keeps its regional climate through play. Days, nights and passing weathe
 
 **Agreed · [Temperature belongs to the world](../../adr/0018-temperature-belongs-to-the-world.md).** Broad warm and cold belts recur at irregular intervals. Their general direction can be learned over several continents. Elevation cools summits. A nearby ocean moderates the difference between day and night. Sunlit slopes, shade under a low island and the heat of springs, volcanic ground, exposed magma or a large Underworld opening can all change local conditions.
 
-Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. Exposed water may freeze. These are design possibilities, and the present weather code does not produce them.
+Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. [Weather snow settles and thaws](../../superpowers/plans/2027-01-01-surface-atmosphere.md). Freezing exposed water is [under review in Chapter III](hydrology.md#where-the-ice-ended).
 
 **Falling and settling.** Let the air decide what falls and the ground decide what stays. The first flakes could vanish on warm sandstone. A shaded ledge cold enough to hold snow could turn white during the same shower. Let warmth remove weather-laid snow gradually. Preserve snow placed by a dwarf and the enduring ice of the Icefields.
 
