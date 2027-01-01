@@ -4,6 +4,8 @@
 
 *31 December 2026 · [Design review #410](https://github.com/nahharris/wyram/issues/410) · [Geology specification](../../superpowers/specs/2026-12-31-surface-geology.md) · [Implementation and field results](../../superpowers/plans/2026-12-31-surface-geology.md)*
 
+[Five in-game views of the new ground](field-views.md) · [Measured journeys](crossings.md) · [Walk through a rift](rift.md)
+
 ## A western margin
 
 ![A broken island chain follows a mountain coast. Inland, a river cuts a red plateau. Lower hills ring a pale-edged inland sea.](plates/western-margin.png)
