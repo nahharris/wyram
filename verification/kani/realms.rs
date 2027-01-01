@@ -624,6 +624,7 @@ fn free_column(underworld: Option<i32>) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        strata: None,
     }
 }
 

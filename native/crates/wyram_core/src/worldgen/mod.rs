@@ -57,7 +57,7 @@ pub struct Column {
     pub exposed: bool,
     pub climate: [f64; 6],
     stand: Option<groves::Stand>,
-    strata: Option<[(i32,u16);2]>,
+    strata: Option<rifts::Strata>,
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
     pub land: usize,
@@ -230,10 +230,11 @@ impl Generator {
         let stand = self.stand(&ground, climate, p);
         let biome = &self.settings.biomes[land];
         let strata = ground.beds.and_then(|beds| {
-            let base = self.settings.sea_level + beds.limestone?;
-            let limestone = biome.grove.as_ref()?.beds[5];
+            if !biome.bands.is_empty() {
+                return None;
+            }
             let rock = stand.as_ref().map_or(biome.rock, |s| s.ground.rock);
-            biome.bands.is_empty().then_some([(base, limestone), (base + 5, rock)])
+            beds.strata(self.settings.sea_level, rock, &biome.grove.as_ref()?.beds)
         });
         Column {
             strata,
@@ -548,7 +549,10 @@ impl Generator {
             roof,
             deep,
             ground: floor,
-            bands: column.strata.as_ref().map_or(&land.bands[..], |bands| &bands[..]),
+            bands: column
+                .strata
+                .as_ref()
+                .map_or(&land.bands[..], rifts::Strata::bands),
             exposed: column.exposed,
             island: island.map(|((low, top), skies)| (low, ground(top, biome(skies)))),
             water: land.water,

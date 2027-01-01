@@ -19,6 +19,22 @@ alias Wyram.Engine.{
 biomes = WorldGenerator.normalize(PluginManager.worldgen()).biomes
 blocks = PluginManager.blocks()
 
+# The older limestone is ten blocks lower across the fault. An undisturbed
+# younger sandstone bed crosses its buried tip, including the middle.
+for {z, profile, base, top} <- [{-1238, :riverlands, 33, 35}, {-1130, :woodland, 23, 27}] do
+  {:ok, [column]} = Native.sample_world(resource, [{3743, z}])
+  ^profile = Enum.at(biomes, column.land).grove.profile
+  ^top = column.height
+
+  for y <- base..top do
+    true = World.get_block(3743, y, z) == blocks["wyram:limestone"]
+  end
+end
+
+for z <- -1210..-1130 do
+  true = World.get_block(3840, 42, z) == blocks["wyram:sandstone"]
+end
+
 # The player stands at a place, in the air of its realm, with the blocks of its biome around.
 visit = fn name, realm, {x, y, z}, wanted ->
   # Ask the same clearance question in one batch. This also works in the

@@ -328,8 +328,16 @@ impl Generator {
         };
         let height = height.clamp(-4, limit);
         let rift = if map.ids[COASTS] != usize::MAX {
-            super::rifts::section(self.seed, self.settings.rift_spread, p[0] as i32, p[2] as i32, height)
-        } else { None };
+            super::rifts::section(
+                self.seed,
+                self.settings.rift_spread,
+                p[0] as i32,
+                p[2] as i32,
+                height,
+            )
+        } else {
+            None
+        };
         Some(Region {
             land,
             height: rift.as_ref().map_or(height, |r| r.height),

@@ -77,6 +77,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        strata: None,
     }
 }
 
@@ -465,6 +466,7 @@ fn any_column(g: &Generator) -> Column {
         sealed: vec![],
         trail: any_trail(),
         stand: None,
+        strata: None,
     }
 }
 
@@ -757,6 +759,7 @@ fn whole_ground(height: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        strata: None,
     }
 }
 
@@ -1201,6 +1204,7 @@ fn sample_column() -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        strata: None,
     }
 }
 

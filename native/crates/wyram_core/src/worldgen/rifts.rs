@@ -3,6 +3,10 @@
 //! both plate edges, including motion that started outside the chunk.
 use super::{noise, terrain::smooth};
 
+#[cfg(kani)]
+#[path = "../../../../../verification/kani/rifts.rs"]
+mod proofs;
+
 const DISTRICT: i32 = 2048;
 
 #[derive(Clone, Copy, Debug)]
@@ -22,7 +26,11 @@ impl Edges {
 // Each episode divides part of the displacement budget between two plates.
 // Throw accumulates on the eastern fault as the banks separate.
 fn history(key: u64, budget: i32) -> [Edges; 6] {
-    let mut edges = Edges { west: 0, east: 0, throw: 0 };
+    let mut edges = Edges {
+        west: 0,
+        east: 0,
+        throw: 0,
+    };
     std::array::from_fn(|age| {
         if (2..=4).contains(&age) {
             let motion = noise::hash(key, 0, age as i32, 0);
@@ -50,7 +58,49 @@ fn displaced(at: Edges, now: Edges, distance: i32, base: i32) -> Option<i32> {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Beds {
-    pub limestone: Option<i32>,
+    limestone: Option<i32>,
+    sandstone: Option<i32>,
+}
+
+// Reuse the ordered band reader for dense blocks, plain chunks and distant runs.
+// Two transitions per bed, including the return to the local host rock.
+#[derive(Clone, Debug)]
+pub(super) struct Strata {
+    entries: [(i32, u16); 4],
+    count: usize,
+}
+
+impl Strata {
+    pub fn bands(&self) -> &[(i32, u16)] {
+        &self.entries[..self.count]
+    }
+}
+
+impl Beds {
+    fn deposited(ages: &[Edges; 6], distance: i32, datum: i32, cover_age: usize) -> Self {
+        Self {
+            limestone: displaced(ages[1], ages[5], distance, datum),
+            sandstone: displaced(ages[cover_age], ages[5], distance, datum + 9),
+        }
+    }
+
+    pub fn strata(self, sea: i32, rock: u16, palette: &[u16; 11]) -> Option<Strata> {
+        let mut layers = Strata {
+            entries: [(0, 0); 4],
+            count: 0,
+        };
+        for (base, thickness, material) in [
+            (self.limestone, 5, palette[5]),
+            (self.sandstone, 4, palette[1]),
+        ] {
+            if let Some(base) = base {
+                layers.entries[layers.count] = (sea + base, material);
+                layers.entries[layers.count + 1] = (sea + base + thickness, rock);
+                layers.count += 2;
+            }
+        }
+        (layers.count > 0).then_some(layers)
+    }
 }
 
 pub(super) struct Rift {
@@ -63,9 +113,18 @@ pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Op
     if budget == 0 || height < 5 {
         return None;
     }
-    let key = noise::hash(seed, x.div_euclid(DISTRICT), 0x52494654, z.div_euclid(DISTRICT));
+    let key = noise::hash(
+        seed,
+        x.div_euclid(DISTRICT),
+        0x52494654,
+        z.div_euclid(DISTRICT),
+    );
     let local = |v: i32| v.rem_euclid(DISTRICT) - DISTRICT / 2;
-    let (across, along) = if key & 1 == 0 { (local(x),local(z)) } else { (local(z),local(x)) };
+    let (across, along) = if key & 1 == 0 {
+        (local(x), local(z))
+    } else {
+        (local(z), local(x))
+    };
     // The trace stays well inside its district even after all three moves.
     let offset = ((key >> 8) % 513) as i32 - 256;
     let length = 640 + ((key >> 18) % 256) as i32;
@@ -75,7 +134,7 @@ pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Op
     let bend = |i| (noise::hash(key, i, 0, 0) % 193) as i32 - 96;
     let i = along.div_euclid(320);
     let t = smooth(f64::from(along.rem_euclid(320)) / 320.);
-    let axis = offset + bend(i) + (f64::from(bend(i+1) - bend(i))*t).round() as i32;
+    let axis = offset + bend(i) + (f64::from(bend(i + 1) - bend(i)) * t).round() as i32;
     let distance = across - axis;
     let ages = history(key, budget);
     let now = ages[5];
@@ -83,15 +142,46 @@ pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Op
     if bank >= 128 || now.spread() == 0 {
         return None;
     }
-    let strength = smooth(f64::from(length - along.abs()) / 220.) * smooth(f64::from(height-4) / 28.);
+    let strength =
+        smooth(f64::from(length - along.abs()) / 220.) * smooth(f64::from(height - 4) / 28.);
     let depth = f64::from(now.spread()) * 0.55;
-    let subsidence = if distance > 0 { f64::from(now.throw) } else { 0. };
+    let subsidence = if distance > 0 {
+        f64::from(now.throw)
+    } else {
+        0.
+    };
     let slope = smooth(f64::from(bank) / 72.);
-    let drop = (depth * (1. - slope) + slope * subsidence * smooth(f64::from(128-bank)/64.)) * strength;
+    let drop = (depth * (1. - slope) + slope * subsidence * smooth(f64::from(128 - bank) / 64.))
+        * strength;
     let datum = 14 + ((key >> 28) % 30) as i32;
     Some(Rift {
-        beds: Beds { limestone: displaced(ages[1], now, distance, datum) },
+        // Some basins filled during extension, others once it stopped.
+        beds: Beds::deposited(&ages, distance, datum, if key & 2 == 0 { 3 } else { 4 }),
         height: (height - drop.round() as i32).max(3),
         exposed: (8..64).contains(&bank) && drop > 4.,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_sandstone_records_only_later_movement() {
+        let ages = history(2026, 96);
+        let layers = |age, x| Beds::deposited(&ages, x, 33, age);
+        let now = ages[5];
+        assert!(now.throw > ages[3].throw && ages[3].throw > 0);
+        assert_eq!(layers(4, 0).limestone, None);
+        assert_eq!(layers(4, 0).sandstone, Some(42));
+        assert_eq!(layers(3, 0).sandstone, None);
+        for age in 1..=4 {
+            let west = layers(age, -96);
+            let east = layers(age, 96);
+            assert_eq!(west.limestone, Some(33));
+            assert_eq!(west.sandstone, Some(42));
+            assert_eq!(east.limestone, Some(33 - now.throw));
+            assert_eq!(east.sandstone, Some(42 - (now.throw - ages[age].throw)));
+        }
+    }
 }

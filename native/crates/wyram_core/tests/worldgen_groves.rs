@@ -505,23 +505,29 @@ fn atlas() -> Settings {
 fn the_rift_offsets_limestone_across_family_boundaries() {
     let mut settings = atlas();
     settings.rift_spread = 96;
-    settings.borders=Some(Field::new(28.,211));
+    settings.borders = Some(Field::new(28., 211));
     let g = Generator::new(2026, settings).unwrap();
-    for (z,base,land) in [(-1238,33,4),(-1130,23,0)] {
-        let x=3743;
-        let column=g.column(x,z);
-        assert_eq!(column.land,land);
-        assert!((base..base+5).contains(&column.height));
-        assert_eq!(g.voxel([x,column.height,z]),106);
-        assert_eq!(g.voxel([x,base,z]),106);
-        assert_ne!(g.voxel([x,base-1,z]),106);
-        let key=[x.div_euclid(16),base.div_euclid(16),z.div_euclid(16)];
-        let chunk=g.computed_chunk(key).unwrap();
-        let offset=2*(x.rem_euclid(16)+z.rem_euclid(16)*16+base.rem_euclid(16)*256) as usize;
-        assert_eq!(&chunk[offset..offset+2],&106u16.to_le_bytes());
+    for (z, base, land) in [(-1238, 33, 4), (-1130, 23, 0)] {
+        let x = 3743;
+        let column = g.column(x, z);
+        let tile = g
+            .distant_tile(1, [x.div_euclid(32), z.div_euclid(32)], &[])
+            .unwrap();
+        let decoded = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+        let runs = decoded.column(x.rem_euclid(32), z.rem_euclid(32));
+        assert_eq!(runs.iter().find(|&&(top, _)| top >= base).unwrap().1, 106);
+        assert_eq!(column.land, land);
+        assert!((base..base + 5).contains(&column.height));
+        assert_eq!(g.voxel([x, column.height, z]), 106);
+        assert_eq!(g.voxel([x, base, z]), 106);
+        assert_ne!(g.voxel([x, base - 1, z]), 106);
+        let key = [x.div_euclid(16), base.div_euclid(16), z.div_euclid(16)];
+        let chunk = g.computed_chunk(key).unwrap();
+        let offset =
+            2 * (x.rem_euclid(16) + z.rem_euclid(16) * 16 + base.rem_euclid(16) * 256) as usize;
+        assert_eq!(&chunk[offset..offset + 2], &106u16.to_le_bytes());
     }
 }
-
 
 #[test]
 fn a_rift_changes_land_on_both_sides_of_a_signed_chunk_boundary() {
@@ -533,22 +539,22 @@ fn a_rift_changes_land_on_both_sides_of_a_signed_chunk_boundary() {
         let mut crossing = None;
         'search: for z in (-4096..0).step_by(64) {
             for x in (-4096..0).step_by(16) {
-                let drop = |x| still.column(x,z).height - moved.column(x,z).height;
-                if drop(x-1) >= 12 && drop(x) >= 12 {
-                    crossing = Some([x,z]);
+                let drop = |x| still.column(x, z).height - moved.column(x, z).height;
+                if drop(x - 1) >= 12 && drop(x) >= 12 {
+                    crossing = Some([x, z]);
                     break 'search;
                 }
             }
         }
-        let [x,z] = crossing.expect("a trough crossing a chunk boundary");
-        let y = moved.column(x,z).height.div_euclid(16);
-        let a = [x/16 - 1,y,z/16];
-        let b = [x/16,y,z/16];
-        let pair = moved.chunks(&[a,b]).unwrap();
+        let [x, z] = crossing.expect("a trough crossing a chunk boundary");
+        let y = moved.column(x, z).height.div_euclid(16);
+        let a = [x / 16 - 1, y, z / 16];
+        let b = [x / 16, y, z / 16];
+        let pair = moved.chunks(&[a, b]).unwrap();
         let fresh = Generator::new(seed, moved.settings().clone()).unwrap();
-        assert_eq!(pair[1],fresh.chunk(b).unwrap());
-        assert_eq!(pair[0],fresh.chunk(a).unwrap());
-        assert_eq!(moved.column(0,0).height,still.column(0,0).height);
+        assert_eq!(pair[1], fresh.chunk(b).unwrap());
+        assert_eq!(pair[0], fresh.chunk(a).unwrap());
+        assert_eq!(moved.column(0, 0).height, still.column(0, 0).height);
     }
 }
 
