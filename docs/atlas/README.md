@@ -91,6 +91,13 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.11 | [High Ranges · A western squall](surface/plates/western-squall.html) | [Interactive timing study on measured ground](surface/atmosphere.md#a-western-squall), 1 January 2027 |
 | II.12 | [The grove behind the divide](surface/plates/grove-in-the-lee.svg) | [Illustrative section through two ages](surface/atmosphere.md#the-older-landscape), 1 January 2027 |
 | II.13 | [Water at first contact](surface/plates/first-contact.svg) | [Illustrative water account](surface/atmosphere.md#what-the-next-chapters-need), 1 January 2027 |
+| II.14 | [High Ranges · The open saddle](surface/plates/clear-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.15 | [High Ranges · Snow at the crossing](surface/plates/snow-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.16 | [High Ranges · Inside the bank](surface/plates/fog-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.17 | [High Ranges · The ledge after the squall](surface/plates/saddle-after.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.18 | [High Ranges · Above the bank](surface/plates/above-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.19 | [High Ranges · Last light over the divide](surface/plates/saddle-evening.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| II.20 | [High Ranges · The deck at dawn](surface/plates/saddle-dawn.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

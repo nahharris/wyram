@@ -2,7 +2,7 @@
 
 1 January 2027 · [Atlas chapter II](../../atlas/surface/atmosphere.md) · [Design review #411](https://github.com/nahharris/wyram/issues/411) · [Next chapter · Hydrology](https://github.com/nahharris/wyram/issues/412)
 
-This is the design specification for Chapter II. It defines future behaviour. The [four photographs](../../atlas/surface/visibility.md) record the current build. The owner approved the weather families and initial timing below. The historical reconstruction and water accounting in section 9 specify the handoff to later chapters. The worked examples are illustrative.
+This is the design specification for Chapter II. The [four original photographs](../../atlas/surface/visibility.md) record the geology build. The owner approved the weather families and initial timing below and extended #411 to implementation in the same PR. See [field notes and verification](../plans/2027-01-01-surface-atmosphere.md) and [the new photographs](../../atlas/surface/atmosphere.md#snow-on-the-dark-ledge). The worked examples are illustrative.
 
 ## Problem statement
 
@@ -145,7 +145,7 @@ Use player-observable outcomes and the public world and sky samples. Extend the 
 
 ## Out of scope
 
-Seasons, annual cycles and long-term climate drift during play, dedicated extreme or magical weather systems, bodily heat management, full fluid simulation, permanent ice mechanics, damage from hail or lightning, lineage redesign and causes of extinction. The agreed hazards of ordinary weather, occasional long fronts and rare local conditions remain. Chapter III resolves water storage and flow. This design ticket changes no generator or gameplay code.
+Seasons, annual cycles and long-term climate drift during play, dedicated extreme or magical weather systems, bodily heat management, full fluid simulation, permanent ice mechanics, damage from hail or lightning, lineage redesign and causes of extinction. The agreed hazards of ordinary weather, occasional long fronts and rare local conditions remain. Chapter III resolves water storage and flow.
 
 ## Further notes
 

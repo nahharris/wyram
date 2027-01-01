@@ -54,6 +54,35 @@ passage =
 true = is_integer(passage)
 IO.inspect([passage, passage + 216, passage + 368], label: "western gusts")
 
+# Check the same passage after relief, island delay and rain shadow.
+stops = Atmosphere.sites(g, for(x <- [-9074, -7776, -6864], do: {x, -96}))
+
+arrivals =
+  for {{x, _}, [column | _]} = site <- stops do
+    record =
+      for t <- 2800..3280 do
+        w = Atmosphere.observe(g, site, column.height + 1, t, nil)
+        {t, w.gust, w.water.phase, hd(w.wind), w.front}
+      end
+
+    {first, _, :none, _, :warm} =
+      Enum.find(record, fn {_, gust, _, wind, kind} ->
+        gust > 0.93 and wind > 0 and kind != :dry
+      end)
+
+    fall =
+      Enum.find_value(record, fn {t, _, phase, _, _} ->
+        if t > first and phase not in [:none, :virga], do: {t, phase}
+      end)
+
+    IO.inspect({x, first, fall}, label: "first gust and fall through second 3280")
+    {first, fall}
+  end
+
+[{a, {d, :snow}}, {b, {e, :snow}}, {c, nil}] = arrivals
+true = a < d and d < b and b < c and c < e
+^before = Registry.count(RegionRegistry)
+
 {x, z} =
   Enum.find(for(x <- -7800..-7550, do: {x, -96}), fn {x, z} ->
     w = Atmosphere.at(g, {x, 550, z}, 480, nil)

@@ -175,4 +175,30 @@ Follow one fall of water into [Chapter III · Hydrology](https://github.com/nahh
 
 Ecology inherits both the enduring supply of moisture and its route. A fog-fed grove and a wet riverbank may look equally green for very different reasons.
 
-**Evidence still needed.** Plates II.7–10 show the current build. Revisit the pass on foot once fronts travel, repeat the views from above and below the fog, and follow a deposit through save and reopen. The timing, historic reconstruction and water paths are design examples.
+## Snow on the dark ledge
+
+**In the game · Plates II.14–17.** Watch the dark steps at the lower left. You can use the green ridge across the valley as a bearing until the snow arrives. In fog even the near wall starts to disappear. When the valley opens again, the green ridge returns and little patches of white remain on the steps.
+
+| II.14 · Clear | II.15 · Snow |
+| --- | --- |
+| [![A forested ridge between the two white walls of the pass.](plates/clear-saddle.png)](plates/clear-saddle.png) | [![Flakes cross the gap and the ridge fades to a silhouette.](plates/snow-saddle.png)](plates/snow-saddle.png) |
+| **II.16 · Inside the bank** | **II.17 · After clearing** |
+| [![Fog hides the slope ahead and softens the nearer rock.](plates/fog-saddle.png)](plates/fog-saddle.png) | [![The forest appears again. Snow rests on the dark ledge at left.](plates/saddle-after.png)](plates/saddle-after.png) |
+
+[Windows performance build c4f96f56](https://github.com/nahharris/wyram/tree/c4f96f5694201a94b81a46358c06cf3e4ab69dc4), Balanced seed 2026, eye at (−7776.5, 468.94, −95.5), yaw 2.30, pitch −0.28 radians. Each frame is a full 2240 × 1260 capture. The morning clock ran between frames. We selected clear, rain, fog and clear in sequence. The rain control supplied precipitation and the air column determined its phase. The engine reported snow and an air temperature near −17.5 °C during II.15.
+
+### Above the pass
+
+**II.18 · Above the bank.** Climb 126 blocks and turn west. The highest teeth stand out against the fog. A small island casts its shadow into the valley.
+
+![Bright ridges rise out of the bank below a group of floating islands.](plates/above-saddle.png)
+
+**II.19 · Last light over the divide.** Looking almost into the setting sun, the rim of the bank takes the colour of the sky. The long dark streak points back to an island beyond the frame.
+
+![A halo around the setting sun and long shadows on rose-coloured fog.](plates/saddle-evening.png)
+
+**II.20 · The deck at dawn.** Turn back east. A low broken deck hides most of the ground. Gaps give a flier a view below.
+
+![The sun shines across low cloud tops with higher veils overhead.](plates/saddle-dawn.png)
+
+Same build, seed and horizontal position, eye height 594.94. II.18 uses fog, yaw 4.50 and pitch −0.17. II.19 keeps fog and sets the clock to 17.90, yaw 4.90 and pitch −0.25. II.20 returns to changing weather at 07.25, yaw 1.55 and pitch −0.22. These are controlled visits. The [field notes](../../superpowers/plans/2027-01-01-surface-atmosphere.md) distinguish the measured crossing from the earlier studies and record the limits of this survey.
