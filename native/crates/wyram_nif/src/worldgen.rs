@@ -124,6 +124,7 @@ struct SettingsWire {
     sea_level: i32,
     realms: RealmsWire,
     relief: i32,
+    rift_spread: i32,
     blend: f64,
     borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
@@ -335,6 +336,7 @@ fn compile_generator(
             skies: wire.realms.3.into(),
         },
         relief: wire.relief,
+        rift_spread: wire.rift_spread,
         blend: wire.blend,
         borders: wire.borders.map(field),
         terrain: Terrain {

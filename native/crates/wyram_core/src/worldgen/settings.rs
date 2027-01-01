@@ -354,6 +354,7 @@ pub struct Settings {
     pub sea_level: i32,
     pub realms: Realms,
     pub relief: i32,
+    pub rift_spread: i32,
     pub blend: f64,
     /// Shapes biome borders. Without it every column picks its biome independently.
     pub borders: Option<Field>,
@@ -392,6 +393,7 @@ impl Default for Settings {
             sea_level: 0,
             realms: Realms::default(),
             relief: 140,
+            rift_spread: 0,
             blend: 0.2,
             borders: None,
             terrain: Terrain::default(),
@@ -444,6 +446,7 @@ impl Settings {
             && (self.min_y + 8..=self.min_y + self.height - 8).contains(&self.sea_level)
             && self.realms.valid()
             && (0..=192).contains(&self.relief)
+            && (0..=96).contains(&self.rift_spread)
             && (0.01..=1.0).contains(&self.blend)
             && self.borders.is_none_or(Field::valid)
             && self.terrain.valid()

@@ -103,7 +103,7 @@ defmodule Wyram.Engine.WorldGenerator do
        }}
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
-    settings = Earlier.named(settings)
+    settings = settings |> Earlier.named() |> Map.put_new(:rift_spread, 0)
 
     with {:ok, resource} <- Native.compile_generator(seed, settings) do
       {:ok,
@@ -202,6 +202,7 @@ defmodule Wyram.Engine.WorldGenerator do
         {config.realms.highest_land, config.realms.deepest_sea, config.realms.underworld,
          config.realms.skies},
       relief: config.relief,
+      rift_spread: config.rift_spread,
       blend: config.blend / 1,
       borders: if(config.borders, do: field(config.borders)),
       terrain:

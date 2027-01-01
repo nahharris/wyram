@@ -10,6 +10,7 @@ defmodule Wyram.WorldGen do
       # Islands lie below, between and above the heights at which clouds drift.
       realms: %Wyram.WorldGen.Realms{highest_land: 532, skies: {548, 1000}},
       islands: %Islands{layers: [{548, 585}, {615, 735}, {765, 935}, {965, 1000}]},
+      rift_spread: 96,
       borders: %Wyram.WorldGen.Field{scale: 28, octaves: 3, salt: 211},
       biomes: [
         # surface

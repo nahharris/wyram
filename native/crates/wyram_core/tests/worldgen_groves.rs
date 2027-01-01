@@ -502,6 +502,35 @@ fn atlas() -> Settings {
 }
 
 #[test]
+fn a_rift_changes_land_on_both_sides_of_a_signed_chunk_boundary() {
+    for seed in [2026, 811] {
+        let mut settings = atlas();
+        let still = Generator::new(seed, settings.clone()).unwrap();
+        settings.rift_spread = 96;
+        let moved = Generator::new(seed, settings).unwrap();
+        let mut crossing = None;
+        'search: for z in (-4096..0).step_by(64) {
+            for x in (-4096..0).step_by(16) {
+                let drop = |x| still.column(x,z).height - moved.column(x,z).height;
+                if drop(x-1) >= 12 && drop(x) >= 12 {
+                    crossing = Some([x,z]);
+                    break 'search;
+                }
+            }
+        }
+        let [x,z] = crossing.expect("a trough crossing a chunk boundary");
+        let y = moved.column(x,z).height.div_euclid(16);
+        let a = [x/16 - 1,y,z/16];
+        let b = [x/16,y,z/16];
+        let pair = moved.chunks(&[a,b]).unwrap();
+        let fresh = Generator::new(seed, moved.settings().clone()).unwrap();
+        assert_eq!(pair[1],fresh.chunk(b).unwrap());
+        assert_eq!(pair[0],fresh.chunk(a).unwrap());
+        assert_eq!(moved.column(0,0).height,still.column(0,0).height);
+    }
+}
+
+#[test]
 fn replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place() {
     let mut settings = atlas();
     let mut plain = settings.clone();

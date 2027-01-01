@@ -22,6 +22,7 @@ mod proofs;
 mod realm_proofs;
 mod realms;
 mod regions;
+mod rifts;
 mod runs;
 mod settings;
 mod structures;
@@ -260,7 +261,7 @@ impl Generator {
                 in_sea: false,
                 water: r.water,
                 rim: r.rim,
-                exposed: false,
+                exposed: r.exposed,
             };
         }
         let (land, offset, weight) = self.pick(realm, || climate, p);

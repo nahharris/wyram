@@ -7,7 +7,9 @@ defmodule Wyram.WorldGen.Config do
   needs a biome of the surface. Without ocean biomes the land goes on below the sea, without
   biomes of the underworld its rock goes on to the bottom, and without biomes of the skies
   there are no islands. `caverns` is the grid that the rooms of underworld biomes lie on,
-  and `clouds` tells how high the clouds are.
+  and `clouds` tells how high the clouds are. On the twenty-family Surface atlas,
+  `rift_spread` allows up to 96 blocks of separation at an ancient rift. Zero
+  leaves the terrain unchanged.
   """
   alias Wyram.WorldGen.{Biome, Carver, Caverns, Clouds, Field, Islands, Realms, Schema, Terrain}
 
@@ -33,6 +35,7 @@ defmodule Wyram.WorldGen.Config do
             sea_level: 0,
             realms: %Realms{},
             relief: 140,
+            rift_spread: 0,
             blend: 0.2,
             borders: %Field{scale: 96.0, octaves: 3, salt: 67},
             terrain: %Terrain{},
@@ -108,6 +111,7 @@ defmodule Wyram.WorldGen.Config do
   defp pipeline(_) do
     [
       Schema.whole(:relief, 0, 192),
+      Schema.whole(:rift_spread, 0, 96),
       Schema.number(:blend, 0.01, 1),
       Schema.optional(:borders, Field),
       {:terrain, &Terrain.problem/1},

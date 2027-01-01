@@ -27,6 +27,7 @@ const COUNT: usize = 20;
 pub(super) struct Region {
     pub land: usize,
     pub height: i32,
+    pub exposed: bool,
     pub water: f64,
     pub rim: bool,
     pub border: Border,
@@ -325,9 +326,13 @@ impl Generator {
             self.settings.realms.highest_land
         };
         let height = height.clamp(-4, limit);
+        let rift = if map.ids[COASTS] != usize::MAX {
+            super::rifts::section(self.seed, self.settings.rift_spread, p[0] as i32, p[2] as i32, height)
+        } else { None };
         Some(Region {
             land,
-            height,
+            height: rift.as_ref().map_or(height, |r| r.height),
+            exposed: rift.is_some_and(|r| r.exposed),
             water,
             rim,
             border: Border::new(&map, first, second),
