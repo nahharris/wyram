@@ -57,6 +57,7 @@ pub struct Atmosphere {
     pub wind: [f32; 3],
     pub weather_origin: [f32; 2],
     pub weather_grid: Vec<[f32; 4]>,
+    pub water_grid: Vec<[f32; 4]>,
     pub weather_clock: f64,
     pub water: Fall,
     pub temperature: f32,
@@ -122,6 +123,7 @@ impl Air {
 #[derive(Clone, Copy)]
 pub struct Mood {
     pub field: [[f32; 4]; 64],
+    pub water_grid: [[f32; 4]; 64],
     pub origin: [f32; 4],
     pub wind: [f32; 4],
     pub drift: [[f32; 2]; LAYERS],
@@ -296,6 +298,11 @@ impl Sky {
         let tint = Vec3::from(self.air.tint);
         Mood {
             field: self.field,
+            water_grid: air
+                .water_grid
+                .as_slice()
+                .try_into()
+                .unwrap_or([[0.; 4]; 64]),
             origin: [
                 air.weather_origin[0],
                 air.weather_origin[1],
@@ -485,6 +492,7 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
     let stepped = sun_at((angle / SHADOW_STEP).round() * SHADOW_STEP);
     Mood {
         field: [[0.; 4]; 64],
+        water_grid: [[0.; 4]; 64],
         origin: [0.; 4],
         wind: [0.; 4],
         drift: [[0.; 2]; LAYERS],

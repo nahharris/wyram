@@ -450,7 +450,7 @@ impl Settings {
             && (0..=192).contains(&self.relief)
             && (0..=96).contains(&self.rift_spread)
             && (self.geology.is_empty()
-                || (self.geology.len() == 145 && !self.geology.contains(&0)))
+                || (matches!(self.geology.len(), 145 | 148) && !self.geology.contains(&0)))
             && (0.01..=1.0).contains(&self.blend)
             && self.borders.is_none_or(Field::valid)
             && self.terrain.valid()

@@ -31,6 +31,7 @@ fn world() -> Generator {
     Generator {
         seed: 0,
         settings,
+        drainage: Default::default(),
         populations: vec![],
         realms: std::array::from_fn(|_| 0..0),
     }

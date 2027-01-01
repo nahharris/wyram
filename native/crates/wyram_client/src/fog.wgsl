@@ -183,7 +183,7 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
     else if crosses { far = crossing; }
   }
   // Beyond twice the range less than one part in 400 gets through water.
-  far = min(far, start + select(FARTHEST, 2.0 * WATER_RANGE, submerged));
+  far = min(far, start + select(FARTHEST, 96.0, submerged));
   let steps = select(STEPS, WATER_STEPS, submerged);
   let jitter = dither(half);
   let clouds = clouds_before(dir, edge.distance, depth == 0.0);
@@ -224,7 +224,9 @@ fn openness(pixel: vec2<i32>, world: vec3<f32>, dir: vec3<f32>, jitter: f32) -> 
         }
         sunny *= through_water(water, water.depth / max(light.toward.y, 0.35));
         shady *= through_water(water, water.depth);
-        own = mix(vec3<f32>(1.0), light.liquid.rgb, 0.7);
+        let here = local_water(p.xz,light.liquid.rgb);
+        thick = 3.0 / here.w;
+        own = mix(vec3<f32>(1.0), here.rgb, 0.7);
       } else {
         thick = density(p);
       }

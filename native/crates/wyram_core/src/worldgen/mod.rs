@@ -10,7 +10,9 @@ pub use geology::ClimateRecord;
 mod groves;
 pub use groves::Grove;
 mod halls;
+mod hydrology;
 mod islands;
+pub use hydrology::Water;
 mod kelp;
 mod layers;
 mod noise;
@@ -81,6 +83,12 @@ pub struct Column {
     pub trail: Vec<(i32, u16)>,
 }
 impl Column {
+    pub fn hydrology(&self) -> Water {
+        self.profile.as_ref().map(|p| p.water).unwrap_or_default()
+    }
+    pub fn water_level(&self, g: &Generator) -> i32 {
+        self.hydrology().level.unwrap_or(g.settings.sea_level)
+    }
     fn has(&self, biome: usize) -> bool {
         self.land == biome
             || self.skies == Some(biome)
@@ -97,10 +105,14 @@ impl Column {
         let water = g.settings.biomes[self.land].water;
         let h = self.profile.as_ref()?.hollow?;
         let [lo, hi] = h.interval;
-        (h.origin == geology::Origin::Surf
-            && self.openings.contains(&h.interval)
-            && lo <= g.settings.sea_level)
-            .then_some(([lo, hi.min(g.settings.sea_level)], water))
+        use geology::Origin;
+        let level = match h.origin {
+            Origin::Surf => g.settings.sea_level,
+            Origin::Channel => self.hydrology().underground?,
+            Origin::Solution | Origin::Spring | Origin::Melt if water != 0 => lo + 1,
+            _ => return None,
+        };
+        (self.openings.contains(&h.interval) && lo <= level).then_some(([lo, hi.min(level)], water))
     }
     /// Whether a height carries the floor of an opening, which carvers must not take away.
     fn is_floor(&self, y: i32) -> bool {
@@ -157,6 +169,7 @@ struct Area<'a> {
     structures: Vec<structures::Instance>,
 }
 pub struct Generator {
+    drainage: hydrology::Cache,
     seed: u64,
     settings: Settings,
     populations: Vec<structures::Population>,
@@ -184,6 +197,7 @@ impl Generator {
         }
         Ok(Self {
             seed,
+            drainage: Default::default(),
             populations: structures::populations(&settings.biomes),
             settings,
             realms,
@@ -238,7 +252,8 @@ impl Generator {
             climate,
             shaped,
         } = self.land(p);
-        let ground = self.ground(climate, shaped, detail, p);
+        let mut ground = self.ground(climate, shaped, detail, p);
+        let flow = self.shape_water(&mut ground, x, z);
         let land = ground.land;
         let roof = self.roof(shaped, fields[5]);
         let island = self
@@ -277,7 +292,7 @@ impl Generator {
             sealed: vec![],
             trail: vec![],
         };
-        column.profile = geology::profile(self, &column, x, z);
+        column.profile = geology::profile(self, &column, x, z, flow);
         column
     }
     /// The ground at a place, before anything opens it.
@@ -320,12 +335,50 @@ impl Generator {
             exposed,
         }
     }
+    fn shape_water(&self, ground: &mut Top, x: i32, z: i32) -> Water {
+        let sea = self.settings.sea_level;
+        if ground.in_sea
+            || self.settings.geology.is_empty()
+            || !self.has(Realm::Ocean)
+            || self.settings.biomes[ground.land].water == 0
+        {
+            return Water::default();
+        }
+        let mut flow = self.drainage([x, z], ground.height - sea);
+        if flow.influence > 0. {
+            flow.level = flow.level.map(|h| h + sea);
+            // A deeply incised stream in soluble rock keeps its roof.
+            // The wet floor continues at exactly the same grade to the spring.
+            if self.settings.biomes[ground.land]
+                .grove
+                .as_ref()
+                .is_some_and(|s| s.profile == 5)
+                && !flow.lake
+                && !flow.glacier
+                && !flow.ancient
+                && !flow.fall
+                && ground.height - flow.bed - sea - flow.depth >= 18
+            {
+                flow.underground = flow.level.take();
+                return flow;
+            }
+            ground.height = (flow.bed + sea).clamp(self.bounds().0 + 4, self.bounds().1 - 2);
+            if flow.glacier {
+                ground.height =
+                    (flow.level.take().unwrap() + flow.depth.min(9)).min(self.bounds().1 - 2);
+            }
+            ground.water = ground.water.max(flow.influence);
+            ground.rim |= flow.level.is_some();
+        }
+        flow
+    }
     /// The same as `column(x, z).height`, for less work.
     fn ground_height(&self, x: i32, z: i32) -> i32 {
         let p = [f64::from(x), 0.0, f64::from(z)];
         let land = self.land(p);
-        self.ground(land.climate, land.shaped, land.detail, p)
-            .height
+        let mut ground = self.ground(land.climate, land.shaped, land.detail, p);
+        self.shape_water(&mut ground, x, z);
+        ground.height
     }
     fn has(&self, realm: Realm) -> bool {
         !self.realms[realm as usize].is_empty()
@@ -585,13 +638,17 @@ impl Generator {
             if let Some(soil) = profile.soil {
                 floor.soil = soil;
             }
+            if let Some(bed) = profile.water.sediment {
+                floor.surface = bed;
+                floor.soil = bed;
+            }
             if let Some((_, sky)) = &mut island {
                 sky.rock = profile.lifted;
             }
         }
         Layers {
             bounds: self.bounds(),
-            sea_level: self.settings.sea_level,
+            sea_level: column.water_level(self),
             roof,
             deep,
             ground: floor,
@@ -788,7 +845,7 @@ impl Generator {
                     let x = x * 32;
                     let z = z * 32;
                     let c = self.open_column(x, z);
-                    if c.height > self.settings.sea_level + 4
+                    if c.height > c.water_level(self) + 4
                         && c.open_top() == c.height
                         && c.height + 66 < self.bounds().1
                         && self.top_structure_block(x, z, c.height).is_none()
@@ -812,7 +869,7 @@ impl Generator {
         let mut top = match c.open_top() {
             // A chasm is dry, however deep it is.
             top if top < c.height => top,
-            top => top.max(self.settings.sea_level),
+            top => top.max(c.water_level(self)),
         };
         let (min, max) = ([x, top + 1, z], [x, top + 64, z]);
         for instance in features::instances(self, min, max, &Nearby::new(self, min, max)) {

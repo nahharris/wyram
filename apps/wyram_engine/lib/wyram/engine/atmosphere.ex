@@ -3,7 +3,7 @@ defmodule Wyram.Engine.Atmosphere do
   A fixed footprint over immutable terrain. Neither distant chunks nor a
   timeline of past storms are needed to reconstruct a single observation.
   """
-  alias Wyram.Engine.{Front, Native, Precipitation, Weather}
+  alias Wyram.Engine.{Front, Hydrology, Native, Precipitation, Weather}
   import :math, only: [sin: 1, cos: 1]
   @step 96
   @reach 3
@@ -35,8 +35,10 @@ defmodule Wyram.Engine.Atmosphere do
     north = (floor(z / @step) - @reach) * @step
     points = for j <- 0..7, i <- 0..7, do: {left + i * @step, north + j * @step}
 
+    columns = sites(g, points)
+
     samples =
-      for site = {_, [c | _]} <- sites(g, points) do
+      for site = {_, [c | _]} <- columns do
         w = observe(g, site, max(g.atmosphere, c.height) + 1, t, chosen)
         {{elem(site, 0), w}, [w.fog, w.fog_top, w.rain_clouds, w.water.source]}
       end
@@ -45,6 +47,11 @@ defmodule Wyram.Engine.Atmosphere do
 
     %{
       weather_origin: [left, north],
+      water_grid:
+        for(
+          {_, [c | _]} <- columns,
+          do: Hydrology.optics(Enum.at(g.biome_names, c.land), c.drainage)
+        ),
       weather_grid: Enum.map(samples, &elem(&1, 1)),
       weather_clock: t,
       cloud_flash: flash
@@ -72,7 +79,7 @@ defmodule Wyram.Engine.Atmosphere do
   # Four local slopes at 48 blocks, then two fetch samples per side.
   def observe(g, {{x, z}, [c, w, e, n, s, west384, east384, west, east]}, y, t, chosen) do
     sea = g.atmosphere
-    ground = max(sea, c.height)
+    ground = max(sea, Map.get(c, :drainage, %{})[:level] || c.height)
     name = Enum.at(g.biome_names, c.land)
     [heat, wet | _] = c.climate
     [base, heaps, veils] = g.clouds
@@ -164,6 +171,8 @@ defmodule Wyram.Engine.Atmosphere do
     cloud = Map.new(cloud, fn {k, a} -> {k, a * realm} end)
 
     Map.merge(cloud, %{
+      drainage:
+        Map.take(Map.get(c, :drainage, %{}), [:ocean, :supply, :lake, :marsh, :level, :closed]),
       profile: profile,
       interval: [floor(t), floor(t) + 1],
       location: [x, ground, z],

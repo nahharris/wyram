@@ -24,7 +24,7 @@ Continuous fields supply the initial relief. New Wyram worlds reconstruct region
 
 ### Crust and continental margins
 
-`geology` takes either an empty list (including older saved settings) or the 145 block references in [Wyram’s palette order](../plugins/wyram/lib/world_gen.ex). The offsets are 0 for 88 rock varieties, 88 for deposits, 94 for ores, 102 for minerals, 119 for soils, 127 for transported material and 133 for altered stone. The plugin owns their names, art and use. The native and web readers share the same layers. Explicit authored bands take priority.
+`geology` takes either an empty list (including older saved settings) or the 145 block references in [Wyram’s palette order](../plugins/wyram/lib/world_gen.ex). The offsets are 0 for 88 rock varieties, 88 for deposits, 94 for ores, 102 for minerals, 119 for soils, 127 for transported material and 133 for altered stone. The optional final three entries are petrified Archwood bark, petrified Archwood wood and bubble ice. The plugin owns their names, art and use. The native and web readers share the same layers. Explicit authored bands take priority.
 
 Each 20,000-block square reconstructs the two sides of a margin. Their accumulated motion affects relief, shortening, shear and the original coordinates of older rock. The starting district retains its archipelago. A shelf fades to deep water before the edge. The largest possible diameter of the dry envelope is 19,700 blocks. A dry component spanning at least 8,000 blocks counts as a continent in the field survey. Smaller components are islands.
 
@@ -118,7 +118,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
 17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
 18. **Red Desert**, `-3168 68 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
-19. **Salt Basins**, `5392 24 19700`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
+19. **Salt Basins**, `5392 22 19716`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
 20. **Firelands**, `800 27 7328`. Climb from black sand to the red cinder beds.
 21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
 22. **Cloud Forests**, `1184 163 2848`. Find orchid mats under the crooked canopy.

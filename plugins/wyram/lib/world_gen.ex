@@ -192,7 +192,11 @@ defmodule Wyram.WorldGen do
         Blocks.SkyLimestone,
         Blocks.VeiledSlate,
         Blocks.BuoyantSlate,
-        Blocks.SkySlate
+        Blocks.SkySlate,
+        # Resistant wood across older channels and ice in mountain valleys
+        Blocks.PetrifiedArchwoodBark,
+        Blocks.PetrifiedArchwoodWood,
+        Blocks.BubbleIce
       ],
       borders: %Wyram.WorldGen.Field{scale: 28, octaves: 3, salt: 211},
       biomes: [
