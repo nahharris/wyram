@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.1 · Two sides of a divide</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 var(--font-sans,system-ui);color:var(--foreground,#26393f)}
+main{max-width:1120px;margin:auto}
+header,nav,.legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted-foreground,#48616c)}
+button{padding:6px 10px;font:inherit;font-weight:500;cursor:pointer;background:transparent;color:inherit;border:1px solid var(--border,#b7c4c0);border-radius:6px}
+button[aria-pressed=true]{background:#154e5d;color:white;border-color:#154e5d}
+article{position:relative;isolation:isolate;aspect-ratio:1000/565;overflow:hidden;border-radius:8px;background:#e9d8ac}
+canvas,svg{position:absolute;inset:0;width:100%;height:100%}
+svg{font:600 19px system-ui;fill:#202e2a}
+text{paint-order:stroke;stroke:#f9efd8;stroke-width:4px;stroke-linejoin:round}
+.region{letter-spacing:4px;font:italic 24px Georgia,serif;fill:#423b2c}
+.ocean{stroke:none;fill:#f1ffff}
+path{stroke-linecap:round;stroke-linejoin:round}
+.river{fill:none;stroke:#126d92;stroke-width:5}
+.pulse,.old,.long{display:none}
+[data-stage=wet] .pulse,[data-stage=wet] .long,[data-stage=old] .old{display:inline}
+[data-stage=wet] .ford,[data-stage=old] .present{display:none}
+[data-stage=wet] .river{stroke-width:9}
+.trail{fill:none;stroke:#943c1c;stroke-width:4.8;stroke-dasharray:10 8}
+.legend{gap:6px 18px;margin-top:10px;font-size:12px}
+.legend span:before{content:"";display:inline-block;width:22px;vertical-align:middle;margin-right:6px;border-top:3px solid #208fb0}
+.legend .under:before{border-top:3px dotted #227e96}
+.legend .foot:before{border-top:3px dashed #bd6030}
+.legend .crest:before{border-top:2px dashed #827465}
+p{margin:8px 0 0;min-height:3em}
+@media(max-width:550px){button{font-size:12px}article{overflow:auto;aspect-ratio:auto;height:318px}canvas,svg{width:562px;height:318px}}
+</style></head>
+<body><main data-stage="dry">
+<header><small>III.1　·　Catchment study</small>
+<nav aria-label="Water conditions"><button data-id="old" aria-pressed="false">Ancient lake</button><button data-id="dry" aria-pressed="true">Low water</button><button data-id="wet" aria-pressed="false">After rain</button></nav></header>
+<article aria-label="Illustrative relief map. On the west side of the divide a stream sinks into limestone and emerges near a ford. The eastern rivers end in a salt lake.">
+<canvas width="1500" height="848" aria-hidden="true"></canvas>
+<svg viewBox="0 0 1000 565" role="img" aria-label="Two drainage systems separated by a snowy ridge">
+<defs>
+<pattern id="salt" width="12" height="10" patternUnits="userSpaceOnUse"><path d="M0 3h7m1 5h4" stroke="#c4ac88" stroke-width=".8"/></pattern>
+<path id="shore" d="M0 0H96Q125 51 116 75T127 119Q109 151 81 163L68 207Q115 229 105 255T135 280Q131 312 98 335L89 366L119 401L104 435L132 466Q116 490 148 510L163 565H0Z"/>
+<path id="high" d="M814 182C868 166 920 223 906 265S946 347 897 393Q860 451 774 422T683 342Q668 294 713 257T757 206Z"/>
+<path id="low" d="M831 256Q884 264 871 304T873 350Q859 385 805 376T733 328Q727 303 772 282Z"/>
+<path id="channel" d="M410 209 Q400 219 409 235 T395 263 T362 278 Q361 294 333 299 T307 321 C285 322 288 352 254 353 S232 380 202 379 Q174 372 146 393 L109 401"/>
+</defs>
+<use href="#shore" fill="#23657a" stroke="#9cd4cf" stroke-width="6"/>
+<use href="#shore" fill="none" stroke="#5c9ea7" stroke-width="1.6" transform="translate(-11 0)"/>
+<use href="#shore" fill="none" stroke="#518c9e" stroke-width="1.1" transform="translate(-28 0)"/>
+<text class="region ocean" transform="translate(50 324) rotate(-90)">OCEAN</text>
+<path d="M568 -5 Q541 55 559 116 T547 227 T559 337 T542 446 T571 575" stroke="#6f604e" stroke-dasharray="7 8" stroke-width="2.7" fill="none"/>
+<text class="region" transform="translate(579 409) rotate(-83)">DIVIDE</text>
+<path d="M503 61Q480 81 483 98T455 136Q432 135 418 163M466 54L453 86L461 130M397 70Q390 94 420 119L431 146" class="river"/>
+<path d="M418 163Q395 178 412 191T410 209" stroke="#075773" stroke-dasharray="3 9" stroke-width="5" fill="none"/>
+<path class="river" d="M217 114Q187 154 197 178T173 230Q144 259 170 295T167 338L176 381M269 187L233 227L174 232M355 523Q326 475 283 488T190 463Q167 442 185 413L179 381M449 437Q413 405 377 452T307 487"/>
+<path fill="#749e6b" opacity=".78" d="M122 366Q162 348 217 363L244 364Q214 418 172 404T109 433Z"/>
+<path class="pulse" fill="#68a9b0" opacity=".83" d="M100 379Q123 365 165 366Q216 335 240 345T303 306Q345 283 365 289Q341 327 316 330T278 368Q213 385 228 397Q213 423 156 412L112 427Z"/>
+<use href="#channel" class="river" style="stroke-width:8"/>
+<path class="river" d="M178 381Q159 383 148 366T89 366M164 384Q153 411 136 410T106 436"/>
+<g class="present">
+<path class="trail ford" d="M212 300L227 315L244 333L247 365L230 404L216 431"/>
+<path class="trail long" d="M212 300Q250 283 281 281L310 273L356 253L380 229L396 183L442 182Q479 259 420 305L387 343Q339 373 299 380L256 399L216 431"/>
+<circle cx="212" cy="300" r="7" fill="#953918" stroke="#ffefcf" stroke-width="3"/><circle cx="216" cy="431" r="7" fill="#953918" stroke="#ffefcf" stroke-width="3"/>
+<g class="long"><path d="M236 346l21 22m-21 0 21-22" stroke="#922e1c" stroke-width="6"/><text x="269" y="214">High path</text></g>
+<text x="194" y="283" text-anchor="middle">Camp</text>
+<text x="254" y="340" class="ford">Ford</text><text x="223" y="459">Refuge</text>
+</g>
+<circle cx="418" cy="163" r="6" fill="#173e48" stroke="white" stroke-width="2"/>
+<circle cx="410" cy="209" r="7" fill="#e7fcff" stroke="#065670" stroke-width="3"/>
+<text x="401" y="159" text-anchor="end">Sink</text><text x="459" y="223">Spring</text>
+<text x="330" y="35" class="region">HEADWATERS</text>
+<text x="119" y="475">Delta</text>
+<path class="river" d="M626 80Q622 127 665 153T702 212Q702 238 737 253L784 312M692 110L667 156M936 101Q950 142 902 164T870 224L846 289M945 386L898 348L846 351"/>
+<use href="#high" fill="#e9d8b2" opacity=".55" stroke="#856b41" stroke-width="3" stroke-dasharray="3 6"/>
+<use href="#low" fill="#fdf3d5" stroke="#fff9e6" stroke-width="5"/>
+<use href="#low" fill="url(#salt)"/>
+<path d="M797 282Q846 270 851 301Q847 318 861 341Q828 365 789 352Q751 335 774 305Z" fill="#4b9fa8" stroke="#266c7e" stroke-width="2.5"/>
+<use href="#low" class="pulse" fill="#479eb0" stroke="#20677b" stroke-width="3"/>
+<use href="#high" class="old" fill="#499cad" stroke="#236b80" stroke-width="3"/>
+<text class="region" x="675" y="57">CLOSED BASIN</text>
+<text x="819" y="330" text-anchor="middle" class="present">Salt lake</text>
+<text x="808" y="311" text-anchor="middle" class="old">Former lake</text>
+<text x="775" y="469" class="present">Old strandline</text>
+<path class="present" d="M810 447L797 427" stroke="#574324" stroke-width="2"/>
+<path d="M958 523l8-32 8 32-8-6Z" fill="#293c34"/><text x="966" y="484" text-anchor="middle">N</text>
+<text x="20" y="542" style="font-size:16px;letter-spacing:2px">CONCEPT　·　NOT TO SCALE</text>
+</svg></article>
+<div class="legend"><span>Surface flow</span><span class="under">Underground flow</span><span class="foot">Walking route</span><span class="crest">Divide</span></div>
+<p aria-live="polite"></p></main>
+<script>
+// The relief is a drawing for this plate. The coloured routes are illustrative.
+const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height,land=new Float32Array(W*H);
+const sq=x=>x*x, gaussian=x=>Math.exp(-x*x), unit=x=>Math.max(0,Math.min(x,1));
+function noise(x,y){
+  const ix=Math.floor(x),iy=Math.floor(y);
+  function hash(a,b){let k=Math.imul(a,374761393)+Math.imul(b,668265263);k=Math.imul(k^k>>>13,1274126177);return ((k^k>>>16)>>>0)/4294967296-.5}
+  const smooth=a=>a*a*(3-2*a),u=smooth(x-ix),v=smooth(y-iy);
+  return (hash(ix,iy)*(1-u)+hash(ix+1,iy)*u)*(1-v)+(hash(ix,iy+1)*(1-u)+hash(ix+1,iy+1)*u)*v
+}
+function terrain(x,y){
+  let ridge=gaussian((x-550+12*Math.sin(y/47))/102);
+  let west=unit((x-90)/440), east=unit((x-566)/145);
+  let bowl=unit((sq((x-810)/230)+sq((y-305)/246))*.45);
+  let valley=gaussian((y-(472-(x-55)*.63-160*unit((x-340)/145)))/49);
+  let h=.08+.42*west+.36*ridge+east*(bowl-.49)-.19*valley*west;
+  let rock=unit(1.4*h);
+  return h+(.45*noise(x/99,y/99)+.21*noise(x/47,y/47)+.1*noise(x/19,y/19)+.045*noise(x/8,y/8)+.022*noise(x/4,y/4))*rock;
+}
+for(let j=0;j<H;j++)for(let i=0;i<W;i++)land[j*W+i]=terrain(i/1.5,j/1.5);
+const left=[[188,206,158],[154,183,135],[121,158,118],[161,172,121],[194,178,137],[168,148,124],[220,211,188],[255,251,233]];
+const right=[[240,212,166],[237,202,148],[212,169,116],[200,145,96],[178,124,87],[172,135,106],[224,205,175],[255,251,233]];
+let pixels=ctx.createImageData(W,H);
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  let k=j*W+i,h=land[k],dx=(land[k+1]??h)-(land[k-1]??h),dy=(land[k+W]??h)-(land[k-W]??h);
+  let t=unit(h)*6.99,n=Math.floor(t),dry=unit((i/1.5-500)/130);
+  let light=1+Math.max(-.29,Math.min(.25,12*(dx+dy)))+noise(i,j)*.055;
+  let contour=Math.abs(h*13-Math.round(h*13))<Math.min(.18,.014+4*Math.hypot(dx,dy));
+  for(let c=0;c<3;c++){
+    let color=m=>left[m][c]*(1-dry)+right[m][c]*dry;
+    pixels.data[4*k+c]=((1-t+n)*color(n)+(t-n)*color(n+1))*light*(contour ? .84 : 1)
+  }
+  pixels.data[4*k+3]=255
+}
+ctx.putImageData(pixels,0,0);
+const notes={
+  dry:"Cross the ford below the spring. On the far side of the divide, the pale shelf above the salt lake marks a former shore.",
+  wet:"The ford has gone under. Take the high path between the sink and the spring. In the east the lake spreads over the flats, still short of its ancient shore.",
+  old:"An earlier wet age filled the eastern basin to the old strandline. The western channel is held fixed for comparison. No outlet connects the lake to the Ocean."
+};
+function show(stage){
+  document.querySelector('main').dataset.stage=stage;
+  document.querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.id===stage)));
+  document.querySelector("p").textContent=notes[stage]
+}
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.id));
+show('dry')
+</script></body></html>

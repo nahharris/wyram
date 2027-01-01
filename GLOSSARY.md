@@ -50,6 +50,15 @@ _Avoid_: Frontier, dimension, layer
 **Continent**:
 A large continuous landmass of the Surface. Its coast meets the Ocean, which can reach far into the interior through gulfs and straits.
 
+**Catchment**:
+The land from which water drains to a particular point, such as a ford, lake or river mouth. A tributary has its own catchment within that of the larger river.
+
+**Drainage divide**:
+The high ground separating neighboring **Catchments**. Rain on opposite slopes drains in different directions.
+
+**Closed basin**:
+A **Catchment** whose surface water ends inland. Its lowest ground may hold a lake, a marsh or a dry bed.
+
 **Rock formation**:
 A body of rock recognizable by its material, structure and position among neighboring rocks. A single formation can appear in several valleys or **Realms**.
 

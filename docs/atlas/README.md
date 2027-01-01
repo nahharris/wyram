@@ -12,7 +12,7 @@ A pale line runs along a red cliff and stops at the river. Pick it up again on t
 | --- | --- | --- |
 | I. [Geology and the ancient landscape](surface/geology.md) | How much of the buried world can you read from a cliff? | [Specification](../superpowers/specs/2026-12-31-surface-geology.md) · [Review #410](https://github.com/nahharris/wyram/issues/410) |
 | II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Specification](../superpowers/specs/2027-01-01-surface-atmosphere.md) · [Review #411](https://github.com/nahharris/wyram/issues/411) |
-| III. Hydrology | Where will the water go when the brook disappears? | [Planned](https://github.com/nahharris/wyram/issues/412) |
+| III. [Hydrology](surface/hydrology.md) | Where will the water go when the brook disappears? | [Review #412](https://github.com/nahharris/wyram/issues/412) |
 | IV. Ecology | Why does the forest stop halfway up the hill? | [Planned](https://github.com/nahharris/wyram/issues/413) |
 | V. Families and variants | How do you recognize a country you have never visited? | [Planned](https://github.com/nahharris/wyram/issues/414) |
 | VI. The Crownbacks | What survives of the animals that ruled the Surface? | [Planned](https://github.com/nahharris/wyram/issues/415) |
@@ -98,6 +98,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.18 | [High Ranges · Above the bank](surface/plates/above-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | II.19 | [High Ranges · Last light over the divide](surface/plates/saddle-evening.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | II.20 | [High Ranges · The deck at dawn](surface/plates/saddle-dawn.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| III.1 | [Two sides of a divide](surface/plates/two-catchments.html) | [Interactive concept map](surface/hydrology.md#two-sides-of-a-divide), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
