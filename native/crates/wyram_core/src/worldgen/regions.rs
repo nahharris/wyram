@@ -242,7 +242,13 @@ impl Generator {
         })
     }
 
-    pub(super) fn region(&self, climate: [f64; 6], p: [f64; 3], shaped: f64) -> Option<Region> {
+    pub(super) fn region(
+        &self,
+        climate: [f64; 6],
+        p: [f64; 3],
+        shaped: f64,
+        detail: f64,
+    ) -> Option<Region> {
         let map = self.region_map(climate, p, shaped)?;
         let (first, second) = order(&map.scores);
         let land = map.ids[first];
@@ -293,8 +299,16 @@ impl Generator {
             ICEFIELDS => shaped + 36. * pocket(180., 0x464c_4f45) + 10. * pocket(33., 0x5249_4654),
             RED_DESERT => {
                 let mesa = pocket(245., 0x4d45_5341);
-                let ledge = (shaped / 7.).floor() * 7. - shaped;
-                shaped + 47. * smooth((mesa - 0.46) / 0.18) + ledge * 0.73
+                let rise = 47. * smooth((mesa - 0.46) / 0.18);
+                if self.settings.geology.is_empty() {
+                    shaped + rise + ((shaped / 7.).floor() * 7. - shaped) * 0.73
+                } else {
+                    // Terrace the broad drainage surface. A continuous ramp
+                    // avoids a sudden five-block jump at each ledge.
+                    let base = shaped - detail * smooth(shaped / 22.);
+                    let phase = base.rem_euclid(12.) / 12.;
+                    base + 3. * (smooth((phase - 0.16) / 0.68) - phase) + rise
+                }
             }
             SALT_BASINS => {
                 let pan = pocket(270., 0x5341_4c54);
@@ -365,7 +379,15 @@ impl Generator {
             land,
             height: rift.as_ref().map_or(height, |r| r.height),
             beds: rift.as_ref().map(|r| r.beds),
-            exposed: rift.is_some_and(|r| r.exposed),
+            exposed: rift.is_some_and(|r| {
+                if self.settings.geology.is_empty() || !r.exposed {
+                    return r.exposed;
+                }
+                // Cover builds up at the foot and lip. Heavy deposits can
+                // bury even the centre of the scarp in some stretches.
+                let cover = pocket(47., 0x5343_4152);
+                r.scour > smooth((cover - 0.23) / 0.46)
+            }),
             water,
             rim,
             border: Border::new(&map, first, second),

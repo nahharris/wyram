@@ -128,6 +128,8 @@ impl Column {
 }
 /// The shape of the land at a place, before any biome is chosen.
 struct Land {
+    /// Fine relief inherited by the final ground after continental uplift.
+    detail: f64,
     /// The noise of the six fields.
     fields: [f64; 6],
     climate: [f64; 6],
@@ -211,6 +213,7 @@ impl Generator {
         if !self.settings.geology.is_empty() && self.has(Realm::Ocean) {
             land = geology::relief(self.seed, p, land, f);
         }
+        let (land, detail) = land;
         let climate = [
             (f[3] - geology.max(0.0) * 0.0015).clamp(0.0, 1.0),
             (f[4] + (1.0 - inland) * 0.08).clamp(0.0, 1.0),
@@ -220,6 +223,7 @@ impl Generator {
             f[2],
         ];
         Land {
+            detail,
             fields: f,
             climate,
             shaped: self.settings.realms.shaped(land),
@@ -228,11 +232,12 @@ impl Generator {
     pub fn column(&self, x: i32, z: i32) -> Column {
         let p = [f64::from(x), 0.0, f64::from(z)];
         let Land {
+            detail,
             fields,
             climate,
             shaped,
         } = self.land(p);
-        let ground = self.ground(climate, shaped, p);
+        let ground = self.ground(climate, shaped, detail, p);
         let land = ground.land;
         let roof = self.roof(shaped, fields[5]);
         let island = self
@@ -275,12 +280,12 @@ impl Generator {
         column
     }
     /// The ground at a place, before anything opens it.
-    fn ground(&self, climate: [f64; 6], shaped: f64, p: [f64; 3]) -> Top {
+    fn ground(&self, climate: [f64; 6], shaped: f64, detail: f64, p: [f64; 3]) -> Top {
         let in_sea = shaped < 0.0 && self.has(Realm::Ocean);
         let realm = if in_sea { Realm::Ocean } else { Realm::Surface };
         if !in_sea
             && shaped >= 0.
-            && let Some(r) = self.region(climate, p, shaped)
+            && let Some(r) = self.region(climate, p, shaped, detail)
         {
             let (low, high) = self.bounds();
             return Top {
@@ -318,7 +323,8 @@ impl Generator {
     fn ground_height(&self, x: i32, z: i32) -> i32 {
         let p = [f64::from(x), 0.0, f64::from(z)];
         let land = self.land(p);
-        self.ground(land.climate, land.shaped, p).height
+        self.ground(land.climate, land.shaped, land.detail, p)
+            .height
     }
     fn has(&self, realm: Realm) -> bool {
         !self.realms[realm as usize].is_empty()
@@ -492,7 +498,8 @@ impl Generator {
     }
     /// Whether a place in the ground or an island is open, if the top there is `top`.
     fn opened(&self, p: [i32; 3], top: i32, column: &Column) -> bool {
-        column.opening(p[1]).is_some() || (!column.is_kept(p[1]) && self.carved(p, top))
+        column.opening(p[1]).is_some()
+            || (!column.is_kept(p[1]) && self.carved(p, top) && self.sheltered(p, column))
     }
     fn base(&self, p: [i32; 3], column: &Column) -> u16 {
         match self.layer(p[1], column) {

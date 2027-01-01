@@ -103,6 +103,9 @@ impl Generator {
             return None;
         }
         let lowest = self.carver(p, top)?.open_down_to(p[1]);
+        if !self.sheltered(p, column) {
+            return None;
+        }
         // The floor of an opening stops carvers, and so does the rock around a sealed cavern.
         let floors = column.openings.iter().map(|[low, _]| *low);
         let floors = floors.chain(column.sealed.iter().map(|[_, high]| *high + 1));

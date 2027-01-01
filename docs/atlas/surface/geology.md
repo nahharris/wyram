@@ -196,7 +196,7 @@ Try the same walk with the channel a little farther left. Both finds could stay 
 
 The pale foreground meets a wooded bank. Beyond it the sea disappears in haze. From here we can see where the ground changes color. We cannot tell whether the grains came from the cliff, a river or the sea. The proposed landscape should give us a trail to follow.
 
-This visit predates the twenty-family build. The map and canyon above are imagined places. A current field comparison remains open. Start with the [documented seed 2026 route](../../world-generation.md#a-walk-through-the-realms) at the Red Desert (−3168, 65, −5344), then the Coasts (−2528, 6, −2528). Treat them as separate stops until a connecting formation has been observed.
+This visit predates the twenty-family build. The map and canyon above are imagined places. A current field comparison remains open. Start with the [documented seed 2026 route](../../world-generation.md#a-walk-through-the-realms) at the Red Desert (−3168, 68, −5344), then the Coasts (−2528, 6, −2528). Treat them as separate stops until a connecting formation has been observed.
 
 ## Later decisions and field work
 

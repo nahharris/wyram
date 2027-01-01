@@ -1,6 +1,10 @@
 //! Reconstruct neighbouring plates before sampling smaller landforms.
 //! Each continental envelope fits inside a 9,850 block radius.
-use super::{noise::hash, terrain::smooth};
+use super::{
+    Field,
+    noise::{self, hash},
+    terrain::smooth,
+};
 
 #[cfg(kani)]
 #[path = "../../../../../verification/kani/geology.rs"]
@@ -66,21 +70,24 @@ fn margin(seed: u64, x: i32, z: i32) -> Margin {
     }
 }
 
-pub(super) fn relief(seed: u64, p: [f64; 3], original: f64, f: [f64; 6]) -> f64 {
+pub(super) fn relief(
+    seed: u64,
+    p: [f64; 3],
+    (original, detail): (f64, f64),
+    f: [f64; 6],
+) -> (f64, f64) {
     let (i, j) = (district(p[0] as i32), district(p[2] as i32));
     if ocean_passage(p[0] as i32, p[2] as i32) {
-        return -143.;
+        return (-143., 0.);
     }
     let x = f64::from(offset(p[0] as i32));
     let z = f64::from(offset(p[2] as i32));
     let radius = (x * x + z * z).sqrt();
-    let shelf = |height: f64| {
-        let fade = smooth((radius - 9150.) / 700.);
-        height * (1. - fade) - 143. * fade
-    };
+    let fade = smooth((radius - 9150.) / 700.);
+    let shelf = |height: f64| height * (1. - fade) - 143. * fade;
     // The starting archipelago keeps its existing shorelines and dry starts.
     if (i, j) == (0, 0) {
-        return shelf(original);
+        return (shelf(original), detail * (1. - fade));
     }
     let k = hash(seed, i, 0x504c4154, j);
     let m = margin(seed, i, j);
@@ -108,11 +115,16 @@ pub(super) fn relief(seed: u64, p: [f64; 3], original: f64, f: [f64; 6]) -> f64 
     let basin = (-m.shortening / 850.).clamp(0., 1.) * fold * 74.;
     let emerged = (edge * 0.13).min(62.)
         + inland * (original * 0.49 + uplift + 96. * (old - erosion) - basin);
-    shelf(if edge <= 0. {
-        (edge * 0.062 - convergence * trench * 50.).max(-143.)
+    if edge <= 0. {
+        (
+            shelf((edge * 0.062 - convergence * trench * 50.).max(-143.)),
+            0.,
+        )
     } else {
-        emerged.max(0.)
-    })
+        let base = (emerged - inland * detail * 0.49).max(0.);
+        let height = shelf(emerged.max(0.));
+        (height, height - shelf(base))
+    }
 }
 
 use super::{Column, Generator};
@@ -125,6 +137,7 @@ pub(super) struct Profile {
     pub soil: Option<u16>,
     pub lifted: u16,
     pub hollow: Option<Hollow>,
+    flank: std::sync::OnceLock<i32>,
 }
 
 fn lens(bands: &mut Vec<(i32, u16)>, start: i32, end: i32, id: u16) {
@@ -147,9 +160,63 @@ fn variety(host: usize, key: u64) -> usize {
     START[host] + (key % (START[host + 1] - START[host]) as u64) as usize
 }
 
-// Look up a point in the coordinate system of the plate at deposition.
-// An old intrusion experiences two more events than a late sediment bed.
-fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
+// The survey grid identifies sediment sources. Reconstruct a point in
+// each bed's own plate frame, then follow the irregular depositional basin.
+struct Basin {
+    seed: u64,
+    x: i32,
+    z: i32,
+}
+
+impl Basin {
+    const SIZE: i32 = 1792;
+    fn key(&self) -> u64 {
+        hash(
+            self.seed,
+            self.x.div_euclid(Self::SIZE),
+            0x424544,
+            self.z.div_euclid(Self::SIZE),
+        )
+    }
+
+    // Across each contact the neighbouring bed wedges in from above.
+    // Stack by source coordinates, so even where four lobes meet the
+    // order stays fixed. Round cumulative heights, never individual beds.
+    fn deposit(&self, bottom: i32, top: i32, mut start: impl FnMut(i32, u64)) {
+        const REACH: i32 = 112;
+        let bracket = |v: i32| {
+            let q = (v - REACH).div_euclid(Self::SIZE);
+            let w = smooth(f64::from(v - (q + 1) * Self::SIZE + REACH) / f64::from(2 * REACH));
+            [(q, 1. - w), (q + 1, w)]
+        };
+        let mut share = 0.;
+        let mut y = bottom;
+        for (i, a) in bracket(self.x) {
+            for (j, b) in bracket(self.z) {
+                share += a * b;
+                let end = bottom + (f64::from(top - bottom) * share).round() as i32;
+                if end > y {
+                    start(y, hash(self.seed, i, 0x424544, j));
+                    y = end;
+                }
+            }
+        }
+    }
+}
+
+fn field(seed: u64, x: i32, z: i32, scale: f64, salt: u64) -> f64 {
+    noise::sample(
+        seed,
+        Field {
+            scale,
+            octaves: 2,
+            salt,
+        },
+        [f64::from(x), 0., f64::from(z)],
+    )
+}
+
+fn basin(seed: u64, x: i32, z: i32, age: usize) -> Basin {
     let (i, j) = (district(x), district(z));
     let m = margin(seed, i, j);
     let horizontal = hash(seed, i, 0x504c4154, j) & 1 == 0;
@@ -163,7 +230,16 @@ fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
     let (then, old) = travel(age);
     let (u, v) = (u - now + then, v - slip + old);
     let (x, z) = if horizontal { (u, v) } else { (v, u) };
-    hash(seed, x.div_euclid(1792), 0x424544, z.div_euclid(1792))
+    let drift = |salt| ((field(seed, x, z, 611., salt) - 0.5) * 456.).round() as i32;
+    Basin {
+        seed,
+        x: x + drift(0x424e_4458),
+        z: z + drift(0x424e_445a),
+    }
+}
+
+fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
+    basin(seed, x, z, age).key()
 }
 
 // Reconstruct two reaches of an older drainage. Moving one grid cell
@@ -206,9 +282,15 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let top = c.height;
     let low = g.bounds().0;
     let key = source_key(g.seed, x, z, 1);
-    let sediment = source_key(g.seed, x, z, 3);
-    let site = hash(g.seed, x.div_euclid(153), 0x534f49, z.div_euclid(153));
-    let fold = ((x + z / 3 + (key % 600) as i32).rem_euclid(840) - 420).abs() / 13;
+    let lower = basin(g.seed, x, z, 3);
+    let sediment = lower.key();
+    let upper = basin(g.seed, x, z, 4);
+    // The dip continues across a change in sediment supply.
+    let bend = (field(g.seed, x, z, 1230., 0x4449_5020) * 324.).round() as i32;
+    let fold = ((x + z / 3 + bend).rem_euclid(840) - 420).abs() / 13;
+    let drift = |salt| ((field(g.seed, x, z, 130., salt) - 0.5) * 146.).round() as i32;
+    let (px, pz) = (x + drift(0x5349_5458), z + drift(0x5349_545a));
+    let site = hash(g.seed, px.div_euclid(153), 0x534f49, pz.div_euclid(153));
     let datum = sea + fold - 17;
     let host = |index: usize, k: u64| at(variety(index, k));
     let lava = (key % 12) as usize;
@@ -260,11 +342,12 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     };
     start(roof + 1, host(root, key >> 28));
     start(datum - 76, host(lava, key >> 32));
-    start(datum - 31, host(mud, sediment >> 36));
-    start(
-        datum + 19,
-        host(12 + ((key >> 26) % 10) as usize, key >> 40),
-    );
+    lower.deposit(datum - 31, datum + 19, |y, k| {
+        start(y, host(12 + ((k >> 10) % 10) as usize, k >> 36))
+    });
+    upper.deposit(datum + 19, datum + 98, |y, k| {
+        start(y, host(12 + ((k >> 26) % 10) as usize, k >> 40))
+    });
     start(datum + 98, host(lava, key >> 44));
     // Intrusions and their thermally changed margins cut the tilted beds.
     let seam = (x + z / 4 + fold).rem_euclid(391);
@@ -304,7 +387,7 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     // Rock carried by water, ice or wind remains sorted by source and reach.
     // Trace the last influx back through two saved stages of the old
     // valley. The bar can outlive the ridge upstream of it.
-    let [sx, sz] = upstream(g.seed, x, z, wet < 0.32 && !river && !cold);
+    let [sx, sz] = upstream(g.seed, px, pz, wet < 0.32 && !river && !cold);
     let source = source_key(g.seed, sx, sz, if cold { 1 } else { 3 });
     let transport = if cold {
         130
@@ -355,19 +438,30 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let depth =
         [1, 6, 8, 11, 9, 4, 5, 7][profile] + ((organic + retention * wet) * 1.5).round() as i32;
     let soil = at(SOILS + profile);
-    let patch = hash(site, x.div_euclid(12), 0, z.div_euclid(12));
-    let surface = if c.sea.is_some() || c.exposed || !patch.is_multiple_of(3) {
+    // Local rock weathers away gradually. Sample in world space so neither
+    // the prospect grid nor a chunk boundary can draw the edge of a cap.
+    let wear = field(g.seed, x, z, 76., 0x5745_4152);
+    // A folded alpine bed persists beneath the soil and snow of the ridge.
+    let crest = if family == Some(14) {
+        smooth(f64::from(top - sea - 280) / 120.)
+    } else {
+        0.
+    };
+    let thickness = (17. * smooth((wear - 0.56) / 0.22).max(crest)).round() as i32;
+    let capped = c.stand.is_some() && thickness > 0;
+    let surface = if c.sea.is_some() || c.exposed || family == Some(11) || wear > 0.42 {
         None
     } else {
         Some(soil)
     };
-    if let Some(stand) = c.stand {
-        // Weathered caps on exposed patches retain a family's local rock.
-        if patch % 4 == 1 {
-            lens(&mut bands, top - 16, top + 1, stand.ground.rock);
-        }
+    if let Some(stand) = c.stand
+        && capped
+    {
+        lens(&mut bands, top + 1 - thickness, top + 1, stand.ground.rock);
     }
-    if c.strata.is_none() && patch % 4 != 1 {
+    // A buried rift does not strip away the modern cover. Its surviving
+    // beds replace only the intervals they actually occupy below.
+    if !capped {
         let sorted = if river || cold || c.sea.is_some() {
             3
         } else {
@@ -388,11 +482,11 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
                 host(carried, source >> if cold { 32 } else { 36 }),
             );
         }
-        if !c.exposed && c.sea.is_none() {
+        if !c.exposed && c.sea.is_none() && family != Some(11) {
             lens(&mut bands, top - depth, top - 3, soil);
         }
     }
-    let gravel = if river && c.strata.is_none() && patch % 4 != 1 {
+    let gravel = if river && !capped {
         Some(top - depth - 1)
     } else {
         None
@@ -440,7 +534,30 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
         soil: surface,
         lifted,
         hollow,
+        flank: std::sync::OnceLock::new(),
     })
+}
+
+impl Generator {
+    // A vertical buffer alone can leave only one block between an air
+    // pocket and a steep face. Sample the uncarved ground on all sides.
+    // Cache the limit only in a column that a density cave really touches.
+    pub(super) fn sheltered(&self, [x, y, z]: [i32; 3], c: &Column) -> bool {
+        let Some(profile) = &c.profile else {
+            return true;
+        };
+        if y > c.height || y <= c.height - 64 || y < self.settings.sea_level - 32 {
+            return true;
+        }
+        let limit = profile.flank.get_or_init(|| {
+            [[3, 0], [-3, 0], [0, 3], [0, -3]]
+                .into_iter()
+                .map(|[dx, dz]| self.ground_height(x + dx, z + dz))
+                .min()
+                .unwrap()
+        });
+        y <= *limit - 2
+    }
 }
 
 // Each cell owns one bounded prospect. Neighbours share a rich regional ore
@@ -475,7 +592,7 @@ fn minerals(
             (datum - 27, 4, ores[4 + (grain % 2) as usize])
         }
         4 if grain.is_multiple_of(4) => (gravel?, 1, ores[6 + ((grain >> 2) % 2) as usize]),
-        5 if r < 65 && y + 12 < top && y > g.bounds().0 + 1 => {
+        5 if r < 65 && y + 15 <= top && y > g.bounds().0 + 1 => {
             let gem = g.settings.geology[CRYSTALS + ((k >> 36) % 17) as usize];
             let bottom = y + (grain % 3) as i32;
             let ceiling = y + 8 - r / 12;
@@ -556,7 +673,9 @@ pub(super) fn hollow(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Hollow
         return None;
     }
     let low = floor.max(g.bounds().0 + 1);
-    let high = (floor + height).min(c.height);
+    // Break through at a shallow lip. Where the span stays covered,
+    // taper the chamber into its abutments under a substantial roof.
+    let high = chamber_ceiling(c.height, floor + height);
     if low > high || (origin != Surf && c.height < base + 6) {
         return None;
     }
@@ -564,4 +683,84 @@ pub(super) fn hollow(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Hollow
         interval: [low, high],
         origin,
     })
+}
+
+// At most two loose layers above a hollow give way. Otherwise leave at
+// least seven blocks between the opening and the surface.
+fn chamber_ceiling(ground: i32, requested: i32) -> i32 {
+    if requested >= ground - 2 {
+        ground
+    } else {
+        requested.min(ground - 7)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neighbouring_beds_overlap_without_a_vertical_step() {
+        for boundary in [-1792, 0, 1792] {
+            for swap in [false, true] {
+                let mut previous = 0;
+                for d in -130..=130 {
+                    let (x, z) = if swap {
+                        (600, boundary + d)
+                    } else {
+                        (boundary + d, 600)
+                    };
+                    let b = Basin { seed: 2026, x, z };
+                    let mut beds = Vec::new();
+                    b.deposit(-31, 19, |y, k| beds.push((y, k)));
+                    assert_eq!(beds[0].0, -31);
+                    let thickness = match beds.as_slice() {
+                        [(_, k)] if d < 0 => {
+                            assert_eq!(*k, b.key());
+                            0
+                        }
+                        [(_, k)] => {
+                            assert_eq!(*k, b.key());
+                            50
+                        }
+                        [(_, a), (y, b)] => {
+                            assert_ne!(a, b);
+                            19 - y
+                        }
+                        _ => panic!("unexpected stack {beds:?}"),
+                    };
+                    assert!((previous..=previous + 1).contains(&thickness));
+                    previous = thickness;
+                }
+                assert_eq!(previous, 50);
+            }
+        }
+    }
+
+    #[test]
+    fn sediment_contacts_do_not_trace_survey_lines() {
+        for seed in [2026, 811] {
+            // Two axes, in both hemispheres, in the present-day plate frame.
+            let mut aligned = 0;
+            let mut crossed = 0;
+            for edge in [-3584, -1792, 1792, 3584] {
+                for p in (-4000..4000).step_by(19) {
+                    for swap in [false, true] {
+                        let at = |d| {
+                            if swap {
+                                source_key(seed, p, edge + d, 4)
+                            } else {
+                                source_key(seed, edge + d, p, 4)
+                            }
+                        };
+                        aligned += usize::from(at(-1) != at(0));
+                        crossed += usize::from(at(-250) != at(250));
+                    }
+                }
+            }
+            eprintln!("province contacts on survey line {aligned}/{crossed}");
+            assert!(crossed > 2000);
+            assert!(aligned * 20 < crossed);
+        }
+    }
 }

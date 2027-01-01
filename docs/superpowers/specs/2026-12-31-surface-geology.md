@@ -43,12 +43,16 @@ Make one history for each world. Move the plates, lay down and alter rock, cut a
 
 ### Materials and ground
 
+- Follow a bed through changes of cover. Ordinary sedimentary contacts overlap as one bed thins and the next thickens. Vary exposure along a slope and retain the buried host. A sharp contact needs a cause visible in section, such as displacement, an intrusion or erosion that cuts across older beds. A survey cell, chunk or family boundary alone cannot explain a break. Avoid alternating single blocks to suggest a blend.
+
 - The [starting collection](../../atlas/surface/crust.md#the-starting-collection) defines 40 entries. Its 30 rocks supply 88 ordinary varieties across [igneous](../../atlas/surface/igneous.md), [sedimentary](../../atlas/surface/sedimentary.md) and [metamorphic](../../atlas/surface/metamorphic.md) groups. The remaining entries include [chemical and organic deposits](../../atlas/surface/deposits.md) and existing bone materials. Keep the agreed catalog and its distinctions without requiring every material in the first milestone.
 - Respect [material identity](../../adr/0010-natural-materials-keep-their-identity.md) through extraction, transport, working and placement. Preserve useful mixtures. Apply the agreed [metals, minerals and six deposit shapes](../../atlas/surface/minerals.md). Concentrate rich sources regionally, keep ordinary small sources widespread and bound every deposit.
 - Account for weathering, gravity, running water, ice, wind and coastal action across ages. A sediment may have arrived via an older deposit. Preserve enough regional evidence to explain the journey. A depleted source need not yield more material. Apply the [eight initial soil profiles](../../atlas/surface/soils.md#eight-starting-profiles) using depth, texture, organic matter, mineral composition, moisture and salinity. Later chapters own active water, weather and ecology.
 - Magical metamorphism can affect all realms, most richly the Skies. Preserve recognizable parentage and degrees of alteration. A lifted formation can be related to its source across the gap. [Quarrying leaves the island aloft](../../adr/0017-quarrying-an-island-leaves-it-aloft.md) and the material retains its properties.
 
 ### Caves and the ancient landscape
+
+- At a shallow mouth, open the lip or leave a substantial roof. Check the thickness of the adjoining cliff as well as the cover overhead. Preserve entrances, through routes and broad rock spans.
 
 - Combine the [eight cave origins](../../atlas/surface/caves.md#eight-ways-a-cavity-can-form). Most openings serve local journeys. Keep shelters, local systems, through caves, realm crossings and sealed caverns distinct. Support multiple entrances, flooded Ocean links and genuinely separate networks.
 - A natural way down must remain walkable in both directions without running, digging, swimming, crossing lava, placing blocks, using a gadget or relying on a removable root. Test the final populated route. Aim for up to 1,800 blocks of walking to an entrance from most mainland starts on Balanced and 600–900 blocks for an ordinary descent. Report exceptions and actual paths. Keep island starts in the survey as a separate group.

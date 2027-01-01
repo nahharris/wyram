@@ -31,7 +31,7 @@ pub fn mesas(
     (top, top != ground && top != ledge && top != summit)
 }
 
-pub fn height(g: &Generator, p: [f64; 3], broad: f64, inland: f64, erosion: f64) -> f64 {
+pub fn height(g: &Generator, p: [f64; 3], broad: f64, inland: f64, erosion: f64) -> (f64, f64) {
     let t = g.settings.terrain;
     let plains = smooth((erosion - 0.35) / 0.2) * t.plains_strength;
     let rugged = inland * (1.0 - plains).powi(3);
@@ -62,5 +62,6 @@ pub fn height(g: &Generator, p: [f64; 3], broad: f64, inland: f64, erosion: f64)
     let phase = (eroded - level) / step;
     let shelf = level + step * smooth((phase - 0.25) / 0.5);
     let shaped = eroded + (shelf - eroded) * t.shelf_strength * inland;
-    shaped + fine * t.roughness * inland * (0.08 + (1.0 - plains).powi(3) * 2.5)
+    let detail = fine * t.roughness * inland * (0.08 + (1.0 - plains).powi(3) * 2.5);
+    (shaped + detail, detail)
 }

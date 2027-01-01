@@ -107,6 +107,7 @@ pub(super) struct Rift {
     pub beds: Beds,
     pub height: i32,
     pub exposed: bool,
+    pub scour: f64,
 }
 
 pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Option<Rift> {
@@ -159,6 +160,7 @@ pub(super) fn section(seed: u64, budget: i32, x: i32, z: i32, height: i32) -> Op
         beds: Beds::deposited(&ages, distance, datum, if key & 2 == 0 { 3 } else { 4 }),
         height: (height - drop.round() as i32).max(3),
         exposed: (8..64).contains(&bank) && drop > 4.,
+        scour: strength * smooth(f64::from((bank - 8).min(64 - bank)) / 32.),
     })
 }
 

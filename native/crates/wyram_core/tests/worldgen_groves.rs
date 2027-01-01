@@ -805,3 +805,133 @@ fn geology_keeps_a_solid_bottom_without_an_underworld() {
     let tile = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
     assert_eq!(tile.column(0, 0)[0].1, bottom);
 }
+
+#[test]
+fn geology_red_desert_uses_broad_ledges_and_ungridded_caps() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let (mut rough, mut steps, mut grid, mut contacts) = (0, 0, 0, 0);
+    for z in (-5910..-5530).step_by(7) {
+        let mut last = None;
+        let mut previous = None;
+        for x in -3340..-3090 {
+            let c = g.column(x, z);
+            let h = c.height;
+            let red = g.settings().biomes[c.land]
+                .grove
+                .as_ref()
+                .is_some_and(|a| a.profile == 11);
+            if !red || h < 30 {
+                last = None;
+                previous = None;
+                continue;
+            }
+            if let Some((a, b)) = previous {
+                if i32::abs(h - 2 * b + a) > 2 {
+                    rough += 1;
+                }
+                steps += 1;
+            }
+            previous = Some((previous.map_or(h, |(_, b)| b), h));
+            let rock = g.voxel([x, h - 8, z]);
+            if last.is_some_and(|l| l != rock) {
+                contacts += 1;
+                grid += i32::from(x.rem_euclid(12) == 0);
+            }
+            last = Some(rock);
+        }
+    }
+    eprintln!("rough {rough}/{steps}, gridded {grid}/{contacts}");
+    assert!(steps > 3000 && contacts > 50);
+    assert!(grid * 5 < contacts);
+    assert!(rough * 40 < steps);
+}
+
+#[test]
+fn geology_wide_hollows_do_not_leave_one_block_roofs() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut shelled = 0;
+    let mut openings = 0;
+    for x in (-3560..-3120).step_by(2) {
+        for z in (-6496..-5410).step_by(3) {
+            let c = g.column(x, z);
+            let h = c.height;
+            if !(20..100).contains(&h)
+                || g.settings().biomes[c.land]
+                    .grove
+                    .as_ref()
+                    .is_none_or(|v| v.profile != 11)
+            {
+                continue;
+            }
+            if g.voxel([x, h - 2, z]) == 0 && g.voxel([x, h - 4, z]) == 0 {
+                openings += 1;
+                shelled += usize::from(g.voxel([x, h, z]) != 0);
+            }
+        }
+    }
+    assert!(openings > 0);
+    assert_eq!(shelled, 0);
+}
+
+#[test]
+fn geology_caves_leave_substantial_cliff_faces() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut count = 0;
+    let mut slopes = 0;
+    for z in (-5850..-5420).step_by(2) {
+        for x in -3370..-3130 {
+            let c = g.column(x, z);
+            let h = c.height;
+            if h < 30
+                || g.settings().biomes[c.land]
+                    .grove
+                    .as_ref()
+                    .is_none_or(|v| v.profile != 11)
+            {
+                continue;
+            }
+            for [dx, dz] in [[1, 0], [0, 1]] {
+                let outer = g.column(x + dx, z + dz).height;
+                if h < outer + 4 {
+                    continue;
+                }
+                slopes += 1;
+                let y = outer + 1;
+                let inner = g.column(x - dx, z - dz).height;
+                if inner >= y + 8
+                    && g.voxel([x, y, z]) != 0
+                    && g.voxel([x - dx, y, z - dz]) == 0
+                    && g.voxel([x - dx, y + 1, z - dz]) == 0
+                    && g.voxel([x - dx * 2, y, z - dz * 2]) == 0
+                {
+                    if count < 4 {
+                        eprintln!("screen {x} {y} {z} {dx} {dz} {inner} {h} {outer}");
+                    }
+                    count += 1;
+                }
+            }
+        }
+    }
+    eprintln!("thin faces {count}/{slopes}");
+    assert!(slopes > 0);
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn geology_gabbro_outcrop_has_both_cover_and_exposed_rock() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut rock = 0;
+    let mut covered = 0;
+    for z in -6600..-6480 {
+        for x in -3420..-3150 {
+            let h = g.column(x, z).height;
+            if g.voxel([x, h, z]) == 909 {
+                rock += 1;
+            } else if g.voxel([x, h - 4, z]) == 909 {
+                covered += 1;
+            }
+        }
+    }
+    eprintln!("green {rock}, buried {covered}");
+    assert!(rock > 100 && covered > 100);
+}

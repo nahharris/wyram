@@ -81,6 +81,7 @@ fn any_noise() -> f64 {
 fn known_land(_: &Generator, p: [f64; 3]) -> Land {
     assert!(p == GHOST.place.get(), "the land of another place");
     Land {
+        detail: 0.,
         fields: [GHOST.uneven.get(); 6],
         climate: GHOST.climate.get(),
         shaped: GHOST.shaped.get(),

@@ -167,7 +167,7 @@ route = [
     {{-2272, 27, 5536}, ~w(wall_ceiba_log red_palm_log curtain_vine scarlet_palm_fruit)},
   thornlands:
     {{-2272, 155, -5728}, ~w(umbrella_tree_log bottle_tree_log candle_thorn hook_scrub)},
-  red_desert: {{-3168, 65, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
+  red_desert: {{-3168, 68, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
   salt_basins: {{5392, 24, 19700}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
   firelands: {{800, 27, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
   high_ranges: {{-7776, 457, -96}, ~w(marble alpine_turf moraine_gravel packed_snow)},
