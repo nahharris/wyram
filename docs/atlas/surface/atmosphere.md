@@ -107,7 +107,39 @@ At play time, locate a front from its seed, path and the world clock. Combine it
 
 ## Looking through the pass
 
-In the [four game views and proposed study](visibility.md), watch the green ridge, the snow line and the island overhead. Can a dwarf see a clear summit across a valley full of fog?
+In the [four game views and visibility decisions](visibility.md), watch the green ridge, the snow line and the island overhead. A dwarf should be able to see a clear summit across a valley full of fog.
+
+## A western squall
+
+**Study · [II.11 · Follow the gust across the High Ranges](plates/western-squall.html).** Open the HTML plate locally and move the time slider. It reuses the simplified ground profile of II.3, Balanced, seed 2026, Z −96. The distance scale is horizontal. The gold line marks the leading gust. The storm, melting level and dry air are illustrations. Islands are omitted for clarity. These times are a proposal for play.
+
+| Station | X | Gust arrives | What follows in this example |
+| --- | ---: | ---: | --- |
+| First crest | −9074 | 00:00 | Snow at 00:30. Rain reaches the lower hollow. |
+| Marble stop | −7776 | 03:36 | Snow at 04:06. The first crest is already clear. |
+| Winter Gardens | −6864 | 06:08 | Streaks pass overhead from 06:38. The rain catcher stays empty. |
+
+The gust travels east at six blocks per second. A gap of 180 blocks gives half a minute between gust and precipitation. The band is 720 blocks deep along its path, enough for two minutes of precipitation at a fixed station if it holds together. The [dwarf](../../../plugins/wyram/lib/characters.ex) walks at five blocks per second and runs at ten. A runner on level ground can gain on this front. A steep climb changes the choice. These are real seconds of play. The [world clock](../../../apps/wyram_engine/lib/wyram/engine/sky.ex) takes 24 minutes for a full day.
+
+### What to try
+
+**1 · Give precipitation a vertical path.** Let the air decide what reaches the ground. Snow can melt into rain, with wet snow and mixed rain and snow near the transition. Allow drizzle under shallow cloud, ice pellets after refreezing and hail in strong storm towers even on warm days. Reserve freezing rain for liquid drops that freeze on contact with cold surfaces. Test its appearance and sound first. A persistent glaze needs a later decision about ice. Let dry air evaporate part or all of a fall. A streak that ends in midair is called virga.
+
+**2 · Distinguish fronts from individual showers.** A front is a travelling change of air. A storm cell is a local concentration of rising air and precipitation. One front might carry a broken line of cells with clear gaps. A hot afternoon can also raise a lone tower over a wet hillside, while a dry front changes the wind and clears the haze without producing a shower.
+
+**3 · Give fronts different characters.** Try a steep cold front with a sudden gust and a narrow squall, a broad warm front with high streaks followed by steady precipitation, and a front that stalls over a divide. Let successive showers run along a stalled boundary while the far plain stays dry. The same pass can close twice in one journey.
+
+**4 · Make a storm develop.** Watch a tower build, a dark base spread, the first streaks descend, a gust run ahead of the heavy fall and the tower lose its shape. Some cells die before rain reaches the ground. A mature cell can seed a younger neighbour along its gust. Over the Ocean a line can strengthen. A high divide can wring it dry or force a fresh burst on the climb. A low floating island can intercept part of the fall, shelter a patch below and shed water from its rim.
+
+**5 · Test the pace by walking the route.** Start with the six-block pace from the [changing world study, B3](../../game-design/mechanics/changing-world.md). Let ordinary showers last roughly 30 seconds to two minutes, broad bands several minutes and stalled weather much longer. Try a full day of intermittent rain on an exceptional wet coast. Give dangerous arrivals a usable local warning even when the horizon is hidden. The half-minute lead in II.11 is one test case.
+
+**6 · Keep the consequences local.** Follow one burst from cloud to ground. Only the portion arriving at an exposed surface can fill a catcher, leave a puddle or lay snow. On a warm slab snow can melt immediately. Snow can remain on a cold ledge beside it. Account for interception and evaporation once. Take runoff, storage and refreezing to [hydrology](https://github.com/nahharris/wyram/issues/412). Keep blown sand, ash and pollen tied to local sources. A pale curtain in a dry valley may be dust lifted by the gust.
+
+**Earlier decisions · [Changing world, A1 and B7](../../game-design/mechanics/changing-world.md).** Only active world ticks write cover, puddles or lightning strikes. A bolt belongs to a cell, strikes exposed ground or a structure and can ignite flammable material. Rain puts out most exposed fires. Directional flashes and delayed thunder help a traveller locate danger. The [current weather implementation](../../../apps/wyram_plugin_api/lib/wyram/world_gen/weather.ex) leaves the terrain unchanged.
+
+**Proposed cost limit.** Derive the path, age and strength of a bounded set of nearby fronts and cells from seed, place and time. A second burst can share the first one's path and start later. Bound the neighbourhood and the age window so locating it never requires following a chain of prior storms. Sample a few heights for melting, refreezing and evaporation. The renderer can draw many drops from one sample. No individual drop needs a world tick.
+
+**Return visit.** Compare the same storm from the crest, beneath shelter and at the catcher. Check the warning time on foot. Repeat after travelling away. The storm should have moved on and inactive terrain should have skipped any missed deposits. Check the cost on the wet coast as well as the dry side.
 
 ## The older landscape
 
@@ -119,4 +151,4 @@ In the [four game views and proposed study](visibility.md), watch the green ridg
 
 For [hydrology](https://github.com/nahharris/wyram/issues/412), distinguish rain reaching the ground, water held as snow, moisture collected from fog and water returned to the air. Follow the west slope and the sheltered hollow separately. For ecology, keep the long pattern of heat and available moisture distinct from a single hard winter.
 
-**Still open.** Review clouds, fog, visibility and light. Then settle front timing, seasonal swings, extremes and magical weather. Return on foot to check the shelter and sight lines along the trail.
+**Still open.** Review precipitation, fronts and storm development. Then settle seasonal swings, extremes and magical weather. Return on foot to check the shelter and sight lines along the trail.

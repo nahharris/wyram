@@ -20,13 +20,15 @@ Three landmarks make this a useful lookout. Find the green ridge at the lower le
 
 The [three cloud layers](../../lighting.md#clouds) begin at Y 600, 750 and 950 in this world. The nearby [measured section](atmosphere.md#one-ridge-three-skies) tops out at Y 540. Even the tallest point on that line falls 60 blocks short of the rain deck. The game already draws low mist, moving cloud shadows, light shafts and the crossing from rain into cloud and out above it.
 
-## Study · The hollow stays white
+## The hollow stays white
 
 ![After a proposed storm, sunlight reaches the pass while a low bank gathers in the hollow.](plates/front-after.svg)
 
 *Return to II.3 · Illustrated weather over measured land.*
 
 At sunrise you can see the opposite summit. The path down to the saddle has gone white. A row of petrified branches sticks out of the fog like the tops of drowned trees. From below, the same branches disappear overhead. On the climb out, the island returns before the valley floor does.
+
+**Agreed design · [Weather travels across biomes](../../adr/0009-weather-travels-across-biomes.md).** The photographs record the starting point. These are the decisions for the new atmosphere.
 
 1. **Cloud height.** Keep the drifting heaps and high veils. Let moist air rising against a ridge form a lower bank that wraps around its shoulders. A passing storm can build a tall column reaching above a low island. The world settings still describe the usual sky.
 2. **Fog.** Give a cloud bank a position, a top and an edge. A walker touches fog where a glider sees cloud. Cold air can collect in a hollow overnight. Sea fog rolls through gaps in the cliffs. A spring raises a small plume in cold air. The local source determines where each one clears first.
@@ -35,6 +37,12 @@ At sunrise you can see the opposite summit. The path down to the saddle has gone
 5. **Light.** Move the shadow with the cloud. A break in the deck can light a thin strip of valley. Under heavy cover soften shadows and cool the snow. At dusk let low sun reach beneath the deck and catch the underside. Allow moonlight to pick out an edge of cloud on a clear night.
 6. **Reading the sky.** High streaks can precede a front. Towers suggest a growing storm. A dark curtain reaching the ground shows where rain is falling. Let wind tear some of those curtains apart before the rain reaches the ground. A traveller can judge the odds and still be surprised.
 
-**Cost and consistency.** Use the [regional weather samples](atmosphere.md#how-far-back-must-we-follow-the-wind) for cloud base, cover and local fog. Let the existing fog pass look up the density along the view. Start with simple layers of varying depth and a few local sources. Keep the position of a bank and the essential warning signs consistent across graphics settings. Rendered brightness never decides whether water freezes or a plant grows.
+**Seven cloud forms.** High veils and fair-weather heaps give way to low blankets. Mountain caps cling to summits. Cloud waterfalls spill over a divide and dissolve in the lee. Storm towers rise above the ordinary decks. Island wakes trail downwind of floating land.
+
+**Seven kinds of fog and mist.** Let valley fog drain into hollows, sea fog push through gaps in sea cliffs and forest mist linger beneath the canopy. A walker can climb into mountain fog. Geothermal mist marks a hot spring, spray mist a waterfall or breaking surf. Ice fog catches the light in bitter cold.
+
+**Optical phenomena.** Allow rainbows when sun, falling droplets and viewer align, halos around the sun or moon in high ice cloud, luminous mist and shafts of light through breaks in the clouds. These depend on the observer's position and conditions along the view.
+
+**Proposed method.** Use the [regional weather samples](atmosphere.md#how-far-back-must-we-follow-the-wind) for cloud base, cover and local fog. Let the existing fog pass look up the density along the view. Start with simple layers of varying depth and a few local sources. Keep the position of a bank and the essential warning signs consistent across graphics settings. Rendered brightness never decides whether water freezes or a plant grows.
 
 **Return visit.** In a future build, observe one bank from the trail, from inside it and from above. Repeat at the same world time on another client. Check the far summit, the next bend and a lamp at the bend separately. The photographs above establish the current view. The proposed local bank and its cost remain to be tested.

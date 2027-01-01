@@ -88,6 +88,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.8 | [High Ranges · Fog](surface/plates/pass-fog.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
 | II.9 | [High Ranges · Storm](surface/plates/pass-storm.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
 | II.10 | [High Ranges · Late light](surface/plates/pass-dusk.png) | [In game, above the pass](surface/visibility.md), 1 January 2027 |
+| II.11 | [High Ranges · A western squall](surface/plates/western-squall.html) | [Interactive timing study on measured ground](surface/atmosphere.md#a-western-squall), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

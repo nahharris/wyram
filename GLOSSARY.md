@@ -89,6 +89,12 @@ A region that receives less precipitation because air arriving over a divide has
 **Weather front**:
 A moving boundary between bodies of air. A front can bring rain to a valley and snow to a ridge on the same journey.
 
+**Fog**:
+Cloud in contact with the ground. A bank seen from above a valley becomes fog for a dwarf walking through it.
+
+**Whiteout**:
+A loss of contrast so complete that the horizon and the shape of the ground disappear into the surrounding whiteness.
+
 **Magic**:
 The tendency of a place to sustain extraordinary things. Even two valleys with the same climate can differ in how much magic they hold.
 

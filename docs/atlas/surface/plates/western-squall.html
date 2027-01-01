@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>II.11 · A western squall over the High Ranges</title>
+<style>
+body { margin:0; color:var(--foreground, #244451); font:14px/1.45 var(--font-sans,system-ui); }
+main { max-width:1080px; margin:auto }
+svg { display:block; width:100%; border-radius:var(--radius,10px); background:#133540; font-family:system-ui,sans-serif }
+nav { display:flex; gap:5px; margin:10px 0 }
+button { flex:1; color:inherit; background:transparent; border:1px solid var(--border,#9ab0b5); border-radius:var(--radius,6px); padding:8px 1px; font:inherit; cursor:pointer }
+button[aria-pressed=true] { background:var(--primary,#184854);color:var(--primary-foreground,white);border-color:transparent }
+label { display:flex;align-items:center;gap:12px; margin:10px 0 6px }
+input { flex:1; min-width:50px; cursor:ew-resize; accent-color:var(--primary,#147d82) }
+output {font:600 15px var(--font-mono,monospace);font-variant-numeric:tabular-nums}
+p { margin:7px 0; min-height:3em }
+footer { font-size:12px; opacity:.77 }
+@media(max-width:510px){button, label {font-size:12px} p{min-height:5.7em}}
+</style>
+</head>
+<body>
+<main>
+<svg viewBox="0 0 1200 636" role="img" aria-labelledby="title desc">
+<title id="title">II.11 · A western squall over the High Ranges</title>
+<desc id="desc">Proposed weather over measured ground. A gold line marks the gust. A band of snowfall and rain follows it east, drying beyond the divide.</desc>
+<defs>
+  <linearGradient id="sky" x2="0" y2="1">
+    <stop stop-color="#254c64"/><stop offset=".54" stop-color="#92bcc1"/><stop offset="1" stop-color="#ffd699"/>
+  </linearGradient>
+  <linearGradient id="rock" x2="0" y2="1">
+    <stop stop-color="#eae9da"/><stop offset=".12" stop-color="#92a8a7"/><stop offset=".3" stop-color="#496e69"/><stop offset=".72" stop-color="#1d4547"/><stop offset="1" stop-color="#14333b"/>
+  </linearGradient>
+  <linearGradient id="tower" x2="0" y2="1">
+    <stop stop-color="#f3eee0"/><stop offset=".45" stop-color="#849ead"/><stop offset="1" stop-color="#304557"/>
+  </linearGradient>
+  <linearGradient id="sheet" x2="0" y2="1">
+    <stop stop-color="#203146" stop-opacity=".9"/><stop offset="1" stop-color="#487886" stop-opacity=".16"/>
+  </linearGradient>
+  <pattern id="rain" width="34" height="42" patternUnits="userSpaceOnUse">
+    <path d="M2 4l7 19M21 18l7 18" fill="none" stroke="#afe8f4" stroke-width="3"/>
+  </pattern>
+  <pattern id="flakes" width="36" height="31" patternUnits="userSpaceOnUse">
+    <g fill="#f7fcff"><circle cx="5" cy="8" r="3"/><circle cx="22" cy="19" r="2"/><circle cx="34" cy="2" r="1.5"/></g>
+  </pattern>
+  <clipPath id="land"><path id="terrain" d="M0,677 2,677 5,677 7,677 9,677 12,677 14,677 16,677 19,677 21,677 23,677 26,677 28,677 30,677 33,677 35,677 38,677 40,677 42,677 45,677 47,677 49,677 52,677 54,677 56,676 59,676 61,676 63,676 66,676 68,676 70,676 73,676 74,676 75,676 76,676 77,676 79,676 80,676 81,676 82,676 83,676 84,675 86,675 87,675 88,675 89,675 90,675 91,675 93,675 94,675 95,675 96,675 97,674 98,674 100,674 101,674 103,674 105,674 108,668 110,662 113,657 115,651 117,645 120,640 122,635 124,631 127,625 129,619 131,612 134,606 136,600 138,596 141,593 143,587 145,583 148,578 150,573 152,569 155,566 157,563 159,561 162,558 164,556 166,554 169,551 171,550 173,548 176,545 178,542 180,539 183,534 185,529 188,524 190,514 192,505 195,497 197,491 199,483 202,476 204,471 206,468 209,465 211,462 213,459 216,455 218,453 220,451 223,447 225,445 227,441 230,439 232,436 234,433 237,429 238,426 239,425 240,423 241,422 243,421 244,419 245,417 246,415 247,414 248,412 250,409 251,406 252,403 253,400 254,397 255,394 257,391 258,387 259,383 260,379 261,374 263,369 264,363 265,357 266,351 267,345 268,339 270,334 271,328 272,328 273,336 274,345 277,360 279,374 281,386 284,397 286,407 288,416 291,424 293,429 295,434 298,438 300,444 302,447 305,450 307,453 309,455 312,456 314,456 316,456 319,457 321,457 323,458 326,459 328,460 330,460 333,460 335,459 338,458 340,456 342,456 345,454 347,453 349,453 352,452 354,450 356,448 359,447 361,445 363,443 366,439 368,433 370,429 373,425 375,421 377,417 380,412 382,407 384,402 387,397 389,392 390,389 391,386 393,383 394,381 395,379 396,378 397,376 398,374 400,372 401,369 402,367 403,364 404,362 405,359 407,357 408,354 410,349 413,344 415,339 417,334 420,329 422,325 424,321 427,323 429,327 431,328 434,332 436,333 438,334 441,335 443,341 445,341 448,343 450,344 452,345 455,346 457,346 459,347 462,349 464,351 466,349 469,348 471,348 473,347 476,346 478,346 480,346 483,344 485,342 488,340 490,339 492,338 495,336 497,335 499,333 502,332 504,330 506,328 509,326 511,324 513,323 516,322 518,323 520,325 523,327 525,328 527,328 530,329 532,329 534,332 537,338 539,342 541,345 544,349 546,353 548,358 551,362 553,366 555,370 558,376 560,379 563,381 565,383 567,384 570,384 572,382 574,383 577,382 579,381 581,383 584,385 586,386 588,390 591,391 593,392 595,376 598,374 600,359 602,358 605,363 607,360 609,358 612,356 614,348 616,348 619,335 621,347 623,340 626,339 628,332 630,331 633,332 635,325 638,321 640,319 642,324 645,330 647,332 649,344 652,355 654,353 656,358 659,370 661,386 663,382 666,385 668,391 670,405 673,414 675,410 677,418 680,419 682,416 684,408 687,418 689,420 691,420 694,425 696,418 698,417 701,418 703,418 705,427 708,427 710,431 713,427 715,428 716,431 717,430 718,430 720,428 721,428 722,430 723,428 724,428 725,431 727,434 728,432 729,428 730,426 731,425 732,422 734,421 735,423 736,422 737,423 738,424 739,424 741,424 743,422 745,419 748,420 750,418 752,413 755,409 757,407 759,409 762,403 764,400 766,400 769,401 771,400 773,400 776,400 778,404 780,404 783,405 785,408 788,408 790,409 792,412 795,416 797,422 799,429 802,437 804,447 806,456 809,466 811,476 813,485 816,494 818,501 820,506 823,512 825,516 827,517 830,517 832,517 834,516 837,516 839,517 841,516 844,516 846,516 848,515 851,513 853,511 855,511 858,511 860,510 863,510 865,510 867,514 870,516 872,518 874,518 877,505 879,516 881,520 884,517 886,514 888,526 891,521 893,521 895,515 898,517 900,515 902,510 905,512 907,518 909,524 912,526 914,520 916,522 919,521 921,524 923,519 926,520 928,519 930,516 933,518 935,518 938,519 940,508 942,508 945,514 947,517 949,515 952,510 954,511 956,512 959,516 961,519 963,520 966,521 967,522 968,522 970,522 971,523 973,524 974,525 975,525 977,525 980,526 982,527 984,530 987,530 989,530 991,532 994,533 996,534 998,534 1001,535 1003,536 1005,537 1008,538 1010,539 1013,539 1015,539 1017,540 1020,540 1022,540 1024,541 1027,546 1029,548 1031,548 1034,549 1036,549 1038,550 1041,551 1043,551 1045,551 1048,551 1050,552 1052,552 1055,552 1057,553 1059,554 1062,554 1064,554 1066,555 1069,557 1071,557 1073,558 1076,558 1078,558 1080,559 1083,560 1085,561 1088,564 1090,566 1092,566 1093,567 1095,566 1096,566 1097,566 1098,566 1099,566 1100,566 1102,565 1103,565 1104,565 1105,564 1106,564 1107,563 1109,563 1111,563 1113,564 1116,565 1118,566 1120,566 1123,567 1125,568 1127,569 1130,569 1132,569 1134,569 1137,567 1139,566 1141,566 1144,566 1146,565 1148,566 1151,566 1153,566 1155,566 1158,567 1160,567 1163,568 1165,568 1167,568 1168,568 1170,568 1171,568 1172,568 1173,567 1174,567 1175,566 1177,566 1178,566 1179,566 1180,566 1181,566 1182,566 1184,566 1185,566 1186,566 1187,566 1188,567 1189,567 1191,568 1192,568 1193,568 1194,568 1195,568 1196,568 1198,567 1199,566 1200,566H1207V740H0Z"/></clipPath>
+  <linearGradient id="fade" x2="0" y2="1">
+    <stop id="thick" offset=".91" stop-color="white"/>
+    <stop id="thin" offset="1" stop-color="black"/>
+  </linearGradient>
+  <mask id="dryAir" maskUnits="userSpaceOnUse" x="-264" y="217" width="211" height="341">
+    <rect x="-264" y="217" width="211" height="341" fill="url(#fade)"/>
+  </mask>
+</defs>
+<rect width="1200" height="636" fill="url(#sky)"/>
+<circle cx="1065" cy="164" r="52" fill="#fff2bd"/>
+<path d="M10 197q173 -40 319 -6q-184 -8 -319 6M764 120q110 -20 240 -9l-122 5Z" fill="#e0e6da" opacity=".61"/>
+<path fill="#537c83" opacity=".45" d="M0 482L125 394L165 417L278 353L361 383L539 310L743 393L803 359L961 450L1014 429L1200 522V600H0Z"/>
+<g id="front">
+  <g id="cell">
+    <g mask="url(#dryAir)">
+      <rect x="-266" y="222" width="220" height="330" fill="url(#sheet)"/>
+      <rect x="-266" y="222" width="220" height="155" fill="url(#flakes)"/>
+      <rect x="-266" y="377" width="220" height="180" fill="url(#rain)"/>
+    </g>
+    <path fill="url(#tower)" d="M-361 234Q-358 201 -309 203Q-297 165 -250 175Q-249 136 -215 145Q-241 102 -184 103Q-156 63 -111 101Q-78 84 -12 101L57 102Q22 125 -68 133Q-46 139 -48 166Q-8 161 -1 205Q29 201 46 233Z"/>
+    <path fill="#375161" d="M-377 237Q-337 210 -288 221Q-259 186 -216 211Q-174 172 -140 202Q-96 173 -64 205Q-29 185 -9 211Q30 205 62 234L-124 250Z"/>
+    <path fill="#bfced2" opacity=".55" d="M-310 186Q-273 134 -211 171Q-191 122 -133 155Q-169 143 -194 189Q-238 168 -310 186"/>
+  </g>
+  <path d="M0 250V555" stroke="#ffdf8f" opacity=".87" stroke-width="4" stroke-dasharray="8 8"/>
+  <path d="M-18 275H34m-13 -12 14 12 -14 12" stroke="#ffdf8f" stroke-width="5" fill="none"/>
+</g>
+<rect y="551" width="1200" height="100" fill="#246480"/>
+<path d="M0 558H111m-50 11h83m-94 10H0m1059 -18h104m-50 16h87" stroke="#91c9c9" stroke-width="3"/>
+<g clip-path="url(#land)">
+  <rect y="319" width="1200" height="421" fill="url(#rock)"/>
+  <path d="M0 355Q194 501 324 424T624 424T987 450T1210 401M0 376Q194 522 324 445T624 445T987 471T1210 422M0 406Q194 552 324 475T624 475T987 501T1210 452" fill="none" stroke="#22474c" stroke-width="10" opacity=".35"/>
+  <use href="#terrain" fill="none" stroke="#ecf1dc" stroke-width="13" opacity=".65"/>
+</g>
+<g fill="#f5f2de" font-size="24" font-weight="500" text-anchor="middle">
+  <g stroke="#ffdf8f" stroke-width="2" fill="#ffdf8f">
+    <path d="M271 328V483M652 355V483M919 521V550"/>
+    <circle cx="271" cy="328" r="6"/><circle cx="652" cy="355" r="6"/><circle cx="919" cy="521" r="6"/>
+  </g>
+  <text x="271" y="513">First crest</text><text x="652" y="513">Marble stop</text>
+  <text x="919" y="577">Winter Gardens</text>
+  <g fill="#ffd991" font-size="23"><text x="271" y="546">00:00</text><text x="652" y="546">03:36</text><text x="919" y="608">06:08</text></g>
+</g>
+<rect width="1200" height="60" fill="#11333e"/>
+<g font-size="23" fill="#e6efe9">
+  <text x="28" y="39" fill="#98d9ce">II.11　 /　 HIGH RANGES</text>
+  <text x="590" y="39" text-anchor="middle" fill="#ffdf8f">Gust　→</text>
+  <text x="810" y="39" text-anchor="middle">•　Snow</text>
+  <text x="1024" y="39" text-anchor="middle" fill="#afe8f4">╲　Rain</text>
+</g>
+</svg>
+<label>Since first crest <input aria-label="Seconds since gust at first crest" id="seconds" type="range" min="0" max="540" value="276"><output id="time" for="seconds"></output></label>
+<nav aria-label="Stages of the squall"></nav>
+<p id="caption" aria-live="polite"></p>
+<footer>Design study · 6 blocks/s · Balanced, seed 2026, Z −96 · Measured ground, illustrative weather</footer>
+</main>
+<script>
+const stages = [
+  [0, "Arrival", "The gust reaches the first crest. Over the western sea, rain falls below the melting level. Snow is still half a minute away from the crest."],
+  [90, "First snow", "Snow blows over the first crest. Lower down, rain reaches the hollow. The marble stop is still ahead of the gust."],
+  [216, "Gust", "The gust reaches the marble stop. The first crest has cleared. There are about 30 seconds to find shelter before the snow arrives here."],
+  [276, "Peak", "Snow crosses the marble stop. In the same band, flakes melt into rain on the lower eastern slope. The Winter Gardens still lie in sunlight."],
+  [413, "Dry side", "The gust has passed the Winter Gardens. The streaks below the cloud fade in dry air. A rain catcher here stays empty."],
+  [540, "Clearing", "The squall fades beyond the coast. In active terrain puddles and snow on the marble can outlast the cloud."]
+];
+const el = id => document.getElementById(id);
+const buttons = stages.map(([t, title]) => {
+  const b = document.createElement("button");
+  b.textContent = title;
+  b.onclick = () => { el("seconds").value = t; draw(); };
+  document.querySelector("nav").append(b);
+  return b;
+});
+function draw() {
+  const t = Number(el("seconds").value);
+  const idx = stages.findIndex(([s]) => s === t);
+  const dry = Math.min(1, Math.max(0, (t - 305) / 84));
+  el("front").setAttribute("transform", "translate(" + (926 + 6*t)*1200/4096 + " 0)");
+  el("cell").setAttribute("opacity", Math.min(1, (540-t)/140));
+  el("thick").setAttribute("offset", 1 - .66*dry);
+  el("thin").setAttribute("offset", 1 - .31*dry);
+  el("time").textContent = [Math.floor(t/60), t%60].map(v=>String(v).padStart(2,"0")).join(":");
+  buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===idx));
+  const between = [
+    [1, 29, "Fresh wind crosses the first crest. The falling snow is close behind."],
+    [30, 89, "Snow reaches the first crest. Rain still falls on the lower western slopes."],
+    [91, 150, "The squall crosses the first crest and fills the hollow. The gust is moving towards the marble stop."],
+    [151, 215, "The first crest clears while the gust approaches the marble stop."],
+    [217, 246, "The wind has turned at the marble stop. Snow follows the gust."],
+    [247, 275, "Snow reaches the marble stop. The first crest is clear again."],
+    [277, 366, "The squall crosses the highest ground. The air dries on the descent towards the Winter Gardens."],
+    [367, 398, "The gust crosses the Winter Gardens. The snow has passed the marble stop."],
+    [399, 412, "Falling streaks fade above the Winter Gardens. The ground stays dry."],
+    [414, 539, "The cloud thins on the way to the eastern sea. The Winter Gardens escape the rain."]
+  ].find(([a,b])=>t>=a && t<=b);
+  el("caption").textContent = between ? between[2] : stages[idx][2];
+}
+el("seconds").oninput = draw;
+draw();
+</script>
+</body>
+</html>
