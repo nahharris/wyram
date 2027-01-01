@@ -2,7 +2,7 @@
 
 # From shell sand to the Crystal Dark
 
-*1 January 2027 · Seed 2026 · Balanced · [Terrain and survey code](https://github.com/nahharris/wyram/tree/fe9550621ad3613d1e362f48f7fc66bb66031772) · Windows release engine and packaged Wyram plugin. Coordinates give the cell at the dwarf’s feet.*
+*1 January 2027 · Seed 2026 · Balanced · [Terrain and survey code](https://github.com/nahharris/wyram/tree/82cb66a1b3e9feba7e12bf1ba4c901e6c8fcf67e) · Windows development engine, release native library and packaged Wyram plugin. Coordinates give the cell at the dwarf’s feet.*
 
 ![Plan and profile of a returnable walk. The stair winds around its destination and crosses beneath the approach.](plates/descent.svg)
 
@@ -20,15 +20,15 @@ Far to the west, walk north from (−54663, 578, 5125). In one step you stand on
 
 ## How the routes were checked
 
-The [release survey](../../../scripts/survey-geology.exs) searches populated blocks, accepting cardinal steps of at most one block up or down, headroom in both directions and dry ground independent of roots. The Windows package test sweeps the dwarf’s body both ways across each step, separating the rise from the horizontal movement. These are engine measurements. The [rift](rift.md) has first-person photographs and a separate walk driven by movement input.
+The [release survey](../../../scripts/survey-geology.exs) searches populated blocks, accepting cardinal steps of at most one block up or down, headroom in both directions and dry ground independent of roots. The survey sweeps the dwarf’s body both ways across each step, separating the rise from the horizontal movement. These are engine measurements. The [rift](rift.md) has first-person photographs and a separate walk driven by movement input.
 
-With `WYRAM_SURVEY_STARTS=1`, the package test also samples ten starts. It classifies the nearest dry component on a 125-block grid surrounded by ocean and tries the nearest entrance by the sum of the east–west and north–south distances. Grid spacing can miss thin bridges and channels. Counts below use individual populated blocks and stop at a foothold near the room center. Only the routes above receive the additional body sweeps.
+With `WYRAM_SURVEY_STARTS=1`, the survey also samples ten starts. It classifies the nearest dry component on a 125-block grid surrounded by ocean and tries the nearest entrance by the sum of the east–west and north–south distances. Grid spacing can miss thin bridges and channels. Counts below use individual populated blocks and stop at a foothold near the room center. Only the routes above receive the additional body sweeps.
 
 | Seed | Sampled land | To entrance | To hall |
 | --- | --- | ---: | ---: |
-| 2026 | Mainland | 272 | 653 |
+| 2026 | Mainland | 278 | 653 |
 | 1 | Mainland | 371 | 542 |
-| 2 | Mainland | 756 | 625 |
+| 2 | Mainland | 798 | 625 |
 | 3 | Mainland | No dry route found | — |
 | 4 | Mainland | 1,052 | 773 |
 | 5 | Mainland | 159 | 594 |

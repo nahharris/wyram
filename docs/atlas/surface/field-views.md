@@ -2,6 +2,8 @@
 
 # Five views of the new ground
 
+The [Red Desert return visit](contacts.md) records how the rock contacts changed after these photographs.
+
 *1 January 2027 · Balanced · Fresh world, seed 2026 · [97b91d91](https://github.com/nahharris/wyram/tree/97b91d91fa6c6733a002a83b4e8a2c3f42b84c44) · Windows performance client and packaged Wyram plugin.*
 
 These are in-game screenshots at 2240 × 1260. We hid the interface, selected clear weather and used development travel and Creative flight to frame each view. The coordinates give the camera position. Yaw and pitch are in radians. The photographs show where the regional geology meets familiar features, including Red Desert bands and Underworld crystals.

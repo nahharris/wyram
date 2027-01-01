@@ -13,7 +13,7 @@
 </g>
 <g transform="translate(104 128) scale(2.7) translate(-672 -612)" fill="none" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
 <path stroke="#79cddd" d="M672 634V672"/>
-<path stroke="#efc477" d="M672 672L672 712 712 712 752 712 791 713 830 712 864 712 894 712"/>
+<path stroke="#efc477" d="M672 672L672 712 712 712 752 712 791 713 829 713 860 712 894 712"/>
 <path stroke="#ce9583" d="M894 712L905 683 907 647 890 624 862 612 823 613 805 635 801 671 809 703 834 718 871 721 893 703 907 677 906 646 890 622 867 629 855 657 855 667"/>
 <g stroke="#122a33" stroke-width="1">
 <circle cx="672" cy="634" r="3.3" fill="#79cddd"/>
@@ -29,14 +29,14 @@
 <g font-size="17" font-family="Segoe UI,sans-serif">
 <text x="124" y="219" fill="#79cddd">40 steps</text>
 <text x="124" y="324" fill="#a7c8c5">Y +12</text>
-<text x="280" y="382" fill="#efc477" text-anchor="middle">272 steps to the chasm</text>
+<text x="280" y="382" fill="#efc477" text-anchor="middle">278 steps to the chasm</text>
 <text x="738" y="432" fill="#efc477">Y +41</text>
 <text x="579" y="314" text-anchor="middle" fill="#e5af9b">Y −196</text>
 <text x="46" y="488" fill="#a7c8c5">HEIGHT ALONG THE WALK</text>
-<text x="854" y="488" fill="#a7c8c5" text-anchor="end">922 STEPS FROM START</text>
+<text x="854" y="488" fill="#a7c8c5" text-anchor="end">928 STEPS FROM START</text>
 <g transform="translate(104 534) scale(.75 -.53)" fill="none" stroke-width="7" stroke-linejoin="round">
-<path stroke="#efc477" d="M0 12L40 4 80 4 120 4 160 6 200 18 240 33 272 41"/>
-<path stroke="#ce9583" d="M272 41L312 26 352 6 392 -10 432 -26 472 -45 512 -58 552 -76 592 -92 632 -107 672 -126 712 -141 752 -158 792 -176 832 -191 872 -196 912 -196 922 -196"/>
+<path stroke="#efc477" d="M0 12L40 4 80 4 120 4 160 6 200 16 240 30 278 41"/>
+<path stroke="#ce9583" d="M278 41L318 26 358 6 398 -10 438 -26 478 -45 518 -58 558 -76 598 -92 638 -107 678 -126 718 -141 758 -158 798 -176 838 -191 878 -196 918 -196 928 -196"/>
 </g>
 <text x="103" y="554" fill="#efc477">Start</text>
 <text x="308" y="544" fill="#efc477" text-anchor="middle">Chasm</text>

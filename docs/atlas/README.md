@@ -70,6 +70,14 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | I.44 | [Skies · A ridge meets an island](surface/plates/island-contact.png) | [In game, seed 2026](surface/field-views.md), 1 January 2027 |
 | I.45 | [Tundra · The open ramp](surface/plates/chasm-mouth.png) | [In game, seed 2026](surface/field-views.md), 1 January 2027 |
 | I.46 | [Underworld · Below the heath](surface/plates/crystal-hall.png) | [In game, seed 2026](surface/field-views.md), 1 January 2027 |
+| I.47 | [Green gabbro · Earlier](surface/plates/rift-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.48 | [Green gabbro · Revised](surface/plates/rift-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.49 | [The cactus ridge · Earlier](surface/plates/mesa-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.50 | [The cactus ridge · Revised](surface/plates/mesa-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.51 | [Sand on the slope · Earlier](surface/plates/sand-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.52 | [Sand on the slope · Revised](surface/plates/sand-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.53 | [The coastal ledge · Earlier](surface/plates/lip-before.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
+| I.54 | [The coastal ledge · Revised](surface/plates/lip-after.png) | [In game, seed 2026](surface/contacts.md), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
@@ -83,6 +91,6 @@ These are reconstructions from the first lineage study. Keep them available for 
 
 **Design latitude.** Existing blocks, names and generation rules are references. Replace any of them when the new design works better. Compatibility with earlier worlds does not constrain this review.
 
-Plates I.1, I.2, I.8 through I.10, I.12 through I.19, I.21 through I.23, I.25 through I.27, I.29 through I.32, I.34 and I.35 are original concept studies made with OpenAI image generation for this volume. Plates I.39 and I.41 record sampled terrain. Earlier vector drawings illustrate proposed relationships. Plate I.4 comes from the archived Windows save-continuity run. I.37, I.38 and I.40 come from the Windows development client. I.42–46 were captured in the Windows performance client on the regional geology build. Keep each new illustration with its chapter and enter it in this index. Retain earlier plates with their dates when the design changes.
+Plates I.1, I.2, I.8 through I.10, I.12 through I.19, I.21 through I.23, I.25 through I.27, I.29 through I.32, I.34 and I.35 are original concept studies made with OpenAI image generation for this volume. Plates I.39 and I.41 record sampled terrain. Earlier vector drawings illustrate proposed relationships. Plate I.4 comes from the archived Windows save-continuity run. I.37, I.38 and I.40 come from the Windows development client. I.42–46 were captured in the Windows performance client on the regional geology build. I.47–54 revisit four Red Desert camera stations before and after the changes to rock contacts and cave mouths. Keep each new illustration with its chapter and enter it in this index. Retain earlier plates with their dates when the design changes.
 
 The Ocean, Underworld and Skies share this book. Their own volumes remain open. Start with [the passages between realms](../game-design/mechanics/reaching-the-realms.md).

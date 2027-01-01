@@ -935,3 +935,60 @@ fn geology_gabbro_outcrop_has_both_cover_and_exposed_rock() {
     eprintln!("green {rock}, buried {covered}");
     assert!(rock > 100 && covered > 100);
 }
+
+#[test]
+fn geology_continuity_across_the_starting_archipelago() {
+    for seed in [2026, 811, 7] {
+        let g = Generator::new(seed, geology()).unwrap();
+        // Before the shelf fade, turning off geology recovers the old
+        // mesa shape while keeping both the climate and the rift in place.
+        let mut old = geology();
+        old.geology.clear();
+        let old = Generator::new(seed, old).unwrap();
+        let (mut grid, mut contacts, mut steps, mut was, mut now) = (0, 0, 0, 0, 0);
+        let mut families = std::collections::BTreeSet::new();
+        for z in (-6300..6300).step_by(179) {
+            for x in (-6300..6300).step_by(173) {
+                let c = g.column(x, z);
+                let Some(grove) = &g.settings().biomes[c.land].grove else {
+                    continue;
+                };
+                if c.height < 30 {
+                    continue;
+                }
+                let mut last = None;
+                let mut a: Option<[i32; 2]> = None;
+                let mut b: Option<[i32; 2]> = None;
+                for u in x..x + 32 {
+                    let col = g.column(u, z);
+                    if col.land != c.land {
+                        break;
+                    }
+                    let rock = g.voxel([u, col.height - 8, z]);
+                    if last.is_some_and(|r| r != rock) {
+                        families.insert(grove.profile);
+                        contacts += 1;
+                        grid += i32::from(u.rem_euclid(12) == 0);
+                    }
+                    last = Some(rock);
+                    if grove.profile == 11 {
+                        let height = [old.column(u, z).height, col.height];
+                        if let (Some([l, m]), Some([p, q])) = (a, b) {
+                            steps += 1;
+                            was += i32::from(i32::abs(height[0] - 2 * p + l) > 2);
+                            now += i32::from(i32::abs(height[1] - 2 * q + m) > 2);
+                        }
+                        a = b;
+                        b = Some(height);
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "seed {seed}, {} families, grid {grid}/{contacts}, sharp changes {was} -> {now} of {steps}",
+            families.len()
+        );
+        assert!(families.len() >= 10 && contacts > 200 && grid * 5 < contacts);
+        assert!(steps > 100 && now * 2 < was);
+    }
+}

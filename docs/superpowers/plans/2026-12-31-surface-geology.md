@@ -79,3 +79,25 @@ Using the same near and far requests as above, alternate the empty and complete 
 | Complete | 6.8–7.1 ms | 26.4–29.5 ms | 6.3–6.6 ms | 123–124 MB |
 
 The remote columns can contain different terrain between configurations. A cheap empty batch can dominate the difference. This is a bounded cost observation during other test activity, with no claim of a speedup.
+
+## Rock contacts and shallow chambers
+
+Obligation for the [return visit](../../atlas/surface/contacts.md) on [82cb66a1](https://github.com/nahharris/wyram/tree/82cb66a1b3e9feba7e12bf1ba4c901e6c8fcf67e) — changing the sampling cell alone must not cut a visible bed. A covered chamber should have a substantial roof and a steep cliff should retain rock between a density cave and daylight.
+
+The first scan on seed 2026 found 348 of 858 changes eight blocks below the Red Desert surface on multiples of twelve. The old local cap used one yes or no decision for every twelve-block square. A separate test found 3,376 of 3,376 changes of present-day source exactly on regional survey lines. Using a different hash would preserve the cuts. Choosing independently per block would scatter the rock. Instead the generator varies the actual cap thickness between zero and seventeen, lets cover spill across a rift bank and keeps folded alpine beds beneath snow. Reconstruct each basin at deposition, bend its boundaries and stack the contributions of up to four adjacent sources in a consistent order. Across a straight two-source contact the fifty-block test bed trades at most one block of thickness per horizontal step. The shared fold no longer jumps with the material key. An intrusion and a displaced bed still have a physical edge.
+
+On the same Red Desert strips, 49 of 704 changes now coincide with that grid. At province scale the counts are 19 of 3,376 on 2026 and 21 of 3,376 on 811. The gabbro fixture found 4,276 exposed columns and 3,466 with a different surface and gabbro four blocks down. Sampling different heights can reveal a different number of contacts.
+
+The second scan compares the same starting archipelago before the shelf fade, with the old and revised mesa shapes. Count absolute second height differences greater than two in consecutive triples within the Red Desert. Separately count material changes at depth eight across the sampled Surface families.
+
+| Seed | Families with contacts | On twelve-block lines / contacts | Sharp changes before | After | Desert triples |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2026 | 18 | 108 / 1,467 | 34 | 10 | 680 |
+| 811 | 13 | 159 / 1,878 | 82 | 15 | 840 |
+| 7 | 16 | 144 / 1,696 | 187 | 13 | 2,598 |
+
+The original cliff scan caught 219 thin caps. Checking vertical thickness alone left 21 side screens on 667 sampled steep edges. The revised generator leaves zero of either in these samples. A local cavity within two blocks of daylight opens through the surface. A deeper one shrinks or disappears to preserve seven blocks overhead. For ordinary density caves the point and distant readers consult the same cached flank height three blocks out in the four cardinal directions near the surface. These samples do not establish a minimum thickness in every direction. Intersecting openings, diagonal faces, deep chambers and later edits can produce other shapes.
+
+The first hosted pair stopped on an outdated realm stub. [79f73f80](https://github.com/nahharris/wyram/tree/79f73f80279d2081e2670c01434f9faee2e111cc) matches the new argument. That fixture has no atlas regions, so its fixed detail cannot affect terrain. Kani [rejected a one-block lid](https://github.com/nahharris/wyram/actions/runs/53130585006/job/164526018820) on the intended assertion. The [restored run](https://github.com/nahharris/wyram/actions/runs/53130585086/job/164526012262) passed both the ceiling rule and the existing distant opening search. The rule covers ground −4096…4095 and requested top −4352…4352. It makes no claim about visual continuity, structural physics or the combined final cave network.
+
+Windows and Wasm matched on the new Red Desert chunks. The fresh-world survey retained the 40-step shore walk and 650-step descent. The approach to the chasm changed from 272 to 278 steps and the nearest approach on seed 2 from 756 to 798. The [updated map and ten starts](../../atlas/surface/crossings.md) retain the three searches without dry routes. Existing generated chunks and player edits are left in place. Explore a fresh world to see continuous terrain throughout.
