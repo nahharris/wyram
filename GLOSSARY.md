@@ -74,6 +74,15 @@ A group of landscapes that share a recognizable way of life. In grasslands, open
 **Biome variant**:
 A distinct form of a **Biome family**. The ground, water, plants, weather or magic give it away even when the family is familiar.
 
+**Climate**:
+The long pattern of heat, moisture and wind in a place. A snowy morning in the Red Desert can be exceptional weather within a warm, dry climate.
+
+**Prevailing wind**:
+The direction from which the wind most often comes in a region. Bent crowns and drifts can record it even as today's wind turns.
+
+**Weather front**:
+A moving boundary between bodies of air. A front can bring rain to a valley and snow to a ridge on the same journey.
+
 **Magic**:
 The tendency of a place to sustain extraordinary things. Even two valleys with the same climate can differ in how much magic they hold.
 

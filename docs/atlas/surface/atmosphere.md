@@ -34,11 +34,43 @@ The tallest point sampled in this section is Y 540 at X −7814. Its outline ret
 
 **In the game.** The [weather model](../../../apps/wyram_engine/lib/wyram/engine/weather.ex) makes one set of draws per seed and four-minute spell, blending into the next spell over the last minute. The [sky](../../../apps/wyram_engine/lib/wyram/engine/sky.ex) mixes local responses and carries the lower rain layer into views from above. Two distant valleys with identical climate weights still receive the same draw at the same time. The travelling front in these plates remains a design study.
 
-**Study · Heat and circulation.** On Wyram’s finite plane, broad warm and cold regions could recur at irregular intervals. Let a traveller learn a regional pattern over several journeys. Crossing a continent need not mean crossing every climate. Elevation cools a summit, and a nearby ocean tempers the swing between day and night. Wind decides which slopes actually receive moisture. A coastal valley behind a ridge can live on fog while the seaward slope takes the rain.
+## Temperature in the landscape
 
-Give each region a prevailing wind that persists long enough to leave a record in the [Glass Reefs](../../game-design/glass-reefs.md), dunes and snow. Individual fronts can approach from other directions. The same pass can shelter a camp one evening and expose it the next. A low island may cast a moving shadow as the sun crosses the sky. We still need to decide how much it redirects the air below.
+**Agreed · [Temperature belongs to the world](../../adr/0018-temperature-belongs-to-the-world.md).** Broad warm and cold belts recur at irregular intervals. Their general direction can be learned over several continents. Elevation cools summits. A nearby ocean moderates the difference between day and night. Sunlit slopes, shade under a low island and the heat of springs, volcanic ground, exposed magma or a large Underworld opening can all change local conditions.
+
+Temperature varies continuously during play and uses degrees Celsius internally. The dwarf has no warmth need. Look for the effects in the world. Snow can fall on desert rock on a rare cold, wet morning. It can melt first on sunny ledges and linger in the shade. Exposed water may freeze. These are design possibilities, and the present weather code does not produce them.
+
+**Study · Falling and settling.** Let the air decide what falls and the ground decide what stays. The first flakes could vanish on warm sandstone. A shaded ledge cold enough to hold snow could turn white during the same shower. Let warmth remove weather-laid snow gradually. Preserve snow placed by a dwarf and the enduring ice of the Icefields.
+
+**Study · Ice.** Start with the exposed surface of still fresh water after sustained cold. Leave deeper water liquid and flowing channels open. A pool beside a mill could freeze while the wheel turns. The earlier [changing world study](../../game-design/mechanics/changing-world.md) assumed that water never freezes. Review flowing water, salinity, ice strength and machinery with Chapter III.
+
+## When the wind turns
+
+**Agreed in the [wind and flight decisions](../../game-design/mechanics/changing-world.md).** The seed gives each region a prevailing wind. Most fronts arrive within a quarter turn of it. A front brings its own direction and strength. Wind always blows somewhere in the open air, even when a wall shelters the dwarf. Windward slopes and the facing edges of floating islands give lift.
+
+![A western front exposes the western slope and shelters the eastern flank.](plates/wind-west.svg)
+
+*II.4 · Study · A front from the west.* The first slope takes the rain. Follow the rising air towards the island above the range. The far slope is a better place to look for shelter. The rings mark the two slopes to compare.
+
+![An eastern front brings rain across the Winter Gardens. The same western slope now lies in the lee.](plates/wind-east.svg)
+
+*II.5 · Study · A front from the east.* The trees still lean the way they grew. This time the grass bends the other way. A flier should look for lift on the eastern face. Follow that same air across the ridge to find the new lee.
+
+Both illustrations reuse the [sampled section](#one-ridge-three-skies) from plates II.1–3. West is the assumed prevailing direction for this comparison. The arrows, rain and shelter are illustrative. Neither plate records an in-game wind simulation.
+
+**Study · Three scales of circulation**
+
+| Scale | Proposed behaviour | How a dwarf reads it |
+| --- | --- | --- |
+| Regional | Let the broad heat belts guide corridors of prevailing wind. Bend them along coasts and mountain chains. Keep a common direction across neighbouring families, with gradual turns between regions. | Compare bent crowns, dune ridges and the frosted faces of the [Glass Reefs](../../game-design/glass-reefs.md). |
+| Passing front | An occasional sustained reversal can bring moisture inland from the other shore. | High cloud changes course before the rain reaches the path. A familiar dry slope takes the storm. |
+| Local | Let sunlight draw air upslope and cool air drain downhill after dusk. Add coastal breezes, faster flow through narrow passes and short wakes behind low islands. A strong front can overwhelm a local breeze. | Watch snow leaving a cornice or grass stirring at the mouth of a pass while the hollow stays quiet. |
+
+**Study · The Skies.** Start with a shared circulation from valley to island. Allow high air to move faster and turn with altitude. A low island can cast a shadow, lift air along one rim and shelter the opposite side. Keep its influence local enough that a traveller can still follow the front beyond it.
 
 ## The older landscape
+
+**Agreed.** Earlier ages have their own climates. Read glacial advances and retreats, long droughts and humid periods in the surviving deposits and habitats. A present wind cannot explain every ancient dune.
 
 **Study.** Reconstruct a windward slope using the coastline and elevation of its own [age](geology.md#six-ages-of-the-world). Imagine a wet forest from the first generation, a new divide that sheltered its petrified trunks in the second, and a third generation of colossi using the pass. Today a row of buried trunks could lead out of a dry valley towards a vanished shore. An exposed rib might catch windblown snow on one side while the far end remains buried. These are clues to former habitats. They leave the cause of extinction open.
 
@@ -46,4 +78,4 @@ Give each region a prevailing wind that persists long enough to leave a record i
 
 For [hydrology](https://github.com/nahharris/wyram/issues/412), distinguish rain reaching the ground, water held as snow, moisture collected from fog and water returned to the air. Follow the west slope and the sheltered hollow separately. For ecology, keep the long pattern of heat and available moisture distinct from a single hard winter.
 
-**Still open.** Review the geography of heat and the scale of prevailing winds first. Then settle front timing, cloud layers and visibility, seasonal swings, extremes, the influence of the Skies and magical weather. Return to this section for a map, dwarf-eye studies and in-game views. The exact shelter and sight lines need a field visit.
+**Still open.** Review regional circulation, local breezes and the influence of the Skies. Then settle moisture transport, front timing, cloud layers and visibility, seasonal swings, extremes and magical weather. Return to this section for a map, dwarf-eye studies and in-game views. The exact shelter and sight lines need a field visit.

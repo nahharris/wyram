@@ -81,6 +81,8 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.1 | [High Ranges · Before the front](surface/plates/front-before.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
 | II.2 | [High Ranges · During the front](surface/plates/front-during.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
 | II.3 | [High Ranges · After the front](surface/plates/front-after.svg) | [Measured section, proposed weather](surface/atmosphere.md), 1 January 2027 |
+| II.4 | [High Ranges · A front from the west](surface/plates/wind-west.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
+| II.5 | [High Ranges · A front from the east](surface/plates/wind-east.svg) | [Wind study on sampled terrain](surface/atmosphere.md#when-the-wind-turns), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

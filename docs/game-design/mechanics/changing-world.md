@@ -234,7 +234,7 @@ What other rules do by reading the weather:
 
 What weather never writes:
 
-- A liquid. Rain floods nothing and refills nothing, and water never freezes.
+- Rain floods nothing and refills nothing. The [Surface temperature decision](../../adr/0018-temperature-belongs-to-the-world.md) reopens freezing for exposed water. Which waters freeze and how they thaw remain open.
 - Generated ground. Nothing erodes (A4).
 - A tree. Weather fells none (A4).
 - Anything a creature placed (Q2).
@@ -442,7 +442,7 @@ What other teams asked of this one, with the answer:
 | magic | Whether cover on a lift stops its column | No. Cover never lies where air rises strongly (A1). |
 | life | How a plugin writes a sound recipe | The sketch in F3. |
 | engineering | Wind as a readable value | Yes: a direction and a strength that turn with fronts and never fall still (B2, C3). |
-| engineering | Whether water ever freezes or dries | No (A1, E1). A wheel never stops for the weather. |
+| engineering | Whether water ever freezes or dries | A1 and E1 assumed continuous wheel operation. Review the effect of [exposed water freezing](../../adr/0018-temperature-belongs-to-the-world.md) on a working channel with hydrology. Drying remains excluded. |
 | reaching-the-realms | Whether wind ever pushes a body or a glider | Level wind: open, default no (C1). Rising air: decided (C2). |
 | reaching-the-realms | The value of rising air, and island water | C3, and I8. |
 | building-and-habitation | The one definition of shelter | Decided: a roof overhead, and something solid upwind (D1). |
