@@ -119,8 +119,10 @@ defmodule Wyram.Engine.ClientPort do
   def handle_info(:sky, state) do
     send_sky(state)
     Process.send_after(self(), :sky, @sky_every)
-    {:noreply, state}
+    {:noreply, Map.delete(state, :strike)}
   end
+
+  def handle_info({:strike, hit}, state), do: {:noreply, Map.put(state, :strike, hit)}
 
   def handle_info({:stream_batch, ref}, %{stream_ref: ref, port: port} = state)
       when not is_nil(port) do
@@ -403,7 +405,11 @@ defmodule Wyram.Engine.ClientPort do
 
   defp send_sky(%{player: player} = state) do
     place = if player, do: {player.x, player.y, player.z}, else: {0, 0, 0}
-    send_packet(state.port, place |> Sky.at() |> Map.put(:type, "sky"))
+
+    send_packet(
+      state.port,
+      place |> Sky.packet() |> Map.merge(%{type: "sky", strike: state[:strike]})
+    )
   end
 
   defp initial_state(port) do

@@ -115,6 +115,22 @@ defmodule Wyram.Engine.World do
     call_region(region(key), {:harvest, key, local, expected})
   end
 
+  def weather(position, ids, sample, bolt) do
+    {key, local} = address(position)
+
+    case Registry.lookup(Wyram.Engine.RegionRegistry, region(key)) do
+      [{pid, _}] -> GenServer.call(pid, {:weather, key, local, ids, sample, bolt})
+      [] -> :skip
+    end
+  catch
+    :exit, {reason, _} when reason in [:normal, :noproc] -> :skip
+  end
+
+  def empty_catcher(position, full, empty) do
+    {key, local} = address(position)
+    call_region(region(key), {:empty_catcher, key, local, full, empty})
+  end
+
   def get_blocks(positions) do
     {supported, outside} = positions |> Enum.uniq() |> Enum.split_with(&supported_position?/1)
 

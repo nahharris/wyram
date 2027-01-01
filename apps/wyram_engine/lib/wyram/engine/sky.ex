@@ -6,7 +6,7 @@ defmodule Wyram.Engine.Sky do
   """
   use GenServer
   require Logger
-  alias Wyram.Engine.{Native, Weather, World, WorldSave}
+  alias Wyram.Engine.{Atmosphere, Native, Weather, World, WorldSave}
 
   @hour 60
   @day 24 * @hour
@@ -85,8 +85,40 @@ defmodule Wyram.Engine.Sky do
 
   @impl true
   def handle_call({:at, place}, _from, state) do
-    time = time(state)
+    {:reply, observe(state, place, time(state)), state}
+  end
 
+  def handle_call(:snapshot, _from, state) do
+    {:reply, {state.generation, time(state), state.weather}, state}
+  end
+
+  def handle_call({:pass, hours}, _from, state),
+    do: {:reply, :ok, %{state | time: state.time + hours * @hour}}
+
+  if Mix.env() != :prod do
+    def handle_call({:set_hour, hour}, _from, state) do
+      ahead = hour - hour(time(state))
+      ahead = if ahead < 0, do: ahead + 24, else: ahead
+      {:reply, :ok, %{state | time: state.time + ahead * @hour}}
+    end
+  end
+
+  def handle_call({:set_weather, name}, _from, state),
+    do: {:reply, :ok, %{state | weather: name}}
+
+  def snapshot, do: GenServer.call(__MODULE__, :snapshot)
+  def preset(name), do: @chosen[name]
+
+  def packet(place) do
+    {g, t, name} = snapshot()
+    sky = observe(%{generation: g, weather: name}, place, t)
+
+    if Map.get(g, :atmosphere),
+      do: Map.merge(sky, Atmosphere.grid(g, place, t, @chosen[name])),
+      else: sky
+  end
+
+  defp observe(state, place, time) do
     shares = shares(state.generation, place)
     air = shares |> weigh(state.generation.air) |> Weather.blend()
 
@@ -103,22 +135,12 @@ defmodule Wyram.Engine.Sky do
         cloud_heights: state.generation.clouds
       })
 
-    {:reply, sky, state}
-  end
-
-  def handle_call({:pass, hours}, _from, state),
-    do: {:reply, :ok, %{state | time: state.time + hours * @hour}}
-
-  if Mix.env() != :prod do
-    def handle_call({:set_hour, hour}, _from, state) do
-      ahead = hour - hour(time(state))
-      ahead = if ahead < 0, do: ahead + 24, else: ahead
-      {:reply, :ok, %{state | time: state.time + ahead * @hour}}
+    if Map.get(state.generation, :atmosphere) do
+      Map.merge(sky, Atmosphere.at(state.generation, place, time, @chosen[state.weather]))
+    else
+      sky
     end
   end
-
-  def handle_call({:set_weather, name}, _from, state),
-    do: {:reply, :ok, %{state | weather: name}}
 
   @impl true
   def handle_info(:save, state) do
@@ -144,7 +166,9 @@ defmodule Wyram.Engine.Sky do
     do: Weather.clouded(@chosen[name])
 
   defp weather(%{generation: %{skies: skies} = generation}, shares, place, time) do
-    now = Enum.map(generation.weather, &Weather.at(&1, generation.seed, time))
+    {x, _, z} = place
+    arrival = time - x / 6 + 37 * :math.sin(z / 670)
+    now = Enum.map(generation.weather, &Weather.at(&1, generation.seed, arrival))
 
     if skies != nil and in_skies?(skies.biomes, shares) do
       land =

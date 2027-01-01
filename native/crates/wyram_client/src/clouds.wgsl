@@ -24,12 +24,21 @@ fn cloud_place(layer: i32, place: vec2<f32>) -> vec2<f32> {
   return place / light.layers[layer].w + light.drifts[layer].xy;
 }
 
+fn empty_layer(layer: i32) -> bool {
+  return light.layers[layer].z <= 0.0 && !(layer == RAIN_CLOUDS && light.origin.z > 0.0);
+}
+
 // Squares above this value hold clouds.
 fn cloud_least(layer: i32) -> f32 { return mix(1.01, -0.01, light.layers[layer].z); }
 
 // How far a square is above that. Without clouds it is negative.
 fn cloud_over(layer: i32, square: vec2<i32>) -> f32 {
-  return textureLoad(cloud_squares, square & vec2<i32>(511), 0)[layer] - cloud_least(layer);
+  var least = cloud_least(layer);
+  if layer == RAIN_CLOUDS && light.origin.z > 0.0 {
+    let world = (vec2<f32>(square) + 0.5 - light.drifts[layer].xy) * light.layers[layer].w;
+    least = mix(1.01, -0.01, air_column(world).z);
+  }
+  return textureLoad(cloud_squares, square & vec2<i32>(511), 0)[layer] - least;
 }
 
 // How solid a cloud is. New ones fade in at the edges of the others.
@@ -54,7 +63,7 @@ fn cloud_shade(world: vec3<f32>) -> f32 {
   var sun = 1.0;
   for (var layer = 0; layer < 3; layer++) {
     let above = light.layers[layer].x - world.y;
-    if above <= 0.0 || light.layers[layer].z <= 0.0 { continue; }
+    if above <= 0.0 || empty_layer(layer) { continue; }
     let square = vec2<i32>(floor(cloud_place(layer, world.xz + slant * above)));
     sun *= 1.0 - CLOUD_DIMS[layer] * cloud_solid(cloud_over(layer, square));
   }
@@ -234,7 +243,7 @@ fn cloud_mist(dir: vec3<f32>, reach: f32) -> vec4<f32> {
     let thick = light.layers[layer].y;
     let low = base - MIST_EDGE - eye.y;
     let high = base + thick + MIST_EDGE - eye.y;
-    if light.layers[layer].z <= 0.0 || low > CLOUD_NEAR.y || high < -CLOUD_NEAR.y { continue; }
+    if empty_layer(layer) || low > CLOUD_NEAR.y || high < -CLOUD_NEAR.y { continue; }
     let climb = select(min(dir.y, -0.0004), max(dir.y, 0.0004), dir.y >= 0.0);
     let ends = vec2<f32>(low, high) / climb;
     let enter = max(min(ends.x, ends.y), 0.0);
@@ -264,7 +273,7 @@ fn cloud_mist(dir: vec3<f32>, reach: f32) -> vec4<f32> {
 }
 
 fn cloud_layer(layer: i32, dir: vec3<f32>, reach: f32) -> vec4<f32> {
-  if light.layers[layer].z <= 0.0 { return vec4<f32>(0.0); }
+  if empty_layer(layer) { return vec4<f32>(0.0); }
   if layer == VEILS { return cloud_veils(dir, reach); }
   return cloud_boxes(layer, dir, reach);
 }

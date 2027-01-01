@@ -6,7 +6,7 @@ defmodule Wyram.Engine.PlayerEdit do
   limited by reach and by the bodies standing in the world.
   """
   alias Wyram.Character.State
-  alias Wyram.Engine.{PluginManager, World}
+  alias Wyram.Engine.{PluginManager, Weathering, World}
 
   # The client aims along a six-block ray from a position predicted up to 40 ms ahead.
   @reach 6.0
@@ -29,7 +29,7 @@ defmodule Wyram.Engine.PlayerEdit do
          current = World.get_block(x, y, z),
          %{noncolliding: noncolliding, connecting: shapes} = PluginManager.collision(),
          :ok <- check(position, id, current, characters, noncolliding, shapes) do
-      World.set_block(x, y, z, id)
+      World.set_block(x, y, z, Weathering.placed(PluginManager.blocks(), id))
     end
   catch
     :exit, _ -> {:error, :terrain_unavailable}

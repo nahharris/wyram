@@ -41,7 +41,8 @@ defmodule Wyram.Engine.Application do
       {DynamicSupervisor, strategy: :one_for_one, name: Wyram.Engine.RegionSupervisor},
       {LiquidSimulation, []},
       {Characters, []},
-      ClientPort
+      ClientPort,
+      Wyram.Engine.Weathering
     ]
 
     Supervisor.start_link(session_children(children, data_dir),

@@ -68,8 +68,17 @@ fn heavens(dir: vec3<f32>) -> vec3<f32> {
     color += mix(bright, vec3<f32>(0.9, 0.95, 1.05) * (1.0 - crater), moon) * rise;
   }
   let clouds = clouds_on_sky(dir);
+  if light.origin.z > 0.0 {
+    let cosine = dot(dir,body);
+    let halo = 1.0-smoothstep(0.0,0.018,abs(cosine-0.927));
+    color += vec3<f32>(0.12,0.14,0.16)*halo*light.layers[2].z*light.origin.w;
+    let wet = air_column(light.eye.xz+dir.xz*160.0).w;
+    let angle = (cosine+0.74)*110.0;
+    let rainbow = exp(-pow(abs(vec3<f32>(angle)+vec3<f32>(0.9,0.0,-0.9)),vec3<f32>(2.0)));
+    color += rainbow*wet*(1.0-moon)*smoothstep(0.0,0.2,body.y)*0.42;
+  }
   color = color * (1.0 - clouds.a) + clouds.rgb;
-  if !above && light.weather.z > 0.02 { color += lightning_bolt(dir) * light.weather.z; }
+  if !above && light.weather.z > 0.02 && light.strike.w == 0.0 { color += lightning_bolt(dir) * light.weather.z; }
   return color;
 }
 

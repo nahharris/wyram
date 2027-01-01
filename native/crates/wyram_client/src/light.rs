@@ -274,6 +274,10 @@ struct Uniform {
     heaven: [f32; 4],
     /// Fog, rain, lightning and the direction of its bolt.
     weather: [f32; 4],
+    wind: [f32; 4],
+    origin: [f32; 4],
+    field: [[f32; 4]; 64],
+    strike: [f32; 4],
     /// How far chunks, heights of the ground and all land reach, and the light that the
     /// deepest places keep.
     deep: [f32; 4],
@@ -1143,6 +1147,10 @@ impl Light {
                 f32::from(self.glows),
             ],
             weather: [mood.fog, mood.rain, mood.flash, mood.bolt],
+            origin: mood.origin,
+            wind: mood.wind,
+            field: mood.field,
+            strike: mood.strike.map_or([0.; 4], |[x, y, z]| [x, y, z, 1.]),
             // The maps end this far towards the sun, even if there is more land.
             deep: [
                 chunks,
@@ -1163,7 +1171,7 @@ impl Light {
                 [base, top - base, mood.clouds[i], clouds::SQUARES[i]]
             }),
             drifts: std::array::from_fn(|i| {
-                let [x, z] = clouds::drift(i, mood.seconds);
+                let [x, z] = mood.drift[i];
                 [x, z, order[i], 0.0]
             }),
             storm: [

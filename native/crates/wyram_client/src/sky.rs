@@ -47,6 +47,46 @@ pub struct Message {
     pub air: Air,
     #[serde(default)]
     pub cloud_heights: Heights,
+    #[serde(flatten)]
+    pub atmosphere: Atmosphere,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Atmosphere {
+    pub wind: [f32; 3],
+    pub weather_origin: [f32; 2],
+    pub weather_grid: Vec<[f32; 4]>,
+    pub weather_clock: f64,
+    pub water: Fall,
+    pub temperature: f32,
+    pub humidity: f32,
+    pub gust: f32,
+    pub strike: Option<[f32; 3]>,
+    pub cloud_flash: Option<[f32; 3]>,
+    pub dust: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Fall {
+    phase: String,
+    source: f32,
+}
+
+impl Fall {
+    fn code(&self) -> f32 {
+        match self.phase.as_str() {
+            "snow" => 1.,
+            "wet_snow" => 2.,
+            "ice_pellets" => 3.,
+            "hail" => 4.,
+            "freezing_rain" => 5.,
+            "drizzle" => 6.,
+            "virga" => 7.,
+            _ => 0.,
+        }
+    }
 }
 
 /// What the air of a place is like in any weather.
@@ -80,6 +120,11 @@ impl Air {
 /// What the light and the air look like. Colors may be brighter than white.
 #[derive(Clone, Copy)]
 pub struct Mood {
+    pub field: [[f32; 4]; 64],
+    pub origin: [f32; 4],
+    pub wind: [f32; 4],
+    pub drift: [[f32; 2]; LAYERS],
+    pub strike: Option<[f32; 3]>,
     /// Direction from the land to the light. It moves in small steps.
     pub toward: Vec3,
     /// Where the sun or the moon is seen.
@@ -118,8 +163,10 @@ pub struct Mood {
     pub seconds: f32,
 }
 
-#[derive(Default)]
 pub struct Sky {
+    field: [[f32; 4]; 64],
+    drift: [[f32; 2]; LAYERS],
+    received: f32,
     goal: Option<Message>,
     hour: f32,
     now: Weather,
@@ -127,6 +174,22 @@ pub struct Sky {
     evening: Weather,
     air: Air,
     seconds: f32,
+}
+
+impl Default for Sky {
+    fn default() -> Self {
+        Self {
+            field: [[0.; 4]; 64],
+            drift: Default::default(),
+            received: 0.,
+            goal: None,
+            hour: 0.,
+            now: Weather::default(),
+            evening: Weather::default(),
+            air: Air::default(),
+            seconds: 0.,
+        }
+    }
 }
 
 impl Sky {
@@ -137,6 +200,24 @@ impl Sky {
             self.evening = message.now;
             self.air = message.air;
         }
+        let air = &message.atmosphere;
+        if air.weather_grid.len() == 64 {
+            // Preserve the overlapping columns when the observer crosses a grid line.
+            let old = self.goal.as_ref().map(|g| g.atmosphere.weather_origin);
+            let [dx, dz] = std::array::from_fn(|i| {
+                old.map_or(8, |p| ((air.weather_origin[i] - p[i]) / 96.) as i32)
+            });
+            self.field = std::array::from_fn(|i| {
+                let x = i as i32 % 8 + dx;
+                let z = i as i32 / 8 + dz;
+                if (0..8).contains(&x) && (0..8).contains(&z) {
+                    self.field[(8 * z + x) as usize]
+                } else {
+                    air.weather_grid[i]
+                }
+            });
+        }
+        self.received = self.seconds;
         self.goal = Some(message);
     }
 
@@ -155,6 +236,21 @@ impl Sky {
         let turned = passed + behind * share;
         self.hour = (self.hour + turned).rem_euclid(24.0);
         self.now.approach(goal.now, share);
+        let air = &goal.atmosphere;
+        if air.weather_grid.len() == 64 {
+            for (row, target) in self.field.iter_mut().zip(&air.weather_grid) {
+                for (a, b) in row.iter_mut().zip(target) {
+                    *a += (*b - *a) * share;
+                }
+            }
+            // Sampling adds the offset, so subtract the distance the wind travelled.
+            for (i, layer) in self.drift.iter_mut().enumerate() {
+                let step = seconds * (1. + i as f32) / clouds::SQUARES[i];
+                for (offset, velocity) in layer.iter_mut().zip([air.wind[0], air.wind[2]]) {
+                    *offset = (*offset - velocity * step).rem_euclid(clouds::SIDE as f32);
+                }
+            }
+        }
         if (6.0..18.0).contains(&self.hour) {
             let share = 1.0 - (-turned.max(0.0) / EVENING).exp();
             self.evening.approach(self.now, share);
@@ -175,16 +271,60 @@ impl Sky {
         if self.goal.is_none() {
             return mood(10.0, Weather::default());
         }
-        let (flash, bolt) = lightning(self.seconds);
+        let air = &self.goal.as_ref().unwrap().atmosphere;
+        let elapsed = self.seconds - self.received;
+        let regional = air.weather_grid.len() == 64;
+        let clock = if regional {
+            (air.weather_clock % 86400.0) as f32 + elapsed
+        } else {
+            self.seconds
+        };
+        let (mut flash, bolt) = lightning(clock);
+        if regional {
+            flash = if air.strike.is_some() || air.cloud_flash.is_some() {
+                (-elapsed * 7.).exp()
+            } else {
+                0.
+            };
+        }
         let heights = self.goal.as_ref().map(|goal| goal.cloud_heights);
         let heights = heights.unwrap_or_default();
         let below = mood(self.hour, self.now);
         let mood = mood(self.hour, self.now.seen_from(height, heights));
         // Eyes that are used to the dark see the same flash much brighter.
-        let flash_seen = self.now.storm * DAYLIGHT / mood.exposure;
-        let flicker = clouds::flicker(self.seconds);
+        let flash_seen = if regional && flash > 0. {
+            1.
+        } else {
+            self.now.storm
+        } * DAYLIGHT
+            / mood.exposure;
+        let flicker = clouds::flicker(clock);
         let tint = Vec3::from(self.air.tint);
         Mood {
+            field: self.field,
+            origin: [
+                air.weather_origin[0],
+                air.weather_origin[1],
+                if regional { 96. } else { 0. },
+                air.humidity,
+            ],
+            wind: [
+                air.wind[0],
+                air.wind[2],
+                match air.dust.as_deref() {
+                    Some("sand") if air.water.source == 0. => 8.,
+                    Some("ash") if air.water.source == 0. => 9.,
+                    Some("pollen") if air.water.source == 0. => 10.,
+                    _ => air.water.code(),
+                },
+                air.water.source,
+            ],
+            drift: if regional {
+                self.drift
+            } else {
+                std::array::from_fn(|i| clouds::drift(i, clock))
+            },
+            strike: air.strike,
             horizon: mood.horizon * tint,
             zenith: mood.zenith * tint,
             afterglow: afterglow(self.hour, self.evening.seen_from(height, heights)),
@@ -198,7 +338,7 @@ impl Sky {
                 light: flicker.light * flash_seen,
                 ..flicker
             },
-            rises: clouds::rises(self.seconds),
+            rises: clouds::rises(clock),
             seconds: self.seconds,
             ..mood
         }
@@ -334,6 +474,11 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
     let body = if moon { -sun } else { sun };
     let stepped = sun_at((angle / SHADOW_STEP).round() * SHADOW_STEP);
     Mood {
+        field: [[0.; 4]; 64],
+        origin: [0.; 4],
+        wind: [0.; 4],
+        drift: [[0.; 2]; LAYERS],
+        strike: None,
         toward: if moon { -stepped } else { stepped },
         body,
         sun: direct * passing(weather),

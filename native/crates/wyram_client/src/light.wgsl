@@ -20,6 +20,10 @@ struct Light {
   heaven: vec4<f32>,
   // Fog, rain, lightning and the direction of its bolt.
   weather: vec4<f32>,
+  wind: vec4<f32>,
+  origin: vec4<f32>,
+  field: array<vec4<f32>, 64>,
+  strike: vec4<f32>,
   // How far chunks, heights of the ground and all land reach, and how bright the deepest
   // places are. See underground.wgsl.
   deep: vec4<f32>,
@@ -44,6 +48,15 @@ struct Light {
   last_light: vec4<f32>,
 }
 @group(2) @binding(0) var<uniform> light: Light;
+
+// A single grid shared by the weather, sky and shadow passes. X varies fastest.
+fn air_column(world: vec2<f32>) -> vec4<f32> {
+  let p = clamp((world-light.origin.xy)/max(1.0,light.origin.z), vec2<f32>(0.0),vec2<f32>(7.0));
+  let cell = min(vec2<u32>(p),vec2<u32>(6u));
+  let i = cell.y*8u+cell.x;
+  let f = p-vec2<f32>(cell);
+  return mix(mix(light.field[i],light.field[i+1u],f.x),mix(light.field[i+8u],light.field[i+9u],f.x),f.y);
+}
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;
 // Light from blocks that glow and where it comes from. See glow.rs.

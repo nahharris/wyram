@@ -28,7 +28,13 @@ fn hidden() -> Drop { return Drop(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec4<f32>(0.0))
   let right = normalize(light.rays[1].xyz);
   let color = light.horizon.rgb * 0.9 + 0.02 + LIGHTNING * light.weather.z;
   let own = vec3<f32>(luck(index, 1), luck(index, 2), luck(index, 3));
+  let phase = light.wind.z;
+  let dust = phase >= 8.0;
+  let snow = phase == 1.0 || (phase == 2.0 && own.z < 0.55);
+  let ice = phase == 3.0 || phase == 4.0;
+  let drift = select(vec2<f32>(3.0,1.0),light.wind.xy,light.origin.z>0.0);
   if index >= DROPS {
+    if snow || phase >= 7.0 {return hidden();}
     let life = fract(time * 2.5 + own.y);
     let turn = i32(floor(time * 2.5 + own.y));
     let spot = vec2<f32>(luck(index, 10 + turn), luck(index, 11 + turn));
@@ -44,15 +50,24 @@ fn hidden() -> Drop { return Drop(vec4<f32>(0.0, 0.0, 2.0, 1.0), vec4<f32>(0.0))
     let world = vec3<f32>(place.x, ground + 0.03 + 0.12 * life, place.y) + (right * side.x + vec3<f32>(0.0, side.y * 0.6, 0.0)) * size;
     return Drop(camera.view_projection * vec4<f32>(world, 1.0), vec4<f32>(color, 0.45 * (1.0 - life)));
   }
-  let fall = vec3<f32>(3.0, -17.0 - own.x * 5.0, 1.0) * time;
+  let speed = select(select(17.0,9.0,phase==6.0),2.0,snow || dust)+own.x*3.0;
+  let fall = vec3<f32>(drift.x, -speed, drift.y) * time;
   let place = eye + (fract(own + (fall - eye) / AROUND) - 0.5) * AROUND;
-  if place.y > clouds_begin(RAIN_CLOUDS) { return hidden(); }
+  if !dust && place.y > clouds_begin(RAIN_CLOUDS) { return hidden(); }
+  if phase == 7.0 && place.y < clouds_begin(RAIN_CLOUDS) - 48.0 { return hidden(); }
   let away = distance(place, eye);
   let covered = open_at(mapped(place, OVERHEAD), OVERHEAD) * roof_over(place).sky;
   let seen = 0.34 * covered * smoothstep(18.0, 8.0, away) * smoothstep(0.8, 2.0, away);
   if seen < 0.01 { return hidden(); }
-  let world = place + right * side.x * 0.009 + vec3<f32>(-0.17, 1.0, -0.06) * side.y * 0.34;
-  return Drop(camera.view_projection * vec4<f32>(world, 1.0), vec4<f32>(color, seen));
+  let size = select(0.009,0.025+own.y*0.028,snow || ice || dust);
+  let length = select(select(0.34,0.12,phase==6.0),size,snow || ice || dust);
+  let world = place + right * side.x * size + vec3<f32>(-drift.x/speed, 1.0, -drift.y/speed) * side.y * length;
+  var bright = select(color,vec3<f32>(0.88,0.94,1.0),snow || ice || dust);
+  if dust {
+    bright = select(vec3<f32>(0.84,0.54,0.23),vec3<f32>(0.2),phase == 9.0);
+    if phase == 10.0 { bright = vec3<f32>(1.0,0.93,0.51); }
+  }
+  return Drop(camera.view_projection * vec4<f32>(world, 1.0), vec4<f32>(bright, seen*select(1.0,2.0,snow || ice || dust)));
 }
 
 @fragment fn fs_main(input: Drop) -> @location(0) vec4<f32> { return input.color; }

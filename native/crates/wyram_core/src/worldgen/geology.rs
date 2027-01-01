@@ -257,6 +257,23 @@ fn former_relief(seed: u64, x: i32, z: i32, age: usize) -> i16 {
     ((crust - shelf) * 670. + (folds - 0.5) * uplift) as i16
 }
 
+fn prevailing(seed: u64, z: i32) -> i32 {
+    if ((z as f64 / 13000.) + (seed % 997) as f64 * 0.013).sin() >= 0. {
+        1
+    } else {
+        -1
+    }
+}
+
+fn former_supply(seed: u64, old: &Basin, age: usize, height: i16) -> u16 {
+    let (x, z) = (old.x, old.z);
+    let wind = prevailing(seed, z);
+    let h = |dx| former_relief(seed, x - dx * wind, z, age);
+    let feed = field(seed, x, z, 2800., 0x57455453) * 680.;
+    let sea = if h(1600) <= 0 { 310. } else { 70. };
+    across_divide((feed + sea) as u16, h(384).max(h(900)), height)
+}
+
 /// Basin identity and reconstructed source location, relief above the sea
 /// of the time, prevailing flow, temperature (tenths C), moisture and ice.
 pub type ClimateRecord = (u64, i32, i32, i16, i8, i16, u16, bool, bool);
@@ -269,23 +286,16 @@ impl Generator {
         std::array::from_fn(|age| {
             let old = basin(self.seed, x, z, age.min(4));
             let (u, v) = if age == 5 { (x, z) } else { (old.x, old.z) };
-            let wind = if ((v as f64 / 13000.) + (self.seed % 997) as f64 * 0.013).sin() >= 0. {
-                1
-            } else {
-                -1
-            };
-            let h = |dx| former_relief(self.seed, u - dx * wind, v, age);
+            let wind = prevailing(self.seed, v);
             let height = if age == 5 {
                 (c.height - self.settings.sea_level) as i16
             } else {
-                h(0)
+                former_relief(self.seed, u, v, age)
             };
             let wet = if age == 5 {
                 (c.climate[1] * 1000.) as u16
             } else {
-                let feed = field(self.seed, u, v, 2800., 0x57455453) * 680.;
-                let sea = if h(1600) <= 0 { 310. } else { 70. };
-                across_divide((feed + sea) as u16, h(384).max(h(900)), height)
+                former_supply(self.seed, &old, age, height)
             };
             let warmth = if age == 5 {
                 c.climate[0]
@@ -442,20 +452,22 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let fen = family == Some(3);
     let river = family == Some(4);
     let carbonate = matches!(mud, 13 | 16 | 21);
-    // Old lowlands can now lie under ocean or upland. Modern conditions
-    // select younger material independently of the buried deposit.
-    let deposit = if salt {
-        88 + (site % 2) as usize
-    } else if hot {
-        90
-    } else if carbonate {
-        91
-    } else if fen {
-        93
-    } else {
-        92
-    };
-    if site.is_multiple_of(5) || salt || fen {
+    // This lens belongs to the age IV basin. Modern cover can change
+    // without turning its buried peat into an evaporite.
+    if site.is_multiple_of(5) || sediment.is_multiple_of(7) {
+        let height = former_relief(g.seed, lower.x, lower.z, 3);
+        let supply = former_supply(g.seed, &lower, 3, height);
+        let deposit = if supply < 260 {
+            88 + (site % 2) as usize
+        } else if matches!(lava, 0 | 9 | 10) {
+            90
+        } else if carbonate {
+            91
+        } else if supply > 620 {
+            93
+        } else {
+            92
+        };
         let y = (datum - 18).min(top - 7);
         lens(&mut bands, y, y + 2 + (site % 4) as i32, at(deposit));
     }
