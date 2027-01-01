@@ -6,24 +6,49 @@
 
 ## Two sides of a divide
 
-A dwarf leaves camp for the refuge. On a dry day the crossing takes a few minutes. Today there is no rain at camp, yet brown water is rising past the last stepping stone. Where did it come from?
+A dwarf leaves camp for the refuge. There are two crossings. The short way runs through a ford. The long way follows the brook uphill to a stretch of bare limestone. A dwarf can walk across the river here without seeing a drop.
 
-[**Open plate III.1 · Ancient lake, low water and after rain**](plates/two-catchments.html)
+[**Open plate III.1 · Ancient lake, ford and high path**](plates/two-catchments.html)
 
-*Concept map.* This is an invented landscape. The heights, routes, water levels and earlier shoreline illustrate a proposal. No game build, seed or coordinates apply. Open the HTML file locally to change the water conditions.
+*Concept map.* Both paths exist at the same time. Open the HTML file locally to change routes or see the former shoreline. The landscape is invented and has no game seed or coordinates.
 
-**Follow the western stream.** Meltwater gathers below the crest. The brook slips into a crack in the limestone. A little farther downhill a spring pours out of the rock. Below the spring, the stream passes the ford, spreads into marshes where two tributaries join it and carries sediment into the Ocean. When the ford goes under, the longer walk crosses the dry ground above the underground reach.
+**Follow the western stream.** Meltwater gathers below the crest. The brook slips into a crack in the limestone. A little farther downhill a spring pours out of the rock. Below the spring, the stream passes the ford, spreads into marshes where two tributaries join it and carries sediment into the Ocean.
 
 **Walk down the eastern slope.** The streams lead to a salt lake. Above its present shore, a pale shelf circles the basin. Switch to the ancient lake to see why the shelf sits at the same height on opposite sides. The western valley stays fixed for comparison. Large changes to the land belong to the [geological ages](geology.md#six-ages-of-the-world).
+
+## Reading a river
+
+*Agreed design · Catchments and drainage*
+
+Each natural river has a traceable supply and destination. Follow the slopes, faults and permeable beds across biome boundaries. A tributary may bring enough water from distant wet mountains to sustain a river through a desert. Water that vanishes below a valley can return at a spring. A closed basin may end in an inland sea, isolated wetland, desert delta or salt flat.
+
+An early course can survive the rise of a mountain range. Cut the gorge during world creation and leave terraces above the current floodplain. Abandoned channels and high shores record what water once did here.
+
+[**Natural discharge stays fixed during play.**](../../adr/0019-natural-river-discharge-is-fixed.md) The river can gain water at a junction and lose it farther downstream. Neither a storm nor a thaw sends a surge through the ford. What players can change by building and digging gets its own review.
+
+Initial scale ranges in blocks overlap deliberately.
+
+| Watercourse | Length | Width |
+| --- | ---: | ---: |
+| Rill | 10–80 | 1–2 |
+| Brook | 50–300 | 1–4 |
+| Stream | 200–1,200 | 3–10 |
+| River | 800–5,000 | 8–35 |
+| Great river | 3,000–12,000 | 30–120 |
+| Exceptional river | Up to 20,000 | 80–250 |
+
+## Beneath the high path
+
+[**Open plate III.2 · The brook, the well and the gallery**](plates/beneath-the-high-path.html)
+
+*Proposed concept section.* Cut along the western brook between the sink and the spring. The high path crosses the page towards the reader. Open the plate locally to compare the water running through a cave with water held between grains in the valley. The well and gallery are alternate studies of digging into the same bed.
+
+The dry upper passage follows an earlier course of the brook. A dwarf can hear water through a hole in the floor, then walk the high ledge past the waterfall. Farther down the valley, a line of damp gravel gives the first clue that the innkeeper can sink a well here. The amount of water available to a settlement, the warning before a breach and the response to sealing it remain open.
+
+See [caves and crossings](caves.md) for the protected dry routes and [deposits](deposits.md) for the stone left by springs.
 
 ## What the game provides
 
 [Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
 
-## Questions for the first crossing
-
-**Study.** Give each catchment a destination and an enduring supply. Let a dwarf follow the evidence of water through a dry stretch, a cave or a marsh. Test whether a route can change during a storm without eroding a player's home or advancing every river in the world.
-
-The older [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The high-water view asks whether to reopen that decision. It also leaves the source of the rise open. A storm upstream, delayed melt and a deliberate diversion could give the same warning at the ford.
-
-The next studies follow aquifers and springs, river shapes and sediment, still waters and coasts, ice and changing levels, then diversions around player works and ancient remains. The last walk will revisit both basins under several water conditions.
+The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover river shapes and sediment, still waters, ice, coasts, composition, player works and the traces of ancient drainage in habitats and journeys.

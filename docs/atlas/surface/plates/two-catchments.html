@@ -19,10 +19,9 @@ text{paint-order:stroke;stroke:#f9efd8;stroke-width:4px;stroke-linejoin:round}
 .ocean{stroke:none;fill:#f1ffff}
 path{stroke-linecap:round;stroke-linejoin:round}
 .river{fill:none;stroke:#126d92;stroke-width:5}
-.pulse,.old,.long{display:none}
-[data-stage=wet] .pulse,[data-stage=wet] .long,[data-stage=old] .old{display:inline}
-[data-stage=wet] .ford,[data-stage=old] .present{display:none}
-[data-stage=wet] .river{stroke-width:9}
+.old,.long{display:none}
+[data-stage=high] .long,[data-stage=old] .old{display:inline}
+[data-stage=high] .ford,[data-stage=old] .present{display:none}
 .trail{fill:none;stroke:#943c1c;stroke-width:4.8;stroke-dasharray:10 8}
 .legend{gap:6px 18px;margin-top:10px;font-size:12px}
 .legend span:before{content:"";display:inline-block;width:22px;vertical-align:middle;margin-right:6px;border-top:3px solid #208fb0}
@@ -32,9 +31,9 @@ path{stroke-linecap:round;stroke-linejoin:round}
 p{margin:8px 0 0;min-height:3em}
 @media(max-width:550px){button{font-size:12px}article{overflow:auto;aspect-ratio:auto;height:318px}canvas,svg{width:562px;height:318px}}
 </style></head>
-<body><main data-stage="dry">
+<body><main data-stage="ford">
 <header><small>III.1　·　Catchment study</small>
-<nav aria-label="Water conditions"><button data-id="old" aria-pressed="false">Ancient lake</button><button data-id="dry" aria-pressed="true">Low water</button><button data-id="wet" aria-pressed="false">After rain</button></nav></header>
+<nav aria-label="Route or earlier landscape"><button data-id="old" aria-pressed="false">Ancient lake</button><button data-id="ford" aria-pressed="true">Ford</button><button data-id="high" aria-pressed="false">High path</button></nav></header>
 <article aria-label="Illustrative relief map. On the west side of the divide a stream sinks into limestone and emerges near a ford. The eastern rivers end in a salt lake.">
 <canvas width="1500" height="848" aria-hidden="true"></canvas>
 <svg viewBox="0 0 1000 565" role="img" aria-label="Two drainage systems separated by a snowy ridge">
@@ -55,14 +54,13 @@ p{margin:8px 0 0;min-height:3em}
 <path d="M418 163Q395 178 412 191T410 209" stroke="#075773" stroke-dasharray="3 9" stroke-width="5" fill="none"/>
 <path class="river" d="M217 114Q187 154 197 178T173 230Q144 259 170 295T167 338L176 381M269 187L233 227L174 232M355 523Q326 475 283 488T190 463Q167 442 185 413L179 381M449 437Q413 405 377 452T307 487"/>
 <path fill="#749e6b" opacity=".78" d="M122 366Q162 348 217 363L244 364Q214 418 172 404T109 433Z"/>
-<path class="pulse" fill="#68a9b0" opacity=".83" d="M100 379Q123 365 165 366Q216 335 240 345T303 306Q345 283 365 289Q341 327 316 330T278 368Q213 385 228 397Q213 423 156 412L112 427Z"/>
 <use href="#channel" class="river" style="stroke-width:8"/>
 <path class="river" d="M178 381Q159 383 148 366T89 366M164 384Q153 411 136 410T106 436"/>
 <g class="present">
 <path class="trail ford" d="M212 300L227 315L244 333L247 365L230 404L216 431"/>
 <path class="trail long" d="M212 300Q250 283 281 281L310 273L356 253L380 229L396 183L442 182Q479 259 420 305L387 343Q339 373 299 380L256 399L216 431"/>
 <circle cx="212" cy="300" r="7" fill="#953918" stroke="#ffefcf" stroke-width="3"/><circle cx="216" cy="431" r="7" fill="#953918" stroke="#ffefcf" stroke-width="3"/>
-<g class="long"><path d="M236 346l21 22m-21 0 21-22" stroke="#922e1c" stroke-width="6"/><text x="269" y="214">High path</text></g>
+<g class="long"><text x="269" y="214">High path</text></g>
 <text x="194" y="283" text-anchor="middle">Camp</text>
 <text x="254" y="340" class="ford">Ford</text><text x="223" y="459">Refuge</text>
 </g>
@@ -76,7 +74,6 @@ p{margin:8px 0 0;min-height:3em}
 <use href="#low" fill="#fdf3d5" stroke="#fff9e6" stroke-width="5"/>
 <use href="#low" fill="url(#salt)"/>
 <path d="M797 282Q846 270 851 301Q847 318 861 341Q828 365 789 352Q751 335 774 305Z" fill="#4b9fa8" stroke="#266c7e" stroke-width="2.5"/>
-<use href="#low" class="pulse" fill="#479eb0" stroke="#20677b" stroke-width="3"/>
 <use href="#high" class="old" fill="#499cad" stroke="#236b80" stroke-width="3"/>
 <text class="region" x="675" y="57">CLOSED BASIN</text>
 <text x="819" y="330" text-anchor="middle" class="present">Salt lake</text>
@@ -125,8 +122,8 @@ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
 }
 ctx.putImageData(pixels,0,0);
 const notes={
-  dry:"Cross the ford below the spring. On the far side of the divide, the pale shelf above the salt lake marks a former shore.",
-  wet:"The ford has gone under. Take the high path between the sink and the spring. In the east the lake spreads over the flats, still short of its ancient shore.",
+  ford:"Cross the ford below the spring. On the far side of the divide, the pale shelf above the salt lake marks a former shore.",
+  high:"Keep your boots dry. Follow the bank uphill and cross the limestone between the sink and the spring. The same stream runs beneath your feet.",
   old:"An earlier wet age filled the eastern basin to the old strandline. The western channel is held fixed for comparison. No outlet connects the lake to the Ocean."
 };
 function show(stage){
@@ -135,5 +132,5 @@ function show(stage){
   document.querySelector("p").textContent=notes[stage]
 }
 document.querySelectorAll("button").forEach(b=>b.onclick=()=>show(b.dataset.id));
-show('dry')
+show('ford')
 </script></body></html>

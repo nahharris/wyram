@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.2 · Beneath the high path — The Atlas of Wyram</title>
+<style>
+body{margin:0;color:var(--foreground,#23393e);font:14px/1.45 var(--font-sans,system-ui)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.5px;text-transform:uppercase;font-size:11px;color:var(--muted-foreground,#526462)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+svg{display:block;width:100%;border-radius:var(--radius,7px)}
+text{font:600 20px system-ui;fill:#263737;paint-order:stroke;stroke:#f6edda;stroke-width:5px;stroke-linejoin:round}
+.light{fill:#fff1ce;stroke:#203138}
+.rock{font:italic 22px Georgia,serif;letter-spacing:2px}
+.well,.dig,.brook{display:none}
+[data-view=brook] .brook,[data-view=well] .well,[data-view=dig] .dig{display:inline}
+p{margin:9px 0 0;min-height:3em}
+@media(max-width:500px){text{font-size:23px}button{padding:5px 7px}}
+</style>
+<main data-view="brook">
+<header><small>III.2　·　Concept section</small>
+<nav aria-label="Study"><button data-view="brook" aria-pressed="true">Follow the brook</button><button data-view="well" aria-pressed="false">Dig a well</button><button data-view="dig" aria-pressed="false">Cut a gallery</button></nav></header>
+<svg viewBox="0 0 1000 565" role="img" aria-labelledby="desc">
+<title id="desc">A brook sinks beneath a limestone ridge, passes under a dry gallery and resurfaces beside a gravel aquifer. A bed of shale lies below both.</title>
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#aacfd0"/><stop offset=".58" stop-color="#f9eacb"/></linearGradient>
+<pattern id="beds" width="145" height="64" patternTransform="rotate(7)" patternUnits="userSpaceOnUse">
+<rect width="145" height="64" fill="#d3ad80"/>
+<path fill="#e3c699" d="M0 2H145V35H0Z"/><path fill="#c79b72" d="M0 56L145 50V64H0Z"/>
+<path fill="none" stroke="#9e7658" stroke-width="2" d="M0 1H145M0 36H145M39 0L33 22L35 36M108 36L100 64M66 26h25m-89 17h16"/>
+</pattern>
+<pattern id="shale" width="90" height="21" patternTransform="rotate(4)" patternUnits="userSpaceOnUse">
+<rect width="90" height="21" fill="#4a535a"/><path stroke="#737773" stroke-width="3" d="M0 2h90M4 9h37m6 0h35M19 16h44"/><path stroke="#323d47" stroke-width="2" d="M0 13h90"/>
+</pattern>
+<pattern id="gravel" width="54" height="30" patternUnits="userSpaceOnUse">
+<g stroke="#534a40" stroke-width="1.5"><ellipse cx="12" cy="9" rx="10" ry="5" fill="#cba27c"/><ellipse cx="37" cy="6" rx="8" ry="4" fill="#d5c19b"/><ellipse cx="27" cy="22" rx="12" ry="6" fill="#a3896a"/><ellipse cx="48" cy="20" rx="5" ry="4" fill="#dfc696"/><circle cx="6" cy="23" r="4" fill="#ac9271"/></g>
+</pattern>
+<path id="fan" d="M631 292L705 318L773 297L853 286L1000 309V500L903 505L814 489L743 452L715 389Z"/>
+<clipPath id="fill"><use href="#fan"/></clipPath>
+<g id="fir"><path stroke="#513e31" stroke-width="6" d="M0 0V-40"/><path fill="#284f48" d="M0-74L-14-43L-8-45L-21-20L-11-23L-25-6L0-11L23-7L10-24L19-21L7-45L13-43Z"/><path fill="#527762" d="M0-74L-14-43L-8-45L-21-20L-11-23L-25-6L0-11L-8-16L0-22L-6-31L0-37Z"/></g>
+<g id="dwarf"><path fill="#333439" d="M-8 0V-16H8V0H2L0-8L-2 0Z"/><path fill="#b04322" d="M-12-10L-7-26H6L11-10Z"/><circle cy="-28" r="7" fill="#eab57c"/><path fill="#6c3827" d="M-7-28L-3-14L6-21L7-28Z"/><path fill="#57312b" d="M-10-30L-6-38H5L9-30Z"/></g>
+</defs>
+<rect width="1000" height="565" fill="url(#sky)"/>
+<circle cx="853" cy="79" r="43" fill="#ffedbd"/>
+<path fill="#9db5ae" d="M0 45L50 12L170 121L267 58L378 146L536 98L630 175L733 107L782 144L892 65L1000 136V340H0Z"/>
+<path fill="#f8f1dc" d="M0 45L50 12L132 87L67 52L60 65L32 38L0 56M844 100L892 65L952 109L893 88L886 99L881 90"/>
+<path fill="#739685" d="M0 98Q126 50 235 160T572 182Q659 224 726 160T896 156L1000 113V340H0Z"/>
+<path fill="#53796a" d="M500 234Q628 132 795 229L1000 169V337H500Z"/>
+<path fill="url(#shale)" d="M0 303L1000 404V565H0Z"/>
+<path fill="url(#beds)" d="M0 71L110 106L202 152L281 137L373 107L471 128L542 148L564 196L591 205L602 254L647 294L755 333L1000 353V526L809 501L601 456L402 417L253 408L0 350Z"/>
+<path fill="none" stroke="#815c48" stroke-width="6" opacity=".6" d="M69 98L100 161L94 209L130 265L116 309M310 135L294 190L315 230M496 141L466 231L491 290L484 345M369 372L358 412"/>
+<use href="#fan" fill="#dfbf86"/>
+<g clip-path="url(#fill)">
+<path fill="#19889b" d="M600 300Q842 374 1000 355V536H600Z"/>
+<use href="#fan" fill="url(#gravel)"/>
+</g>
+<path fill="none" stroke="#5a462d" stroke-width="15" d="M0 69L110 104L200 150L281 135L373 105L471 126L542 146M746 305L853 286L1000 309"/>
+<path fill="none" stroke="#88934c" stroke-width="9" d="M0 61L110 96L200 142L281 127L373 97L471 118L542 138M746 298L853 279L1000 302"/>
+<use href="#fir" transform="translate(109 97) scale(.94)"/><use href="#fir" transform="translate(145 113) scale(.65)"/>
+<use href="#fir" transform="translate(310 115) scale(.78)"/><use href="#fir" transform="translate(282 126) scale(.53)"/>
+<use href="#fir" transform="translate(498 125) scale(1.12)"/><use href="#fir" transform="translate(530 134) scale(.73)"/>
+<use href="#fir" transform="translate(947 294) scale(.9)"/><use href="#fir" transform="translate(982 298) scale(1.3)"/>
+<use href="#dwarf" transform="translate(387 96)"/>
+<path fill="#24343a" d="M182 140L205 143L212 189L253 214L262 250L310 248L331 259L375 265L404 235L423 243L442 212L487 198L520 205L551 244L555 262L589 255L613 272L652 289L672 308L600 315L535 334L507 365L449 368L417 350L386 303L320 283L242 278L223 257L222 229L191 202Z"/>
+<path fill="#253538" d="M213 181L242 177L265 157L326 151L348 168L381 147L434 156L466 181L483 211L452 226L447 190L394 184L356 194L312 182L269 188L241 199L211 198Z"/>
+<path fill="#218c9d" d="M0 56L111 91L195 134L206 194L241 221L252 261L317 265L391 268L414 270L416 283L520 284L592 285L663 286L765 298L708 320L633 308L556 332L505 365L449 368L417 350L401 311L385 304L313 282L242 278L223 257L222 229L191 202L180 146L102 105L0 76Z"/>
+<path fill="none" stroke="#a3efe5" stroke-width="5" d="M0 57L111 92L194 135L205 195L240 222L251 262L316 266L390 269L413 271L415 284L520 285L591 286L662 287L761 299"/>
+<path stroke="#e5fff6" stroke-width="3" fill="none" d="M33 74l36 11m137 123l17 15m44 46h35m104 7l5 12m15 0h19m13 7h21m138-2h28m27 8h44"/>
+<path fill="#d9b78b" d="M467 204L473 225L477 201L484 216L491 198M510 205L516 233L520 205M275 156L280 170L286 154"/>
+<text x="158" y="108">Sink</text><text x="387" y="43" text-anchor="middle">High path</text>
+<text x="342" y="178" text-anchor="middle" class="light">Dry passage</text>
+<text x="648" y="268" text-anchor="middle">Spring</text>
+<text x="68" y="294" class="rock" transform="rotate(7 68 294)">Limestone</text>
+<text x="50" y="492" class="rock light" transform="rotate(4 50 492)">Shale</text>
+<text x="866" y="417" text-anchor="middle" class="light">Wet gravel</text>
+<g class="brook">
+<path fill="#ffdd8f" stroke="#2b5057" stroke-width="1.5" d="M130 102l21 17-27-4ZM190 167l10 25 4-26ZM275 263l24 10-25 5ZM462 282l27 7-27 7ZM556 282l27 7-27 6ZM682 292l25 9-26 5Z"/>
+<text x="453" y="411" text-anchor="middle">Underground brook</text>
+<path stroke="#364544" stroke-width="2" d="M453 386L462 349"/>
+<text x="827" y="198" text-anchor="middle">Valley floor</text>
+</g>
+<g class="well">
+<path fill="#1e3438" stroke="#664732" stroke-width="5" d="M826 282V387H855V282"/>
+<path fill="#40bbca" d="M829 355H852V384H829Z"/>
+<path stroke="#673f2a" stroke-width="6" fill="none" d="M818 283V233H862V283M810 276H870"/>
+<path stroke="#fff2cd" stroke-width="2" d="M840 233V346"/><path fill="#e7aa59" d="M830 341H850L848 354H832Z"/>
+<text x="840" y="210" text-anchor="middle">Well</text>
+<path stroke="#e9f7ef" stroke-dasharray="6 5" stroke-width="3" d="M760 343Q860 359 1000 355"/>
+<text x="901" y="468" text-anchor="middle">Water in pores</text>
+</g>
+<g class="dig">
+<path fill="#1b292e" d="M313 442H638L693 400H735L754 453L695 455L647 491H313Z"/>
+<path fill="none" stroke="#c38f59" stroke-width="7" d="M346 488V449H602V488M484 449V488M640 486L624 446L689 402L710 453"/>
+<use href="#dwarf" transform="translate(555 489) scale(1.1)"/>
+<path fill="#40b8bc" d="M738 417L749 447L697 451L647 491H575L601 482H643L691 444L728 438Z"/>
+<path stroke="#bef8f4" stroke-width="3" d="M738 416l-3 13m-11 15h-16m-52 35h-29"/>
+<text x="413" y="478" class="light" text-anchor="middle">Gallery</text>
+<text x="733" y="537" text-anchor="middle" class="light">Seep at the face</text>
+<path stroke="#fff2cd" stroke-width="2" d="M733 511L718 445"/>
+</g>
+</svg>
+<p aria-live="polite"></p>
+</main>
+<script>
+const notes={
+  brook:"The brook drops into a younger channel. Above the waterfall, a dry ledge follows its old course. Both crossings on the surface stay open.",
+  well:"A well reaches water between the gravel grains. The bucket fills without ever breaking into a cavern.",
+  dig:"A gallery reaches the same gravel from below. Water seeps down the ramp. Sealing the face would stop the leak while the brook keeps flowing."
+}
+function show(view){
+  document.querySelector('main').dataset.view=view
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
+  document.querySelector('p').textContent=notes[view]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.view))
+show('brook')
+</script>
+</html>

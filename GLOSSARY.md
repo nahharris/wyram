@@ -53,6 +53,9 @@ A large continuous landmass of the Surface. Its coast meets the Ocean, which can
 **Catchment**:
 The land from which water drains to a particular point, such as a ford, lake or river mouth. A tributary has its own catchment within that of the larger river.
 
+**Discharge**:
+The volume of water passing a point along a stream in a given time. Two streams of the same width can carry very different amounts of water.
+
 **Drainage divide**:
 The high ground separating neighboring **Catchments**. Rain on opposite slopes drains in different directions.
 

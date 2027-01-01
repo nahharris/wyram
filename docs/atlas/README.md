@@ -99,6 +99,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.19 | [High Ranges · Last light over the divide](surface/plates/saddle-evening.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | II.20 | [High Ranges · The deck at dawn](surface/plates/saddle-dawn.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | III.1 | [Two sides of a divide](surface/plates/two-catchments.html) | [Interactive concept map](surface/hydrology.md#two-sides-of-a-divide), 1 January 2027 |
+| III.2 | [Beneath the high path](surface/plates/beneath-the-high-path.html) | [Interactive concept section](surface/hydrology.md#beneath-the-high-path), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 
