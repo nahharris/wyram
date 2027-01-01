@@ -65,6 +65,15 @@ A **Catchment** whose surface water ends inland. Its lowest ground may hold a la
 **Inland sea**:
 An extensive lake whose opposite shore may disappear beyond the horizon. An enclosed inland sea belongs to the Surface. Reaching its beach leaves a separate journey to the Ocean.
 
+**Estuary**:
+A coastal reach where a river meets the sea and both shape the surrounding waters and shores.
+
+**Delta**:
+Land built by sediment where a river spreads out and slows. Channels may split around islands on the way into the Ocean, a lake or an inland wetland.
+
+**Strandline**:
+A line of shells, stones, wood or other material left along a shore. An old strandline can survive far from the present water.
+
 **Wetland**:
 Ground shaped by shallow water or persistent saturation. A wetland can occupy a whole region or a small part of another **Biome family**.
 

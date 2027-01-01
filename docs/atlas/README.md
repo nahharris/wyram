@@ -104,6 +104,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | III.4 | [The island on dry land](surface/plates/island-on-dry-land.html) | [Interactive basin study](surface/hydrology.md#the-island-on-dry-land), 1 January 2027 |
 | III.5 | [Where the ice ended](surface/plates/where-the-ice-ended.html) | [Interactive valley section](surface/hydrology.md#where-the-ice-ended), 1 January 2027 |
 | III.6 | [Three mouths of the western river](surface/plates/three-mouths.html) | [Comparative concept maps](surface/hydrology.md#three-mouths-of-the-western-river) with field photograph I.42, 1 January 2027 |
+| III.7 | [The white steps](surface/plates/white-steps.html) | [Water clarity study](surface/hydrology.md#the-white-steps) with field photograph I.43, 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

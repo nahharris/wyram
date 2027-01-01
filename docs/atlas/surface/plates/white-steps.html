@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.7 · The white steps — The Atlas of Wyram</title>
+<style>
+body{margin:0;color:var(--foreground,#253e40);font:14px/1.45 var(--font-sans,system-ui)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.2px;font-size:11px;text-transform:uppercase;color:var(--muted-foreground,#53655f)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 9px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+figure{position:relative;margin:0;overflow:hidden;border-radius:var(--radius,7px)}
+canvas,img{display:block;width:100%}
+canvas{image-rendering:pixelated}
+[hidden]{display:none}
+p{margin:9px 0 0;min-height:3em}
+@media(max-width:510px){button{padding:5px 7px}}
+</style>
+<main>
+<header><small>III.7　·　Water study</small>
+<nav aria-label="Compare water in the same illustrated pool or visit an in-game salt pan">
+<button data-mode="spring" aria-pressed="true">Spring</button>
+<button data-mode="ice">Glacier</button>
+<button data-mode="peat">Peat</button>
+<button data-mode="silt">Silt</button>
+<button data-mode="field">In game</button>
+</nav></header>
+<figure>
+<canvas width="384" height="216" role="img" aria-label="Illustrated section. Pale stone steps descend into a wooded mountain pool."></canvas>
+<img hidden src="salt-pan.png" alt="A Wyram screenshot of a pale salt basin with patches of rose salt beside a green bank.">
+</figure>
+<p aria-live="polite"></p>
+</main>
+<script>
+// One pixel grid, bed and sun angle. Only the optical treatment of the water changes.
+const canvas=document.querySelector('canvas'),g=canvas.getContext('2d')
+const W=canvas.width,H=canvas.height,L=89
+let seed=25
+function rand(){return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}
+function box(x,y,w,h,c){g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),Math.ceil(w),Math.ceil(h))}
+function pick(list){return list[Math.floor(rand()*list.length)]}
+const clamp=t=>Math.max(0,Math.min(1,t))
+function mix(a,b,t){return a.map((v,i)=>Math.round(v+(b[i]-v)*clamp(t)))}
+function rgb(a){return 'rgb('+a.join(',')+')'}
+function fir(x,y,h,shade,lit){
+  box(x-1,y-h,2,h,'#4b4239')
+  for(let n=0;n<h*.9;n++){
+    const w=Math.floor((.08+n/h*.15)*h*(.45+n%(h*.19)/(h*.22))*(1-Math.exp(-n/5)))
+    box(x-w,y-h+n,w*2+1,1,shade)
+    box(x+Math.floor(w*.08),y-h+n,Math.floor(w*(.55+rand()*.45)),1,lit)
+    if(rand()>.62)box(x-w-1,y-h+n,Math.ceil(w*.7),1,lit)
+  }
+}
+function backdrop(){
+  seed=71
+  for(let y=0;y<L;y++)box(0,y,W,1,rgb(mix([92,166,196],[255,226,166],y/72)))
+  for(let y=-12;y<=12;y++){
+    let w=Math.floor(Math.sqrt(144-y*y))
+    box(277-w,26+y,w*2+1,1,'#fff5c6')
+  }
+  for(let i=0;i<60;i++)box(rand()*W,rand()*33+3,2+rand()*24,1,'#fff3ce40')
+  for(let layer=0;layer<3;layer++){
+    let r=0
+    for(let x=0;x<W;x++){
+      r=.89*r+rand()*2-1
+      const y=Math.floor(layer===0?12+Math.min(Math.abs(x-99)*.76+9,Math.abs(x-156)*.89,Math.abs(x-193)*1.21+16,Math.abs(x-317)*.72+10,52)+r:
+        41+layer*11+Math.sin(x/24+layer)*6+Math.cos(x/45+layer)*8+r)
+      box(x,y,1,L-y,['#819ba5','#517b83','#315d60'][layer])
+      if(layer===0&&y<34+4*Math.sin(x/3)+r)box(x,y,1,Math.floor((36-y)*.69+rand()*5),'#ffefda')
+      if(layer>0&&rand()>.4)box(x,y-rand()*layer*3,1,8,layer===1?'#517b83':'#315d60')
+    }
+  }
+  for(let i=0;i<104;i++){
+    const x=rand()*W,h=Math.floor(7+rand()*12+15*Math.abs(x-200)/200)
+    fir(x,L-2,h,'#234c51','#37615c')
+  }
+  box(0,L-5,W,5,'#376463')
+  for(let i=0;i<145;i++)box(rand()*W,L-6+rand()*5,rand()*9+1,1,pick(['#6b8c68','#284d49','#bac180']))
+  for(const [x,y,h] of [[9,70,82],[64,79,47],[39,73,72],[93,83,21],[326,83,45],[310,87,29],[372,71,85],[349,85,64]])
+    fir(x,y,h,'#163e40','#416a52')
+}
+function stone(x,y,w,h,top,face){
+  box(x,y,w,h,face)
+  box(x,y,w,2,top)
+  box(x,y+2,2,h-2,'#182c3a4f')
+  for(let j=0;j<w*h/23;j++){
+    let a=Math.floor(rand()*(w-4)),b=Math.floor(rand()*(h-4))
+    box(x+a,y+b+2,1+rand()*3,1+rand(),rand()>.45?'#fff1b825':'#121d312b')
+  }
+}
+function bank(){
+  for(let x=0;x<W;x+=8){
+    const y=x<88?62+Math.floor(x/22)*7:x<246?89+Math.floor((x-88)/24)*15:x<296?188:76+Math.floor((384-x)/12)*17
+    for(let j=y;j<H;j+=10)stone(x,j,8,11,'#807463',pick(['#504949','#42414a','#665550','#574c48']))
+    if(y<89){
+      box(x,y-2,8,4,'#68803f');box(x,y-3,8,2,'#a9ac4f')
+      for(let i=0;i<12;i++){
+        let a=x+rand()*8,h=rand()*6
+        box(a,y-1-h,1,h,pick(['#d7bd65','#638243','#91a542']))
+        if(rand()>.83)box(a,y-2-h,1,1,'#ffdb98')
+      }
+    }
+  }
+  for(let i=0;i<7;i++){
+    let x=88+i*24,y=L+i*15
+    stone(x,y,24,15,'#fff4c9',i%2?'#ded6b8':'#eee4cb')
+    box(x+22,y+2,2,13,'#aea58b')
+  }
+  for(let i=0;i<92;i++){
+    let x=244+rand()*70,y=188+rand()*18
+    stone(x,y,6+rand()*6,6,'#a39c86','#796f60')
+  }
+  for(let i=0;i<21;i++){
+    let x=332+rand()*18,h=15+rand()*23
+    for(let j=0;j<h;j++)box(x+Math.sin(j/4+i)*2,137-j,2,1,j>h-3?'#a7b15a':'#607337')
+  }
+  for(let i=0;i<18;i++){
+    let x=68+rand()*19,y=81-rand()*14
+    box(x,y,1,83-y,'#5f672e')
+    if(i%3===0)box(x-1,y-4,2,5,'#8b4f29')
+  }
+}
+// Surface tint, deep tint, loss of contrast with depth, floating particles
+const palette={
+  spring:[[58,190,174],[6,54,86],.008,65],
+  ice:[[160,221,215],[49,126,148],.038,240],
+  peat:[[166,103,43],[43,27,38],.028,90],
+  silt:[[191,151,83],[99,65,48],.059,360]
+}
+function pool(mode){
+  backdrop()
+  box(0,L,W,H-L,'#ffffff')
+  bank()
+  const [top,deep,k,count]=palette[mode]
+  const frame=g.getImageData(0,0,W,H),a=frame.data
+  seed=282
+  for(let y=L;y<H;y++)for(let x=0;x<W;x++){
+    if(x<88||x>=376)continue
+    const p=(y*W+x)*4,d=y-L
+    const beam=x+d*.46
+    const rays=Math.max(0,Math.sin(beam*.082)+Math.sin(beam*.28)*.65+Math.sin(beam*.41)*.35)
+    const glint=Math.sin(x*.34+y*.22+Math.sin(x*.31-y*.13))
+    const body=mix(top,deep,1-Math.exp(-d*.019))
+    const glow=(rays*16+glint*3+rand()*4)*Math.exp(-d*(.013+k*.32))
+    const shaded=a[p]!==255||a[p+1]!==255
+    const bed=shaded ? .78*Math.exp(-k*d) : 0
+    const diffuse=mix([252,233,189],[163,221,241],clamp(d/34))
+    for(let c=0;c<3;c++){
+      let object=a[p+c]*diffuse[c]/255
+      a[p+c]=body[c]*(1-bed)+object*bed+glow+(shaded&&glint>.87?14*bed:0)
+    }
+  }
+  g.putImageData(frame,0,0)
+  for(let i=0;i<count;i++){
+    const x=104+rand()*255,d=rand()*98
+    if(d<(x-83)*.56&&x<372-d*.72)box(x,L+d,1,1,i%2?'#fffad342':'#111a2926')
+  }
+  box(88,L,288,1,'#d0ffed')
+  for(let i=0;i<120;i++){
+    const x=89+rand()*275
+    box(x,L+rand()*8,rand()*10+1,1,pick(['#ffffff6a','#ffffff42','#23475355']))
+  }
+  for(let i=0;i<21;i++)box(263+rand()*25,L+rand()*10,rand()*8,1,'#ffefb6ad')
+}
+const notes={
+  spring:'Concept · Clear spring. Follow the seven pale steps to the bottom. Their position stays fixed across all four studies.',
+  ice:'Concept · Glacial flour. Fine suspended rock gives the pool a milky blue cast. The lower steps fade into it.',
+  peat:'Concept · Peat water. Staining from vegetation turns the shallows amber. Deeper water looks almost black.',
+  silt:'Concept · Silt. Pale sediment masks the drop close to the bank. A dwarf can still see the first step.',
+  field:'In game · Rose salt and pale crust in the Salt Basins. Plate I.43, Balanced seed 2026, build 97b91d91. The pink patches are solid deposits.'
+}
+function show(mode){
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+  canvas.hidden=mode==='field'
+  document.querySelector('img').hidden=mode!=='field'
+  if(!canvas.hidden)pool(mode)
+  document.querySelector('p').textContent=notes[mode]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.mode))
+show('spring')
+</script>
+</html>

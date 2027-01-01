@@ -157,7 +157,7 @@ Wind exposes blue ice lanes between rough snow shoulders. Crevasses, ice caves a
 
 [**Open plate III.6 · Delta, estuary, lagoon and field comparison**](plates/three-mouths.html)
 
-*Design study.* Follow the [western river](#two-sides-of-a-divide) west from the ford. Keep the basalt point to the north in sight. Compare three possible histories of the last bend. These are alternatives at world creation. Plate III.1 uses the delta.
+*Concept maps · Agreed design for coasts.* Follow the [western river](#two-sides-of-a-divide) west from the ford. Keep the basalt point to the north in sight. Compare three possible histories of the last bend. These are alternatives at world creation. Plate III.1 uses the delta.
 
 1. **The delta.** Sediment has built low land out into the shallows. Walk towards the sea between a living channel and the old bend. The firmest ridge may still leave a swim to the next island.
 2. **The drowned valley.** The Ocean reaches far up the river. The headland ends in a drop. Turn south to the cove and look back from the shelf for the gap in the rock.
@@ -165,8 +165,57 @@ Wind exposes blue ice lanes between rough snow shoulders. Crevasses, ice caves a
 
 **Field comparison.** The fourth view revisits [the Red Desert beach](field-views.md#red-desert--bands-above-the-beach) at another site in an earlier geology build. It shows how little room a cliff can leave for a path. For an actual measured journey from shell sand into kelp, see [the heath crossing](crossings.md#two-turns-from-the-heath).
 
+### From the river mouth to the shelf
+
+**Estuaries.** A major estuary can reach 500–3,000 blocks inland and support several communities. Drowned valleys, fjords, lagoons and tectonic troughs give shelter and depth different shapes. Rock pools line a narrow gorge, mangroves arch over warm sheltered channels and milky meltwater reaches a glacial bay.
+
+**Deltas.** Give a steep mountain river room to build a fan. A lowland river can build rounded lobes, long fingers or braided gravel islands. Waves can smooth the outer shore into an arc. An inland delta spreads into a wetland or closed basin. Build levees, abandoned channels and older shores during world creation. Several forests, lakes and marshes can share a great delta.
+
+| Delta | Width in blocks |
+| --- | ---: |
+| Small | 30–150 |
+| Regional | 150–600 |
+| Great | 600–2,000 |
+| Exceptional | 2,000–4,000 |
+
+**Beaches.** Trace a collectible beach material to its source. Look for golden and gray sands from mixed rock, white quartz, shell sand, volcanic black sand, iron-rich red sand, rose grains or shell fragments in pink sand and rare green sand from olivine. Other shores hold shingle, pumice, mud, fallen boulders or gravel and ice from a glacier. A cliff can meet the sea without any beach.
+
+| Shore | Width in blocks |
+| --- | ---: |
+| Pocket beach | 3–15 |
+| Narrow strand | 8–30 |
+| Ordinary beach | 20–70 |
+| Broad beach | 60–180 |
+| Exceptional sand flats | 150–400 |
+
+**Read the strandline.** Leave bare sand between broken patches of [shells, pebbles and sticks](sedimentary.md#on-a-living-beach). Add stranded weed, pumice and driftwood that keeps its upstream species. A dwarf can [follow black sand along the shore](soils.md#from-the-ford-to-the-ocean) to its headland. The later colossus review will determine which ancient fragments can wash up here.
+
+**Follow the coast.** Rock, sediment supply and wave exposure determine where cliffs give way to caves, arches, stacks, platforms, pools, coves and basalt stairs. Walk a spit, barrier island, dune ridge, sandbar or shell bank. A tombolo joins an island to land. Lagoons and mudflats shelter behind the outer shore. Revisit the [six coastal variants](../../game-design/coasts.md#six-shores) during ecology.
+
+**Watch the waves.** Keep sea level fixed. Wind, depth, exposure and shelter shape the sight and sound of whitecaps, breakers, foam, spray and ripples. A storm can build louder surf without moving the waterline. Leave wet marks, stranded weed and pools without simulating tides.
+
+**Enter the Ocean and return.** Wind-shaped trees give way to dunes or cliffs, the strandline, wet sand, shallows, kelp or reef on the shelf and finally the deep drop. Some volcanic shores and cliffs plunge directly into deep water. Keep formations continuous below the waterline, including drowned ridges, river canyons and limestone passages. Every continent needs a natural two-way route onto the shallow Ocean shelf on foot or by easy swimming, even tired and unequipped. A local cliff may require a long detour.
+
+**Earlier shores.** An arch in a forest, raised beaches, a buried desert delta or an island joined to the mainland can record former seas. Offshore, follow a drowned forest into an old valley. Marine remains far inland may belong to that earlier coastline.
+
+## The white steps
+
+[**Open plate III.7 · Spring, glacier, peat, silt and field comparison**](plates/white-steps.html)
+
+*Concept sections · Water composition under review.* Count the pale steps you can see below the surface. The same seven stones descend into the same hollow under the same sun. Change the water to compare the effect of rock flour, staining from peat and suspended silt. The colours and distances are illustrative. These are four possible settings for the pool.
+
+**A walk downstream.** Follow pale meltwater into a lake. Where the fine material settles, look for clearer water leaving the far shore. Farther down, a tributary crosses red clay and leaves a streak along one bank. At the mouth, reeds give way to salt-tolerant plants long before the dwarf reaches surf. Consider how much a traveller could learn from the view even when every vessel holds ordinary water.
+
+**Field comparison.** The last view revisits [the pink pan](field-views.md#salt-basins--the-pink-pan). The dwarf can find solid rose salt here. The [Salt Basins study](../../game-design/salt-basins.md) also proposes a liquid from which salt could be recovered. That use of brine remains open. See [the shared water rule](../../game-design/surface-palettes.md#water) and [the playable materials](../../game-design/playable-geology.md#what-the-blocks-do).
+
+## Step 8 · Flooded ground, dry country and player works
+
+**Agreed boundary.** Flooded wetlands and drought landscapes such as deserts are mostly static features of the generated world. Weather never starts a flood or a drought. A squall can leave a puddle in a dry wash and a cold night can freeze a marsh. Neither changes the extent of the habitat. Earlier floods and droughts can leave silt, high shores and abandoned channels in the geological record.
+
+The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. Review deliberate dams, diversions and excavations separately in step 8. Ordinary local flow still applies where a dwarf opens a path to water.
+
 ## What the game provides
 
 [Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
 
-The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. The next studies cover coasts, composition, player works and the traces of ancient drainage in habitats and journeys.
+The current game shares ordinary water across the Ocean and inland pools. The [drinking rule](../../game-design/mechanics/decisions.md) includes the sea. Comparing the four underwater views in a running build remains future work.
