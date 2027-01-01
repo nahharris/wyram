@@ -25,6 +25,7 @@ p{margin:9px 0 0;min-height:3em}
 <button data-mode="ice">Glacier</button>
 <button data-mode="peat">Peat</button>
 <button data-mode="silt">Silt</button>
+<button data-mode="blend">Biome edge</button>
 <button data-mode="field">In game</button>
 </nav></header>
 <figure>
@@ -129,15 +130,23 @@ const palette={
   peat:[[166,103,43],[43,27,38],.028,90],
   silt:[[191,151,83],[99,65,48],.059,360]
 }
+function waterAt(mode,x){
+  if(mode!=='blend')return palette[mode]
+  const a=palette.spring,b=palette.peat
+  const t=clamp((x-141)/156),w=t*t*(3-2*t)
+  return [mix(a[0],b[0],w),mix(a[1],b[1],w),a[2]+(b[2]-a[2])*w,a[3]+(b[3]-a[3])*w]
+}
 function pool(mode){
   backdrop()
   box(0,L,W,H-L,'#ffffff')
   bank()
-  const [top,deep,k,count]=palette[mode]
+  const columns=Array.from({length:W},(_,x)=>waterAt(mode,x))
+  const count=Math.max(...columns.map(column=>column[3]))
   const frame=g.getImageData(0,0,W,H),a=frame.data
   seed=282
   for(let y=L;y<H;y++)for(let x=0;x<W;x++){
     if(x<88||x>=376)continue
+    const [top,deep,k]=columns[x]
     const p=(y*W+x)*4,d=y-L
     const beam=x+d*.46
     const rays=Math.max(0,Math.sin(beam*.082)+Math.sin(beam*.28)*.65+Math.sin(beam*.41)*.35)
@@ -155,6 +164,7 @@ function pool(mode){
   g.putImageData(frame,0,0)
   for(let i=0;i<count;i++){
     const x=104+rand()*255,d=rand()*98
+    if(i>=columns[Math.floor(x)][3])continue
     if(d<(x-83)*.56&&x<372-d*.72)box(x,L+d,1,1,i%2?'#fffad342':'#111a2926')
   }
   box(88,L,288,1,'#d0ffed')
@@ -165,6 +175,7 @@ function pool(mode){
   for(let i=0;i<21;i++)box(263+rand()*25,L+rand()*10,rand()*8,1,'#ffefb6ad')
 }
 const notes={
+  blend:'Concept · Clear spring water meets a peat margin. Look along the steps. Colour and clarity change together across one continuous pool.',
   spring:'Concept · Clear spring. Follow the seven pale steps to the bottom. Their position stays fixed across all four studies.',
   ice:'Concept · Glacial flour. Fine suspended rock gives the pool a milky blue cast. The lower steps fade into it.',
   peat:'Concept · Peat water. Staining from vegetation turns the shallows amber. Deeper water looks almost black.',

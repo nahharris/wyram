@@ -2,7 +2,7 @@
 
 # III. Hydrology from headwaters to the Ocean
 
-*1 January 2027 · [Design review #412](https://github.com/nahharris/wyram/issues/412) · Opening study*
+*1 January 2027 · [Design review #412](https://github.com/nahharris/wyram/issues/412) · Steps 1–8 agreed, [step 9 under review](#the-ford-and-the-buried-tree)*
 
 ## Two sides of a divide
 
@@ -24,7 +24,7 @@ Each natural river has a traceable supply and destination. Follow the slopes, fa
 
 An early course can survive the rise of a mountain range. Cut the gorge during world creation and leave terraces above the current floodplain. Abandoned channels and high shores record what water once did here.
 
-[**Natural discharge stays fixed during play.**](../../adr/0019-natural-river-discharge-is-fixed.md) The river can gain water at a junction and lose it farther downstream. Neither a storm nor a thaw sends a surge through the ford. What players can change by building and digging gets its own review.
+[**Natural discharge stays fixed during play.**](../../adr/0019-natural-river-discharge-is-fixed.md) The river can gain water at a junction and lose it farther downstream. Neither a storm nor a thaw sends a surge through the ford. Digging and building retain [ordinary local flow](#step-8--flooded-ground-and-dry-country).
 
 Initial scale ranges in blocks overlap deliberately.
 
@@ -98,7 +98,7 @@ The two waterlines belong to different geological ages. The reed beds at the riv
 
 ### How a basin holds water
 
-At world creation, compare enduring supply with the shape of the basin, its lowest outlet and the permeability of the ground. A well-supplied lake may spill over its lip into another lake far below. Elsewhere water stops short of the outlet or drains underground, leaving a dry basin. Natural levels stay fixed through weather and thaw. Use ordinary water sources. Review deliberate changes by dwarves separately.
+At world creation, compare enduring supply with the shape of the basin, its lowest outlet and the permeability of the ground. A well-supplied lake may spill over its lip into another lake far below. Elsewhere water stops short of the outlet or drains underground, leaving a dry basin. Natural levels stay fixed through weather and thaw. Use ordinary water sources.
 
 Look for fault troughs, volcanic craters, hollows cut by ice, sinkholes, abandoned meanders, valleys dammed by landslides or lava, coastal barriers and closed basins. Ancient remains can impound water too. The lineage review will determine their shapes. A string of high lakes can descend by waterfalls from a mountain plateau.
 
@@ -200,19 +200,74 @@ Wind exposes blue ice lanes between rough snow shoulders. Crevasses, ice caves a
 
 ## The white steps
 
-[**Open plate III.7 · Spring, glacier, peat, silt and field comparison**](plates/white-steps.html)
+[**Open plate III.7 · Spring, glacier, peat, silt, biome edge and field comparison**](plates/white-steps.html)
 
-*Concept sections · Water composition under review.* Count the pale steps you can see below the surface. The same seven stones descend into the same hollow under the same sun. Change the water to compare the effect of rock flour, staining from peat and suspended silt. The colours and distances are illustrative. These are four possible settings for the pool.
+*Concept sections · Agreed design for water composition.* Count the pale steps you can see below the surface. The same seven stones descend into the same hollow under the same sun. Change the water to compare the effect of rock flour, staining from peat and suspended silt. The colours and distances are illustrative. These are four possible settings for the pool.
 
 **A walk downstream.** Follow pale meltwater into a lake. Where the fine material settles, look for clearer water leaving the far shore. Farther down, a tributary crosses red clay and leaves a streak along one bank. At the mouth, reeds give way to salt-tolerant plants long before the dwarf reaches surf. Consider how much a traveller could learn from the view even when every vessel holds ordinary water.
 
-**Field comparison.** The last view revisits [the pink pan](field-views.md#salt-basins--the-pink-pan). The dwarf can find solid rose salt here. The [Salt Basins study](../../game-design/salt-basins.md) also proposes a liquid from which salt could be recovered. That use of brine remains open. See [the shared water rule](../../game-design/surface-palettes.md#water) and [the playable materials](../../game-design/playable-geology.md#what-the-blocks-do).
+**Field comparison.** The last view revisits [the pink pan](field-views.md#salt-basins--the-pink-pan). The dwarf can find solid rose salt here. Recoverable liquid brine from the [Salt Basins study](../../game-design/salt-basins.md) is deferred. See [the shared water rule](../../game-design/surface-palettes.md#water) and [the playable materials](../../game-design/playable-geology.md#what-the-blocks-do).
 
-## Step 8 · Flooded ground, dry country and player works
+### One water block across a landscape
+
+**Agreed implementation requirement.** The same water block takes local colour and turbidity from its surroundings. Blend neighbouring biome contributions smoothly at each place, including across chunk edges. Match the appearance from above and below the surface. Crossing a boundary or turning the camera must never recolour the whole pool at once. Test one unbroken channel across two biomes in both directions, from near and far, and after reloading. Leave a way to reuse this blending for foliage later.
+
+Select **Biome edge** in the plate to compare two influences in one pool. This illustrates the desired transition. The renderer still needs to support the blend.
+
+Let the bed, depth, sky, suspended matter and dissolved material shape the result. Clear springs, turquoise limestone pools, milky glacial streams, ochre silt, red clay rivers, amber peat water and green shallows can share one block. Trace a tributary’s colour along one bank after a confluence and let a river plume fade offshore. Set those patterns from the generated drainage. No chemical transport simulation is needed.
+
+| Clarity | Initial underwater sight distance in blocks |
+| --- | ---: |
+| Exceptional | 40–80 |
+| Clear | 20–40 |
+| Slightly cloudy | 10–20 |
+| Turbid | 4–10 |
+| Opaque | 1–4 |
+
+**What stays with the place.** Fresh, brackish, marine and hypersaline conditions, mineral content and local heat guide habitats, deposits and freezing. Springs can leave travertine and iron stains. A salt lake can leave a crust. The dwarf collects these solids and drinks ordinary water, including the sea. A vessel gains no new identity from the colour of the pool. There is no purification or disease mechanic.
+
+Reserve rare distinct liquids for genuinely different compositions with a distinct use. Defer brine and acidic water. In the [Mirror Marsh](../../game-design/wetlands.md), a delayed reflection belongs to the marsh. Likewise, the fog of [Remembered Rivers](../../game-design/riverlands.md) and the suspended spray of [Moon Tides](../../game-design/coasts.md) are proposed local phenomena. None yields a portable magical liquid.
+
+## Step 8 · Flooded ground and dry country
 
 **Agreed boundary.** Flooded wetlands and drought landscapes such as deserts are mostly static features of the generated world. Weather never starts a flood or a drought. A squall can leave a puddle in a dry wash and a cold night can freeze a marsh. Neither changes the extent of the habitat. Earlier floods and droughts can leave silt, high shores and abandoned channels in the geological record.
 
-The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. Review deliberate dams, diversions and excavations separately in step 8. Ordinary local flow still applies where a dwarf opens a path to water.
+**Closed.** The [weather rules](../../game-design/mechanics/changing-world.md#a-what-weather-writes) exclude flooding and refill from rain. This chapter adds no dynamic dams, diversions, reservoir simulation or recalculation of catchments after edits. Existing local flow still applies when a dwarf opens or blocks a path to water. A fallen tree can change a river during world creation.
+
+## The ford and the buried tree
+
+[**Open plate III.8 · Old course, new bend and walk today**](plates/ford-and-buried-tree.html)
+
+*Step 9 · Proposed reconstruction.* Return to the [western ford](#two-sides-of-a-divide). Stand on the gravel facing the shelter. Before you reach it there is a second bed of rounded stones. No stream runs there. Look east along it and the stones end at a wall of reeds.
+
+### How the water moved
+
+Read this valley against the [six geological ages](geology.md#six-ages-of-the-world). Its history is one possibility.
+
+| Age | Water and land | What survives |
+| --- | --- | --- |
+| I · Formation | A low basin forms between ridges. | Bedrock beneath the valley |
+| II · The First World | A great tree falls across wet ground. | The buried base of the trunk |
+| III · Fragmentation | Sediment covers the wood. Mineral-rich water helps turn it to stone. | A resistant length of trunk beneath softer beds |
+| IV · The Second World | Uplift changes the divide. A younger westbound stream passes above the buried trunk. | Gravel from the old course |
+| V · The Third World | The stream cuts into the soft beds. The harder trunk resists cutting. A pond spreads upstream until water finds a lower way around its northern end. | A spillway and an abandoned reach downstream |
+| VI · The Present | Silt fills much of the pond. Reeds take root. The new bend reaches a gravel shoal before rejoining the lower river. | A marsh, a ford and a small window into the trunk |
+
+Use **Trace the buried trunk** to check the reconstruction. This overlay is for the atlas. The changing views compare geological history and the present, with no replay of these events during play.
+
+### Two walks and a refuge
+
+The short walk crosses the shoal and the dry channel. The long walk climbs to the limestone between the sink and the spring, crosses above the brook and returns by the upper bank. Both end at the same dry rock shelter. In fog a dwarf might lose sight of the shelter but still follow the line of gravel. The routes should work without exposing or mining the tree.
+
+Compare [the lake crossing](#where-the-ice-ended), where a cold spell can add a temporary shortcut, and [the eastern basin](#the-island-on-dry-land), where a strandline leads away from a spring through dry country. In each place distinguish a shelter, drinking water and a way back. They can be far apart.
+
+### What ecology inherits
+
+Give the marsh a reason to be wet, the abandoned bed a reason to drain and the shaded bank a reason to stay cool. Pass along the enduring supply, surface water and groundwater, sediment, salinity, warmth, shelter and connections to neighbouring habitats. Leave the actual communities to ecology. Most old finds remain buried. A similar bend might owe its existence to a rock ledge alone.
+
+[The preservation study](preservation.md) leaves anatomy, survival rules and the distribution of remains for Chapter VI. At this stage a remnant can affect water only through a physical feature that survived until the relevant age. A fully buried plate might redirect a spring if it interrupts a water-bearing bed. A fragment sealed beneath unrelated rock can leave no sign at the surface.
+
+**Evidence still needed.** The map is an invented study. Field acceptance needs a generated site with a traceable obstruction and course, upstream and downstream ground observations and a return journey in both directions. Compare the result against the same drainage without the obstruction to identify what it changed. No existing field photograph demonstrates that whole sequence.
 
 ## What the game provides
 

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.8 · The ford and the buried tree — The Atlas of Wyram</title>
+<style>
+body{margin:0;color:var(--foreground,#253e40);font:14px/1.45 var(--font-sans,system-ui)}
+main{max-width:1050px;margin:auto}
+header,nav,footer,label{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+header{margin-bottom:9px}
+footer{margin-top:8px;font-size:13px}
+small{letter-spacing:1.2px;font-size:11px;text-transform:uppercase;color:var(--muted-foreground,#53655f)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 9px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+input{accent-color:#167481;margin:0;width:16px;height:16px}
+label{cursor:pointer}
+figure{position:relative;margin:0;overflow:hidden;border-radius:var(--radius,7px)}
+canvas{width:100%;display:block}
+svg{position:absolute;inset:0;width:100%}
+text{font:600 21px system-ui;fill:#283730;stroke:#fff1cf;paint-order:stroke;stroke-width:5px;stroke-linejoin:round}
+.water{font:italic 23px Georgia,serif;fill:#fffae5;stroke:#175260;stroke-width:4px}
+.early,.cut,.walk,.reveal,[data-view=early] .late{display:none}
+[data-view=early] .early,[data-view=cut] .cut,[data-view=walk] .walk,main.uncover .reveal{display:inline}
+p{margin:8px 0 0;min-height:3em}
+@media(max-width:510px){text{font-size:24px}button{padding:5px 7px}}
+</style>
+<main data-view="walk">
+<header><small>III.8　·　Western valley</small>
+<nav aria-label="Read the valley">
+<button data-mode="early">Old course</button>
+<button data-mode="cut">New bend</button>
+<button data-mode="walk" aria-pressed="true">Walk today</button>
+</nav></header>
+<figure>
+<canvas width="1500" height="840" role="img" aria-label="Concept map of a river flowing west from a limestone spring, past a buried tree and on towards the coast."></canvas>
+<svg viewBox="0 0 1000 560" aria-hidden="true">
+<defs>
+<path id="ford" d="M293 93L257 124L253 164L227 198L234 251Q259 279 243 315L224 351L252 382L271 429L253 469"/>
+<path id="ridge" d="M293 93L344 75L431 92L522 82L569 105L669 116L715 151L796 173L822 200L817 272L787 309L771 363L722 395L681 406L643 445L570 460L491 435L403 451L350 441L253 469"/>
+<path id="timber" d="M441 424L467 359L472 292L506 192L531 208L501 294L487 363L476 428L464 404Z"/>
+</defs>
+<text x="24" y="345">← Ocean</text>
+<text x="739" y="208" text-anchor="middle">Spring</text>
+<text x="897" y="184" text-anchor="middle">Sink</text>
+<text class="early" x="330" y="277" text-anchor="middle">Original channel</text>
+<g class="late">
+<text x="423" y="138" text-anchor="middle">Spillway</text>
+<text x="355" y="366" text-anchor="middle">Old bed</text>
+<text x="621" y="288" text-anchor="middle" class="water cut">Pond</text>
+<text x="636" y="318" text-anchor="middle" class="walk">Reed marsh</text>
+</g>
+<g class="reveal">
+<use href="#timber" fill="#e79942" fill-opacity=".7" stroke="#542f24" stroke-dasharray="7 4" stroke-width="3"/>
+<path d="M459 408Q483 363 486 296L516 208" stroke="#76411f" stroke-width="3" fill="none"/>
+<text x="555" y="393" text-anchor="middle">Stone trunk</text>
+</g>
+<g class="walk" stroke-linecap="round" stroke-linejoin="round">
+<g fill="none">
+<use href="#ridge" stroke="#ffeac1" stroke-width="7"/>
+<use href="#ridge" stroke="#903a21" stroke-width="4" stroke-dasharray="8 7"/>
+<use href="#ford" stroke="#fff4d3" stroke-width="8"/>
+<use href="#ford" stroke="#943317" stroke-width="4"/>
+</g>
+<circle cx="293" cy="93" r="8" fill="#88301d" stroke="#fff3d8" stroke-width="3"/>
+<circle cx="253" cy="469" r="8" fill="#88301d" stroke="#fff3d8" stroke-width="3"/>
+<text x="290" y="67" text-anchor="middle">Camp</text>
+<text x="190" y="233" text-anchor="end">Ford</text>
+<text x="245" y="506" text-anchor="middle">Rock shelter</text>
+<text x="808" y="125" text-anchor="middle">High path</text>
+</g>
+<text x="971" y="531" text-anchor="end" style="font-size:15px;letter-spacing:2px">CONCEPT　·　NOT TO SCALE</text>
+<path d="M944 78L954 38L964 78L954 71Z" fill="#2f4033"/><text x="954" y="31" text-anchor="middle">N</text>
+</svg>
+</figure>
+<footer><label><input type="checkbox">Trace the buried trunk</label><span id="key">Short ford route · Dashed high path</span></footer>
+<p aria-live="polite"></p>
+</main>
+<script>
+const canvas=document.querySelector("canvas"),ctx=canvas.getContext("2d");
+const W=canvas.width,H=canvas.height,land=new Float32Array(W*H);
+const sq=x=>x*x, gaussian=x=>Math.exp(-x*x), unit=x=>Math.max(0,Math.min(x,1));
+function noise(x,y){
+  const ix=Math.floor(x),iy=Math.floor(y);
+  function hash(a,b){let k=Math.imul(a,374761393)+Math.imul(b,668265263);k=Math.imul(k^k>>>13,1274126177);return ((k^k>>>16)>>>0)/4294967296-.5}
+  const smooth=a=>a*a*(3-2*a),u=smooth(x-ix),v=smooth(y-iy);
+  return (hash(ix,iy)*(1-u)+hash(ix+1,iy)*u)*(1-v)+(hash(ix,iy+1)*(1-u)+hash(ix+1,iy+1)*u)*v
+}
+function terrain(x,y){
+  const n=.5*noise(x/111,y/111)+.23*noise(x/44,y/44)+.12*noise(x/20,y/20)+.06*noise(x/8,y/8)+.025*noise(x/4,y/4)
+  const old=306+40*Math.sin(x/157)-x*.074
+  const slope=unit((Math.abs(y-old)-42)/205)
+  const ridge=gaussian((x-834+Math.sin(y/42)*16)/58)
+  const low=gaussian((y-213)/124)*gaussian((x-389)/194)
+  return .08+.09*x/1000+(.56*slope+.39*ridge+.16)*(.87+n*1.8)-.16*low
+}
+for(let j=0;j<H;j++)for(let i=0;i<W;i++)land[j*W+i]=terrain(i/1.5,j/1.5)
+const colors=[[187,198,134],[188,189,119],[157,174,105],[127,155,96],[104,137,97],[144,150,113],[179,149,109],[149,125,105],[199,186,161],[246,235,209]]
+const relief=ctx.createImageData(W,H)
+for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  const k=j*W+i,h=land[k],dx=(land[k+1]??h)-(land[k-1]??h),dy=(land[k+W]??h)-(land[k-W]??h)
+  const t=unit(h)*8.999,n=Math.floor(t)
+  let light=1+Math.max(-.34,Math.min(.29,14*(dx+dy)))+noise(i,j)*.07
+  if(Math.abs(h*12-Math.round(h*12))<.022+Math.min(.14,Math.hypot(dx,dy)*4))light*=.85
+  for(let c=0;c<3;c++)relief.data[4*k+c]=((1-t+n)*colors[n][c]+(t-n)*colors[n+1][c])*light
+  relief.data[4*k+3]=255
+}
+function paint(mode){
+  ctx.putImageData(relief,0,0);ctx.save();ctx.scale(1.5,1.5)
+  ctx.lineCap='round';ctx.lineJoin='round'
+  let seed=32
+  const rand=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296
+  function stroke(d,w,color){ctx.lineWidth=w;ctx.strokeStyle=color;ctx.stroke(new Path2D(d))}
+  function patch(x,y,a,b,angle,color){
+    ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(x,y,a,b,angle,0,Math.PI*2);ctx.fill()
+  }
+  for(let i=0;i<6100;i++){
+    let x=rand()*1000,y=rand()*560,r=2+rand()*3
+    let h=land[Math.floor(y*1.5)*W+Math.floor(x*1.5)]
+    if(h<.27||h>.59||noise(x/63,y/42)<.10)continue
+    patch(x+1,y+2,r,r,.3,'#263b3566')
+    patch(x,y,r,r,.3,'#395f4c')
+    patch(x-1,y-1,r*.85,r*.76,.5,rand()<.5?'#648557':'#7c934f')
+  }
+  const river=ctx.createLinearGradient(110,0,770,0)
+  for(const [p,c] of [[0,'#226e83'],[.42,'#2a878e'],[.68,'#628979'],[.88,'#44978d'],[1,'#2e9ba8']])river.addColorStop(p,c)
+  const stream=(p,w)=>{stroke(p,w+5,'#325952');stroke(p,w+2,'#9cd8cb');stroke(p,w,river)}
+  const old='M153 301C247 290 244 354 328 326S418 337 489 292Q563 246 650 268'
+  const out='M153 301C101 313 107 260 54 275Q26 287 -14 270'
+  const spillway='M153 301C207 291 198 225 248 214S332 254 391 200S472 151 510 170'
+  const bend=spillway+'Q555 195 554 239T650 268'
+  const pond=new Path2D('M500 299Q530 245 536 210Q572 185 599 203T658 222Q708 213 701 254T675 289Q653 331 631 324Q610 352 560 341T500 299Z')
+  const uphill='M650 268C693 284 695 225 757 239'
+  stroke('M770 236Q804 227 823 234T878 210',4,'#293f4a55')
+  for(let i=1;i<12;i++)patch(769+i*9,235-21*sq(i/11)+Math.sin(i/3)*6,2.6,2.6,0,'#1d5763')
+  stream('M878 210Q893 159 939 170T1008 95',9)
+  stroke(old,36,'#92805790');stroke(old,29,'#ddc594')
+  for(let i=0;i<210;i++){
+    const x=228+rand()*238,y=327+Math.sin(x/33)*8+rand()*18-9
+    patch(x,y,rand()*4+1,rand()*2+1,rand(),rand()<.5?'#958259':'#e6d5ab')
+  }
+  if(mode==='early')stream(old,17)
+  else{
+    stroke(bend,36,'#b39665');stroke(bend,32,'#ecd39e')
+    for(let i=0;i<750;i++){
+      const a=rand()*Math.PI*2,r=Math.sqrt(rand()),x=608+120*Math.cos(a)*r,y=277+94*Math.sin(a)*r
+      if(x<496+(300-y)*.27)continue
+      patch(x,y,4+rand()*7,2+rand()*5,-.38,['#7e9756','#657f4e','#a2ac53','#c4bd68'][i%4])
+    }
+    ctx.fillStyle=mode==='cut'?'#569a94':'#799667'
+    ctx.fill(pond)
+    stroke(pond,3,'#566d4f66')
+    if(mode==='walk'){
+      for(let i=0;i<1000;i++){
+        let x=507+rand()*196,y=200+rand()*153
+        if(!ctx.isPointInPath(pond,x*1.5,y*1.5))continue
+        patch(x,y,4+rand()*5,2+rand()*3,-.25,['#90a252','#708948','#b5b561','#547456'][i%4])
+      }
+      for(let i=0;i<6;i++)patch(533+rand()*122,220+rand()*88,10+rand()*11,5+rand()*4,-.68,'#428587')
+    }
+    stroke('M476 322L492 282L508 241',13,'#82634b99')
+    stroke('M491 284L503 248',9,'#633717')
+    stroke('M491 284L503 248',4,'#efbe71')
+    stream(mode==='cut'?spillway+'Q542 183 551 210':bend,16)
+    for(let i=0;i<45;i++)patch(211+rand()*48,225+rand()*12,1+rand()*3,1+rand()*1.6,.2,'#e6d6b0')
+  }
+  stream(out,18)
+  stream(mode==='cut'?'M681 260Q701 231 757 239':uphill,13)
+  for(const [x,y,c] of [[757,239,'#aff6e5'],[878,210,'#163c49']]){
+    patch(x,y,10,10,0,'#fff8da');patch(x,y,8,8,0,'#1d5b68');patch(x,y,5,5,0,c)
+  }
+  ctx.restore()
+}
+const notes={
+  early:'A younger river flows west through sediment burying a First World tree. Its channel still runs above the stone trunk.',
+  cut:'The river cuts down to the trunk. Water ponds on the upstream side, spills around the north end and rejoins the river below the old bend.',
+  walk:'Silt has filled most of the pond. Cross the gravel ford or take the high path above the underground reach. Both routes lead to the rock shelter.'
+}
+function show(mode){
+  document.querySelector('main').dataset.view=mode
+  document.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode))
+  document.querySelector('#key').textContent=mode==='walk'?'Solid line · Ford　 Dashed · High path':'Earlier landscape · Flow to the west'
+  paint(mode)
+  document.querySelector('p').textContent=notes[mode]
+}
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>show(b.dataset.mode))
+document.querySelector('input').onchange=e=>document.querySelector('main').classList.toggle('uncover',e.target.checked)
+show('walk')
+</script>
+</html>
