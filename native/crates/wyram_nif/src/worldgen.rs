@@ -454,6 +454,40 @@ fn sample_world(
 fn air_at(g: ResourceArc<Generation>, (x, y, z): (i64, i64, i64)) -> Vec<f64> {
     g.0.air([x, y, z].map(|v| v.clamp(-1_000_000, 1_000_000) as i32))
 }
+
+#[derive(NifMap)]
+struct Age {
+    basin: u64,
+    origin: (i32, i32),
+    elevation: i16,
+    eastward: bool,
+    temperature: f64,
+    moisture: f64,
+    ice: bool,
+    island: bool,
+}
+
+#[rustler::nif(schedule = "DirtyCpu")]
+fn climate_history(g: ResourceArc<Generation>, x: i32, z: i32) -> Vec<Age> {
+    g.0.climate_history(
+        x.clamp(-1_000_000, 1_000_000),
+        z.clamp(-1_000_000, 1_000_000),
+    )
+    .into_iter()
+    .map(
+        |(basin, x, z, elevation, wind, heat, wet, ice, island)| Age {
+            basin,
+            origin: (x, z),
+            elevation,
+            eastward: wind > 0,
+            temperature: f64::from(heat) / 10.,
+            moisture: f64::from(wet) / 1000.,
+            ice,
+            island,
+        },
+    )
+    .collect()
+}
 #[rustler::nif(schedule = "DirtyCpu")]
 fn structure_anchors(
     g: ResourceArc<Generation>,

@@ -41,6 +41,7 @@ defmodule Wyram.Engine.Native do
   def compile_generator(_seed, _settings), do: :erlang.nif_error(:nif_not_loaded)
   def generate_world_chunks(_resource, _keys), do: :erlang.nif_error(:nif_not_loaded)
   def sample_world(_resource, _positions), do: :erlang.nif_error(:nif_not_loaded)
+  def climate_history(_resource, _x, _z), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc "How much the weather and the air of each biome count at a place. The weights add up to 1."
   @spec air_at(reference(), {integer(), integer(), integer()}) :: [float()]

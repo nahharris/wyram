@@ -242,6 +242,82 @@ fn source_key(seed: u64, x: i32, z: i32, age: usize) -> u64 {
     basin(seed, x, z, age).key()
 }
 
+// Moisture in thousandths. Intervening relief can remove water but cannot
+// create it. Keep the residual separate from local fog and spring inputs.
+fn across_divide(supply: u16, ridge: i16, basin: i16) -> u16 {
+    let rise = (i32::from(ridge) - i32::from(basin)).clamp(0, 500) as u32;
+    (u32::from(supply) * (1000 - rise) / 1000) as u16
+}
+
+fn former_relief(seed: u64, x: i32, z: i32, age: usize) -> i16 {
+    let shelf = [0.5, 0.36, 0.56, 0.47, 0.48][age];
+    let crust = field(seed, x, z, 4900., 0x434f4153);
+    let folds = field(seed, x, z, 1070., 0x52414e47);
+    let uplift = [90., 240., 150., 470., 310.][age];
+    ((crust - shelf) * 670. + (folds - 0.5) * uplift) as i16
+}
+
+/// Basin identity and reconstructed source location, relief above the sea
+/// of the time, prevailing flow, temperature (tenths C), moisture and ice.
+pub type ClimateRecord = (u64, i32, i32, i16, i8, i16, u16, bool, bool);
+
+impl Generator {
+    /// Old climates depend only on their own plate reconstruction. Modern
+    /// biome edits cannot reach back into an earlier habitat.
+    pub fn climate_history(&self, x: i32, z: i32) -> [ClimateRecord; 6] {
+        let c = self.column(x, z);
+        std::array::from_fn(|age| {
+            let old = basin(self.seed, x, z, age.min(4));
+            let (u, v) = if age == 5 { (x, z) } else { (old.x, old.z) };
+            let wind = if ((v as f64 / 13000.) + (self.seed % 997) as f64 * 0.013).sin() >= 0. {
+                1
+            } else {
+                -1
+            };
+            let h = |dx| former_relief(self.seed, u - dx * wind, v, age);
+            let height = if age == 5 {
+                (c.height - self.settings.sea_level) as i16
+            } else {
+                h(0)
+            };
+            let wet = if age == 5 {
+                (c.climate[1] * 1000.) as u16
+            } else {
+                let feed = field(self.seed, u, v, 2800., 0x57455453) * 680.;
+                let sea = if h(1600) <= 0 { 310. } else { 70. };
+                across_divide((feed + sea) as u16, h(384).max(h(900)), height)
+            };
+            let warmth = if age == 5 {
+                c.climate[0]
+            } else {
+                field(self.seed, u, v, 5600., 0x48454154)
+            };
+            let t = ([175, 135, 110, 125, 40, 120][age] as f64 + (warmth - 0.5) * 340.
+                - f64::from(height.max(0)) * 0.64) as i16;
+            let island = if age == 5 {
+                c.island.is_some()
+            } else {
+                self.settings
+                    .islands
+                    .as_ref()
+                    .is_some_and(|s| s.at(self.seed, [u as f64, 0., v as f64]).is_some())
+                    && age >= (old.key() % 5) as usize
+            };
+            (
+                old.key(),
+                u,
+                v,
+                height,
+                wind as i8,
+                t,
+                wet,
+                t < 0 && wet > 300,
+                island,
+            )
+        })
+    }
+}
+
 // Reconstruct two reaches of an older drainage. Moving one grid cell
 // upstream must strictly increase the former height, including at a divide.
 fn upstream(seed: u64, x: i32, z: i32, wind: bool) -> [i32; 2] {
