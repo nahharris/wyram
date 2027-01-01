@@ -1687,6 +1687,12 @@ impl Game {
         }
         self.cancel_actions = false;
         match button {
+            MouseButton::Middle => {
+                if let Some([x, y, z]) = self.world.edit_target(self.position, self.direction(), 0)
+                {
+                    self.hud.pick_block(self.world.block(x, y, z));
+                }
+            }
             MouseButton::Left if !self.buttons.left => {
                 self.buttons.left = true;
                 self.presses.punch += 1;

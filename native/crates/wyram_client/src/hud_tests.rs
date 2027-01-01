@@ -1765,3 +1765,15 @@ fn the_gadget_bar_is_clear_of_the_map_in_the_smallest_window() {
         assert!(window.contains(keys[2].1));
     }
 }
+
+#[test]
+fn picking_a_collectible_remembers_its_name_and_ignores_unknown_blocks() {
+    let mut player = Player::new(Settings::default());
+    player.hud.hotbar.select(6);
+    player.hud.pick_block(3);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    player.hud.pick_block(65432);
+    assert_eq!(player.hud.hotbar.block(), Some(3));
+    let again = Player::new(player.hud.settings);
+    assert_eq!(again.hud.hotbar.slots[6], block(3));
+}

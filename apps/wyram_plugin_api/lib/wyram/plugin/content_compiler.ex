@@ -13,7 +13,7 @@ defmodule Wyram.Plugin.ContentCompiler do
   @schemas [Air, Body, Feature, Field, Carver, Caverns, Clouds, Cover, Grove, Hall, Islands] ++
              [Part, Realms, Rooms, Sealed, Structure, Terrain, Weather]
   # The settings of a grove that list blocks.
-  @block_lists [:fringe, :floor, :beds, :local]
+  @block_lists [:fringe, :floor, :beds, :local, :geology]
   @character_blocks [:food, :drink, :burn]
   @block_fields @character_blocks ++
                   [:surface, :soil, :rock, :water, :block, :accent, :root, :branch, :trail] ++

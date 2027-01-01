@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 590" width="1080" height="590" role="img" aria-labelledby="title desc">
+<title id="title">From the Green Ford to the Ocean</title>
+<desc id="desc">Two streams meet where the mountains open. A third, abandoned channel once crossed the floodplain at the modern cut bank. At the coast a separate basalt headland supplies black sand that travels south along the pale beach.</desc>
+<defs>
+ <pattern id="granite" width="37" height="29" patternUnits="userSpaceOnUse">
+  <rect width="37" height="29" fill="#d59f81"/><path d="M5 12l7 -3m9 10l4 3m2-19l4 1" stroke="#976856" stroke-width="2"/><path d="M9 22l6 2m5-15l4-2" stroke="#f4dbb6" stroke-width="3"/>
+ </pattern>
+ <pattern id="marsh" width="34" height="25" patternUnits="userSpaceOnUse">
+  <rect width="34" height="25" fill="#92b4a1"/><path d="M1 8h12m3 12h13M9 21l-3-7m3 7 3-8" stroke="#508472" stroke-width="2"/>
+ </pattern>
+ <pattern id="fir" width="35" height="30" patternUnits="userSpaceOnUse">
+  <path d="M4 19l5-10 5 10m4 9 6-13 6 13" fill="none" stroke="#688363" stroke-width="2"/>
+ </pattern>
+ <path id="river" d="M293 253C369 241 365 340 449 311S571 258 594 304S513 401 581 422 714 351 773 394 776 449 869 440"/>
+ <path id="coast" d="M861 0Q818 61 898 104T934 193C839 234 829 310 865 376L874 421 855 468Q815 509 844 590"/>
+ <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 7 3.5 0 7" fill="#36565b"/></marker>
+</defs>
+<rect width="1080" height="590" fill="#d6d6af"/>
+<path fill="#b2c39c" d="M0 0H810L691 93 571 111 496 171 366 184 273 209 100 423 50 484H0Z"/>
+<path fill="#9eb18a" d="M0 527L215 340 315 363 498 423 590 590H0Z"/>
+<path fill="url(#fir)" opacity=".7" d="M289 0H626L458 128 282 173 366 283 328 301 233 183ZM44 496L237 369 383 396 527 590H0Z"/>
+<path fill="url(#granite)" d="M0 0H370L299 52 253 65 194 119 147 117 113 140 40 114 0 125Z"/>
+<g fill="#f0d6bc" stroke="#976856" stroke-linejoin="round" stroke-width="2">
+ <path d="M8 82L59 24 79 47 108 11 157 74 120 57 87 74 58 55Z"/><path d="M153 91L212 25 236 46 269 14 218 83 204 63Z"/>
+</g>
+<path fill="#988871" d="M0 205L82 161 139 207 166 194 236 266 164 334 56 375 0 429Z"/>
+<g fill="none" stroke="#715c51" stroke-width="2">
+ <path d="M0 246L67 204 155 235 201 279 86 325 0 366M0 274L65 226 146 251 167 277 63 313 0 349M0 296L61 247 106 272 48 296 0 330"/>
+ <path stroke="#e9dfbc" stroke-width="9" d="M42 220L148 293 170 345"/><path stroke="#298666" stroke-width="5" d="M42 220L148 293 170 345"/>
+</g>
+<path fill="url(#marsh)" d="M623 295Q662 250 725 287T798 350L748 367 671 348 633 369Z"/>
+<path fill="#e2c99b" d="M360 0H527Q464 63 509 114T644 202L598 257 501 182 439 125 420 59Z"/>
+<path d="M0 0H1080V590H0Z" fill="none"/>
+<g fill="none" stroke-linecap="round">
+ <use href="#river" stroke="#e7c587" stroke-width="78"/>
+ <use href="#river" stroke="#f7deb0" stroke-width="43"/>
+ <path d="M396 0Q364 97 484 152T604 301" stroke="#f9e0aa" stroke-width="26"/>
+ <path d="M396 0Q364 97 484 152T604 301" stroke="#966043" stroke-dasharray="11 10" stroke-width="5"/>
+ <path d="M123 64C127 184 315 91 293 253M0 311Q59 295 99 305T200 269 293 253" stroke="#f6deb4" stroke-width="26"/>
+ <path d="M123 64C127 184 315 91 293 253M0 311Q59 295 99 305T200 269 293 253" stroke="#3d869c" stroke-width="10"/>
+ <use href="#river" stroke="#3d869c" stroke-width="16"/>
+ <path d="M427 318L460 307M532 276L563 280M632 422L669 407" stroke="#d2edf0" stroke-width="3"/>
+</g>
+<path fill="#a6d3d1" d="M861 0Q818 61 898 104T934 193C839 234 829 310 865 376L874 421 855 468Q815 509 844 590H1080V0Z"/>
+<path fill="none" stroke="#81b7bd" stroke-width="2" d="M940 0Q884 37 975 101T985 238Q867 305 940 389T904 590M1000 0Q945 33 1034 104T1020 256Q932 325 986 402T967 590"/>
+<use href="#coast" stroke="#fff1bc" stroke-width="19" fill="none"/>
+<path fill="#5a5d58" d="M746 63L849 49 904 97 947 105 966 158 944 196 891 211 819 159 768 148Z"/>
+<path fill="#80817a" d="M823 121L865 83 925 131 887 119 846 141Z"/>
+<path fill="none" d="M943 192Q842 232 853 326" stroke="#434543" stroke-width="11" stroke-dasharray="16 3"/>
+<path d="M951 221Q866 275 909 368" stroke="#36565b" stroke-width="3.5" fill="none" marker-end="url(#arrow)"/>
+<path fill="none" d="M866 440L898 436M823 432Q856 422 877 382M841 439L866 474" stroke="#3d869c" stroke-width="10"/>
+<g font-family="Georgia,serif" font-size="25" fill="#2d342b" stroke="#f4ecd2" stroke-width="5" stroke-linejoin="round" paint-order="stroke">
+ <text x="30" y="106">Rose granite</text><text x="40" y="392">Green Ford</text>
+ <text x="324" y="224">The fork</text><text x="474" y="83">Buried channel</text>
+ <text x="407" y="364">Two Riverbeds</text><text x="662" y="320">Peat hollow</text>
+ <text x="713" y="38">Basalt headland</text><text x="786" y="511">Pale beach</text>
+ <text x="678" y="234">Black sand</text>
+</g>
+<g fill="none" stroke="#554536" stroke-width="2">
+ <path d="M124 365L144 300M333 230L293 253M462 92L412 95M558 339L600 301M804 227L867 245M841 483L855 454"/>
+</g>
+<g fill="#fff7d9" stroke="#443429" stroke-width="4">
+ <circle cx="144" cy="300" r="8"/><circle cx="293" cy="253" r="8"/><circle cx="600" cy="301" r="8"/>
+</g>
+<text x="973" y="397" text-anchor="middle" font-family="Georgia,serif" font-style="italic" font-size="26" fill="#245960">Ocean</text>
+<rect x="0" y="536" width="1080" height="54" fill="#f7f2e4"/>
+<g font-family="sans-serif" font-size="19" fill="#453a2c"><text x="24" y="570" font-weight="bold">From the ford to the Ocean</text>
+<path stroke="#3d869c" stroke-width="8" d="M321 563h38"/><text x="370" y="570">River today</text>
+<path stroke="#966043" stroke-width="5" stroke-dasharray="8 5" d="M512 563h44"/><text x="568" y="570">Former river</text>
+<path stroke="#36565b" stroke-width="3" d="M724 563h36" marker-end="url(#arrow)"/><text x="776" y="570">Drift</text>
+<text x="1056" y="570" text-anchor="end">Sketch · not to scale</text></g>
+</svg>

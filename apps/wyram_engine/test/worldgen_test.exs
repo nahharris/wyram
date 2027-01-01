@@ -39,6 +39,12 @@ defmodule Wyram.Engine.WorldGenTest do
     described = WorldGenerator.describe(config, nil, blocks)
     assert described == WorldGenerator.describe(%{config | seed: 7}, nil, blocks)
     refute described == WorldGenerator.describe(%{config | relief: 80}, nil, blocks)
+    assert described.settings.rift_spread == 0
+    earlier = update_in(described.settings, &Map.delete(&1, :rift_spread))
+    assert {:ok, old} = WorldGenerator.open(earlier, 2026)
+    assert {:ok, current} = WorldGenerator.open(described, 2026)
+    keys = [{-2, 1, 4}, {0, 0, 0}]
+    assert WorldGenerator.chunks(old, keys) == WorldGenerator.chunks(current, keys)
     assert {:error, _} = WorldGenerator.open(%{described | algorithm: "unknown"}, 1)
   end
 

@@ -103,6 +103,9 @@ impl Generator {
             return None;
         }
         let lowest = self.carver(p, top)?.open_down_to(p[1]);
+        if !self.sheltered(p, column) {
+            return None;
+        }
         // The floor of an opening stops carvers, and so does the rock around a sealed cavern.
         let floors = column.openings.iter().map(|[low, _]| *low);
         let floors = floors.chain(column.sealed.iter().map(|[_, high]| *high + 1));
@@ -124,7 +127,7 @@ impl Generator {
     }
 
     fn protected_height(&self, column: &Column) -> i32 {
-        if self.settings.biomes[column.land].bands.is_empty() {
+        if self.layers(column).bands.is_empty() {
             self.bounds().0 - 1
         } else {
             column.height
@@ -151,6 +154,9 @@ impl Generator {
         blocks.restart(self.bounds().0);
         self.layers(column)
             .runs([ground, island], |top, id| blocks.push(top, id));
+        if let Some(([low, high], water)) = column.tidal_water(self) {
+            blocks.change(low, high, |_, _| water);
+        }
         let near = self.cover_depth().max(i32::from(self.has_trails()));
         if near > 0 && column.underworld.is_some_and(|(roof, _)| ground < roof) {
             // One can see the floor of the underworld from the sky, with the trail in it.

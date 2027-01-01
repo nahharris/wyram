@@ -20,7 +20,25 @@ A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 fr
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
 
-The tectonics and erosion inputs currently shape noise-based geology. They are not a simulated plate history or a hydraulic erosion solver. Later regional solvers can supply fields to this same pipeline without putting world state in the renderer.
+Continuous fields supply the initial relief. New Wyram worlds reconstruct regional movement, old drainage and local spreading before play. See [the measured crossings](atlas/surface/crossings.md) and [the geology plan](superpowers/plans/2026-12-31-surface-geology.md#regional-geology).
+
+### Crust and continental margins
+
+`geology` takes either an empty list (including older saved settings) or the 145 block references in [Wyram’s palette order](../plugins/wyram/lib/world_gen.ex). The offsets are 0 for 88 rock varieties, 88 for deposits, 94 for ores, 102 for minerals, 119 for soils, 127 for transported material and 133 for altered stone. The plugin owns their names, art and use. The native and web readers share the same layers. Explicit authored bands take priority.
+
+Each 20,000-block square reconstructs the two sides of a margin. Their accumulated motion affects relief, shortening, shear and the original coordinates of older rock. The starting district retains its archipelago. A shelf fades to deep water before the edge. The largest possible diameter of the dry envelope is 19,700 blocks. A dry component spanning at least 8,000 blocks counts as a continent in the field survey. Smaller components are islands.
+
+Trace material up to two 480-block reaches against the former gradient or upwind. Source coordinates survive in the deterministic reconstruction. A gravel bar can carry another district’s stone. Sorting, weathering and depth select the ground below vegetation. Mineral bodies end within their source cells. Local cavities can open into larger rooms, existing chasms and the sea. These processes reconstruct the past on demand. They do not advance when a player returns.
+
+### Rift valleys
+
+The Surface atlas opts into `rift_spread: 96` on new worlds. The public setting takes an integer from 0 to 96 blocks. The default and missing saved values are zero. Only a complete twenty-profile map uses the setting. Older saves retain their ground. The native and web readers use the same generation code.
+
+For each 2,048-block square, the seed chooses an axis, a sinuous trace and a finite length. Reconstruct both edges from their original join through six ages. Three episodes divide the spreading budget between the banks and lower the positive side. Ground drops with the width of the opening. Relief fades toward the ends, the hinterland and sea level. Directions are local to the trace. Its center stays within 352 blocks of the middle of the square, and the affected width reaches less than 224 blocks farther on either side. The length extends at most 895 blocks each way. Each query can therefore recover the complete local history even when an edge moved across a region boundary.
+
+Above the deep roof, a five-block limestone bed predates the movement. The four-block sandstone bed nine blocks above its original base arrived during the last stages of spreading or after them. Each records only motion since its deposition. Local terrain and soil can truncate or hide either bed. Explicit biome bands take precedence. The atlas supplies limestone and sandstone from its shared bed palette. The same ordered bed reader supplies blocks, chunks and distant columns.
+
+See [the measured walk](atlas/surface/rift.md). This first model has separate local boundaries. It neither simulates global collisions nor changes terrain with the passage of play.
 
 ## Realms
 
@@ -29,7 +47,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | Realm | Heights in Wyram | What it is |
 | --- | --- | --- |
 | `:skies` | 548 to 1,000 | floating islands |
-| `:surface` | -4 to 532 | land, inland pools and river beds |
+| `:surface` | -4 to 650 | land, inland pools and river beds |
 | `:ocean` | -300 to 0 | the sea and its floor |
 | `:underworld` | -1,000 to -100 | rock with caves, below everything, also below the ocean |
 
@@ -42,7 +60,7 @@ A world has four realms above each other. Each one picks its biomes on its own, 
 | `underworld` | `{-1000, -100}` | its lowest and highest place |
 | `skies` | `{500, 1000}` | islands lie between these heights, see [islands](#islands) |
 
-Wyram sets `highest_land` to 532 and `skies` to `{548, 1000}`. The lowest island band starts 16 blocks above the highest possible summit.
+Wyram sets `highest_land` to 650 and `skies` to `{548, 1000}`. Exceptional summits can meet low islands. Where they overlap, ground buries the lower part of the island.
 - The underworld stays at least 96 blocks below the ground before biomes move it, so it begins deeper below the ocean. Its roof is uneven by up to 16 blocks. Its rock goes on to the bottom of the world.
 - The coast lies in the same place whatever the biomes are. An `elevation_offset` fades out toward the shore, so land never sinks into the sea and no sea floor rises out of it.
 - Heights may lie beyond the world. A world that ends above -100 has no underworld. Islands must fit into the world, so one that ends lower must not list biomes of the skies.
@@ -83,8 +101,8 @@ Wyram has these biomes:
 Start a new world with seed 2026. The first seven stops visit all four realms near the start. The rest take you farther afield to see every Surface family. Follow the coordinates in the corner of the screen. V switches flying on and off.
 
 1. **Needlewoods**, `288 58 1440`. Look for flag pine and black spruce near the fireweed. Fallen needles cover patches of the forest floor.
-2. **Spruce stand**, `800 36 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
-3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
+2. **Spruce stand**, `710 15 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
+3. **Chasm**, `894 41 712`. Follow the [650-step winding ramp](atlas/surface/crossings.md) to `855 -196 667` and back.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
@@ -99,11 +117,11 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 15. **Icefields**, `-5344 122 5792`. Look for air pockets and dark streaks in the ice beside the moraine.
 16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
 17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
-18. **Red Desert**, `-3168 69 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
-19. **Salt Basins**, `-4064 11 -12768`. Look for smoke tamarisk on the old lake margin. For a broad salt pan, try `800 2 32032`.
-20. **Firelands**, `800 41 7328`. Climb from black sand to the red cinder beds.
+18. **Red Desert**, `-3168 68 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
+19. **Salt Basins**, `5392 24 19700`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
+20. **Firelands**, `800 27 7328`. Climb from black sand to the red cinder beds.
 21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
-22. **Cloud Forests**, `1184 194 2848`. Find orchid mats under the crooked canopy.
+22. **Cloud Forests**, `1184 163 2848`. Find orchid mats under the crooked canopy.
 23. **Chalice Fields**, `4768 121 -5216`. Look over the rim of a red cup and down into the bowl.
 24. **Glass Reefs**, `-96 42 -6880`. Walk between the green sails. Look for chips around their bases.
 25. **Winter Gardens**, `-1120 84 -96`. Look for pink flowers and moss near the foot of a roof of ice.
@@ -112,11 +130,11 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 Look for these remains in the same world. The strays call for diving or a trip underground.
 
 - **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones. Look for more bright bone at the riverbank at `854 3 1666`.
-- **Second generation**, `1238 38 -600`. Follow the exposed bone down toward the slope.
-- **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
+- **Second generation**, `701 59 2113`. Follow the exposed bone down toward the slope.
+- **First generation**, `-1027 14 -3126`. Look for weathered bone in the cut.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
 - **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
-- **Stone trunk**, `2162 54 7354`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
+- **Stone trunk**, `-3105 40 -3362`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
 - **Hollow giant**, `1771 58 -397`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.

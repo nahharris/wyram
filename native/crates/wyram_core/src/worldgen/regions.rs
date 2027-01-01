@@ -27,6 +27,8 @@ const COUNT: usize = 20;
 pub(super) struct Region {
     pub land: usize,
     pub height: i32,
+    pub exposed: bool,
+    pub beds: Option<super::rifts::Beds>,
     pub water: f64,
     pub rim: bool,
     pub border: Border,
@@ -240,7 +242,13 @@ impl Generator {
         })
     }
 
-    pub(super) fn region(&self, climate: [f64; 6], p: [f64; 3], shaped: f64) -> Option<Region> {
+    pub(super) fn region(
+        &self,
+        climate: [f64; 6],
+        p: [f64; 3],
+        shaped: f64,
+        detail: f64,
+    ) -> Option<Region> {
         let map = self.region_map(climate, p, shaped)?;
         let (first, second) = order(&map.scores);
         let land = map.ids[first];
@@ -291,8 +299,16 @@ impl Generator {
             ICEFIELDS => shaped + 36. * pocket(180., 0x464c_4f45) + 10. * pocket(33., 0x5249_4654),
             RED_DESERT => {
                 let mesa = pocket(245., 0x4d45_5341);
-                let ledge = (shaped / 7.).floor() * 7. - shaped;
-                shaped + 47. * smooth((mesa - 0.46) / 0.18) + ledge * 0.73
+                let rise = 47. * smooth((mesa - 0.46) / 0.18);
+                if self.settings.geology.is_empty() {
+                    shaped + rise + ((shaped / 7.).floor() * 7. - shaped) * 0.73
+                } else {
+                    // Terrace the broad drainage surface. A continuous ramp
+                    // avoids a sudden five-block jump at each ledge.
+                    let base = shaped - detail * smooth(shaped / 22.);
+                    let phase = base.rem_euclid(12.) / 12.;
+                    base + 3. * (smooth((phase - 0.16) / 0.68) - phase) + rise
+                }
             }
             SALT_BASINS => {
                 let pan = pocket(270., 0x5341_4c54);
@@ -316,7 +332,30 @@ impl Generator {
         let rise = if first >= TUNDRA { 480. } else { 8. };
         let height = (shaped + (target - shaped).clamp(-60., rise) * strength * smooth(shaped / 5.))
             .floor() as i32;
-        let limit = if first >= TUNDRA {
+        // On the outer continents, let the old regional relief control
+        // erosion. Ice cuts wide floors, running water cuts narrow notches,
+        // wind piles transverse ridges and waves lower coastal benches.
+        let height = if !self.settings.geology.is_empty() && p[0].abs().max(p[2].abs()) > 10_000. {
+            let scour = (1. - (channel / 0.13).abs()).max(0.);
+            let trough = smooth(scour * 1.7);
+            let change = match first {
+                ICEFIELDS | TUNDRA => -trough * (shaped * 0.63).min(184.),
+                HIGH_RANGES | CLOUD_FORESTS => -trough * shaped.min(280.) * 0.39,
+                RIVER => -scour.powi(3) * shaped.min(140.),
+                THORNLANDS | RED_DESERT => {
+                    let wind =
+                        (p[0] + 0.43 * p[2] + pocket(185., 0x44554e45) * 70.).rem_euclid(104.);
+                    (wind / 78.).min((104. - wind) / 26.) * 18.
+                }
+                GRASS | FEN if shaped < 105. => (46. - shaped) * 0.54,
+                COASTS => -2.5 * smooth(water),
+                _ => 0.,
+            };
+            height + (change * strength * smooth(shaped / 12.)).round() as i32
+        } else {
+            height
+        };
+        let limit = if first >= TUNDRA && self.settings.geology.is_empty() {
             self.settings
                 .realms
                 .highest_land
@@ -325,9 +364,30 @@ impl Generator {
             self.settings.realms.highest_land
         };
         let height = height.clamp(-4, limit);
+        let rift = if map.ids[COASTS] != usize::MAX {
+            super::rifts::section(
+                self.seed,
+                self.settings.rift_spread,
+                p[0] as i32,
+                p[2] as i32,
+                height,
+            )
+        } else {
+            None
+        };
         Some(Region {
             land,
-            height,
+            height: rift.as_ref().map_or(height, |r| r.height),
+            beds: rift.as_ref().map(|r| r.beds),
+            exposed: rift.is_some_and(|r| {
+                if self.settings.geology.is_empty() || !r.exposed {
+                    return r.exposed;
+                }
+                // Cover builds up at the foot and lip. Heavy deposits can
+                // bury even the centre of the scarp in some stretches.
+                let cover = pocket(47., 0x5343_4152);
+                r.scour > smooth((cover - 0.23) / 0.46)
+            }),
             water,
             rim,
             border: Border::new(&map, first, second),

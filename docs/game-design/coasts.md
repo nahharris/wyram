@@ -45,10 +45,13 @@ White streaks on the sea show a squall before it lands. Spray darkens the outer 
 | Find | Affordable form | Contact | Bring home |
 | --- | --- | --- | --- |
 | Shell sand | Full blocks with pale flecks | Firm | Speckled finishes or lime |
+| Beach litter | A low patch of shells, pebbles and sticks on sand | Walk over it as on leaf litter | A study for a scattered shoreline path |
 | Pumice | Full blocks with a pitted, broken surface drawing | Firm, with a hollow knock | Light cladding or abrasive |
 | Arch mangrove root | One connected box per cell along a few large arches | Feet and hooks hold. Gaps stay open. | Rails, posts and other mangrove timber |
 | Moon shell | A thin panel in sheltered pools | Too thin to bear weight | Pearly trim that catches low light |
 | Amber kelp | Crossed cutout sheets below the surface | Swim through | Supple strips for binding |
+
+**Agreed.** Use the [forest litter](../../plugins/wyram/lib/blocks/woodland_floor.ex) approach on sandy beaches. **Study.** Let the patches gather in short broken lines, with more sticks near a river mouth and local pebbles below a cliff. Keep the sand visible. Ordinary shells in the scatter are distinct from the Moon shell of sheltered pools. See [the folded headland](../atlas/surface/metamorphic.md#the-folded-headland).
 
 Moon shell never glows by itself. A first house can use chalk or basalt walls, a dry-grass roof and driftwood posts. Driftwood keeps the species it had upstream. Build above the shell line.
 

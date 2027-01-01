@@ -146,7 +146,10 @@ defmodule Wyram.Plugin.Content do
     biomes = Enum.filter(references, &(&1.kind == :biome)) |> Enum.map(& &1.data)
     shaping = Enum.filter(references, &(&1.kind == :shaping))
 
-    Enum.all?(references, &(&1.kind in [:biome, :shaping])) and
+    rocks = Enum.filter(references, &(&1.kind == :block))
+
+    Enum.all?(references, &(&1.kind in [:biome, :shaping, :block])) and
+      MapSet.new(rocks, & &1.id) == MapSet.new(data.geology, &Ref.canonical_id/1) and
       Enum.sort_by(biomes, & &1.id) == Enum.sort_by(data.biomes, & &1.id) and
       (shaping == [] or match?([%{data: value}] when value == data.terrain, shaping))
   end

@@ -1000,6 +1000,16 @@ impl Hud {
         self.blocks.iter().find(|block| block.id == id)
     }
 
+    /// Pick a material from the same placeable inventory as the menu.
+    /// An internal block state, liquid level or unknown ID never enters the bar.
+    pub fn pick_block(&mut self, id: u16) {
+        let item = Item::Block(id);
+        if self.block(item).is_some() {
+            self.hotbar.slots[self.hotbar.selected] = Some(item);
+            self.remember_hotbar();
+        }
+    }
+
     fn remember_hotbar(&mut self) {
         self.hotbar.triggered = true;
         let name = |id: &Option<Item>| Some(self.block((*id)?)?.name.clone());

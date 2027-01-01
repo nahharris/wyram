@@ -48,6 +48,11 @@ ground =
             ember_crust frozen_loam heath_turf marble moraine_gravel packed_snow pale_siltstone
             pumice red_cinder ribbon_stone ridge_slate rose_salt salt_crust sandstone_gravel steamstone)
 
+# The new collectible beds carry the same soil tag as the existing natural rocks.
+# Old ironstone is a building block without a root socket.
+rocks = Enum.map(PluginManager.worldgen().geology, & &1.local_id) -- ["ironstone"]
+ground = Enum.uniq(ground ++ rocks)
+
 for {parts, names} <- [
       {["root" | parts_for.("root")], timber ++ ground ++ variants.("wet_mud") ++ fine},
       {["branch" | parts_for.("branch")], timber ++ ["leaves" | parts_for.("leaves")]}

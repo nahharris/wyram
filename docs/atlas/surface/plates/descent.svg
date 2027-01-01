@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 680" role="img" aria-labelledby="title desc">
+<title id="title">From shell sand to the Crystal Dark</title>
+<desc id="desc">On seed 2026 the shore is forty steps north of the starting place. A path east reaches a chasm. A descending ramp turns around the chamber and drops 237 blocks in 650 steps.</desc>
+<rect width="900" height="680" fill="#122a33" rx="12"/>
+<g font-family="Georgia,serif" fill="#f3ecd8">
+<text x="46" y="49" font-size="30">From shell sand to the Crystal Dark</text>
+<g fill="#a7c8c5" font-family="Segoe UI,sans-serif" font-size="16">
+<text x="47" y="80">BALANCED   /   SEED 2026</text><text x="851" y="49" text-anchor="end">I.41</text>
+<text x="851" y="80" text-anchor="end">PLAN   ·   NORTH UP</text>
+<path stroke="#34505a" fill="none" d="M46 108H854 M46 456H854 M46 563H854 M104 128V430 M239 128V430 M374 128V430 M509 128V430 M644 128V430 M779 128V430 M46 155H854 M46 290H854 M46 425H854" stroke-dasharray="3 6"/>
+<path d="M230 155H365M230 149v12M365 149v12" fill="none" stroke="#b5cec7" stroke-width="2"/>
+<text x="297" y="143" text-anchor="middle">50 blocks</text>
+</g>
+<g transform="translate(104 128) scale(2.7) translate(-672 -612)" fill="none" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">
+<path stroke="#79cddd" d="M672 634V672"/>
+<path stroke="#efc477" d="M672 672L672 712 712 712 752 712 791 713 829 713 860 712 894 712"/>
+<path stroke="#ce9583" d="M894 712L905 683 907 647 890 624 862 612 823 613 805 635 801 671 809 703 834 718 871 721 893 703 907 677 906 646 890 622 867 629 855 657 855 667"/>
+<g stroke="#122a33" stroke-width="1">
+<circle cx="672" cy="634" r="3.3" fill="#79cddd"/>
+<circle cx="672" cy="672" r="3.3" fill="#efc477"/>
+<circle cx="894" cy="712" r="3.3" fill="#efc477"/>
+<circle cx="855" cy="667" r="3.3" fill="#ce9583"/>
+</g></g>
+<g font-size="21">
+<text x="124" y="192">Shell sand</text><text x="124" y="297">Start</text>
+<text x="738" y="407">Chasm</text>
+<text x="549" y="249" text-anchor="middle">Hall</text>
+</g>
+<g font-size="17" font-family="Segoe UI,sans-serif">
+<text x="124" y="219" fill="#79cddd">40 steps</text>
+<text x="124" y="324" fill="#a7c8c5">Y +12</text>
+<text x="280" y="382" fill="#efc477" text-anchor="middle">278 steps to the chasm</text>
+<text x="738" y="432" fill="#efc477">Y +41</text>
+<text x="579" y="314" text-anchor="middle" fill="#e5af9b">Y −196</text>
+<text x="46" y="488" fill="#a7c8c5">HEIGHT ALONG THE WALK</text>
+<text x="854" y="488" fill="#a7c8c5" text-anchor="end">928 STEPS FROM START</text>
+<g transform="translate(104 534) scale(.75 -.53)" fill="none" stroke-width="7" stroke-linejoin="round">
+<path stroke="#efc477" d="M0 12L40 4 80 4 120 4 160 6 200 16 240 30 278 41"/>
+<path stroke="#ce9583" d="M278 41L318 26 358 6 398 -10 438 -26 478 -45 518 -58 558 -76 598 -92 638 -107 678 -126 718 -141 758 -158 798 -176 838 -191 878 -196 918 -196 928 -196"/>
+</g>
+<text x="103" y="554" fill="#efc477">Start</text>
+<text x="308" y="544" fill="#efc477" text-anchor="middle">Chasm</text>
+<text x="442" y="620" fill="#e5af9b" text-anchor="middle">650 steps down the ramp</text>
+<text x="807" y="644">Hall</text>
+</g></g></svg>

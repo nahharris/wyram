@@ -502,6 +502,89 @@ fn atlas() -> Settings {
 }
 
 #[test]
+fn the_rift_preserves_buried_bands_in_plain_chunks_and_coarse_tiles() {
+    let mut settings = atlas();
+    settings.rift_spread = 96;
+    let g = Generator::new(2026, settings).unwrap();
+    // A separate rift also exposes limestone. It starts eight blocks higher.
+    assert_eq!(g.voxel([-3346, 41, -1163]), 106);
+    assert_eq!(g.voxel([-3244, 31, -1163]), 106);
+    for z in [-1210, -1167, -1130] {
+        assert_eq!(g.voxel([3840, 42, z]), 102);
+        let key = [240, 2, z.div_euclid(16)];
+        assert_eq!(g.chunk(key).unwrap(), g.computed_chunk(key).unwrap());
+    }
+    // At cell size 32 smoothing must preserve the cap.
+    let tile = g.distant_tile(32, [3, -2], &[]).unwrap();
+    let tile = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+    let x = 3856;
+    let z = -1168;
+    let runs = tile.column(24, 27);
+    for y in 41..=46 {
+        let id = runs.iter().find(|&&(top, _)| top >= y).unwrap().1;
+        assert_eq!(id, g.voxel([x, y, z]));
+    }
+    assert_eq!(g.voxel([x, 42, z]), 102);
+}
+
+#[test]
+fn the_rift_offsets_limestone_across_family_boundaries() {
+    let mut settings = atlas();
+    settings.rift_spread = 96;
+    settings.borders = Some(Field::new(28., 211));
+    let g = Generator::new(2026, settings).unwrap();
+    for (z, base, land) in [(-1238, 33, 4), (-1130, 23, 0)] {
+        let x = 3743;
+        let column = g.column(x, z);
+        let tile = g
+            .distant_tile(1, [x.div_euclid(32), z.div_euclid(32)], &[])
+            .unwrap();
+        let decoded = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+        let runs = decoded.column(x.rem_euclid(32), z.rem_euclid(32));
+        assert_eq!(runs.iter().find(|&&(top, _)| top >= base).unwrap().1, 106);
+        assert_eq!(column.land, land);
+        assert!((base..base + 5).contains(&column.height));
+        assert_eq!(g.voxel([x, column.height, z]), 106);
+        assert_eq!(g.voxel([x, base, z]), 106);
+        assert_ne!(g.voxel([x, base - 1, z]), 106);
+        let key = [x.div_euclid(16), base.div_euclid(16), z.div_euclid(16)];
+        let chunk = g.computed_chunk(key).unwrap();
+        let offset =
+            2 * (x.rem_euclid(16) + z.rem_euclid(16) * 16 + base.rem_euclid(16) * 256) as usize;
+        assert_eq!(&chunk[offset..offset + 2], &106u16.to_le_bytes());
+    }
+}
+
+#[test]
+fn a_rift_changes_land_on_both_sides_of_a_signed_chunk_boundary() {
+    for seed in [2026, 811] {
+        let mut settings = atlas();
+        let still = Generator::new(seed, settings.clone()).unwrap();
+        settings.rift_spread = 96;
+        let moved = Generator::new(seed, settings).unwrap();
+        let mut crossing = None;
+        'search: for z in (-4096..0).step_by(64) {
+            for x in (-4096..0).step_by(16) {
+                let drop = |x| still.column(x, z).height - moved.column(x, z).height;
+                if drop(x - 1) >= 12 && drop(x) >= 12 {
+                    crossing = Some([x, z]);
+                    break 'search;
+                }
+            }
+        }
+        let [x, z] = crossing.expect("a trough crossing a chunk boundary");
+        let y = moved.column(x, z).height.div_euclid(16);
+        let a = [x / 16 - 1, y, z / 16];
+        let b = [x / 16, y, z / 16];
+        let pair = moved.chunks(&[a, b]).unwrap();
+        let fresh = Generator::new(seed, moved.settings().clone()).unwrap();
+        assert_eq!(pair[1], fresh.chunk(b).unwrap());
+        assert_eq!(pair[0], fresh.chunk(a).unwrap());
+        assert_eq!(moved.column(0, 0).height, still.column(0, 0).height);
+    }
+}
+
+#[test]
 fn replacing_two_plain_biomes_with_the_atlas_leaves_the_other_realms_in_place() {
     let mut settings = atlas();
     let mut plain = settings.clone();
@@ -621,4 +704,291 @@ fn the_wash_carries_coastal_deposits_right_to_sea_level() {
         checked >= 32 && beaches.len() >= 3,
         "{checked} beaches with {beaches:?}"
     );
+}
+
+fn geology() -> Settings {
+    let mut s = atlas();
+    s.rift_spread = 96;
+    s.realms.highest_land = 650;
+    s.geology = (900..1045).collect();
+    s
+}
+
+#[test]
+fn geology_open_sea_separates_continents() {
+    for seed in [2026, 811] {
+        let g = Generator::new(seed, geology()).unwrap();
+        let mut sea = 0;
+        for i in -64..64 {
+            for j in -64..64 {
+                let x = i * 917;
+                let z = j * 1139;
+                sea += usize::from(g.column(x, z).sea.is_some());
+                assert!(g.column(10000 + i * 20000, z).sea.is_some());
+            }
+        }
+        eprintln!("ocean {sea}/16384");
+        assert!((9011..10650).contains(&sea));
+    }
+}
+
+#[test]
+fn geology_materials_span_the_sea_and_the_deep_rock() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for i in -18..18 {
+        let x = i * 587 + 19939;
+        let z = i * 479;
+        let c = g.column(x, z);
+        for y in [-801, -416, -214, c.height - 27, c.height - 12] {
+            ids.insert(g.voxel([x, y, z]));
+        }
+    }
+    assert!(ids.range(900..988).count() >= 14, "{ids:?}");
+    for key in [[1249, -33, -17], [1249, 2, -17], [-1, -1, 0], [244, 2, -73]] {
+        let actual = g.chunk(key).unwrap();
+        let dense = g.computed_chunk(key).unwrap();
+        if actual.len() == 2 {
+            assert!(
+                dense
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .all(|v| v.as_slice() == actual),
+                "{key:?}"
+            );
+        } else {
+            assert_eq!(actual, dense);
+        }
+    }
+}
+
+#[test]
+fn geology_placer_grains_are_recoverable_below_river_soil() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut found = std::collections::BTreeSet::new();
+    for z in (-2800..2600).step_by(17) {
+        for x in (-3200..3200).step_by(19) {
+            let c = g.column(x, z);
+            if g.settings().biomes[c.land]
+                .grove
+                .as_ref()
+                .is_none_or(|v| v.profile != 4)
+            {
+                continue;
+            }
+            for y in c.height - 15..=c.height - 10 {
+                let b = g.voxel([x, y, z]);
+                if [1000, 1001].contains(&b) {
+                    found.insert(b);
+                }
+            }
+            if found.len() == 2 {
+                return;
+            }
+        }
+    }
+    panic!("missing river silver or gold, found {found:?}");
+}
+
+#[test]
+fn geology_keeps_a_solid_bottom_without_an_underworld() {
+    let mut s = geology();
+    s.biomes.retain(|b| b.realm != Realm::Underworld);
+    let g = Generator::new(2026, s).unwrap();
+    let y = g.bounds().0;
+    let bottom = g.voxel([0, y, 0]);
+    assert_ne!(bottom, 0);
+    let chunk = g.chunk([0, y / 16, 0]).unwrap();
+    assert_eq!(&chunk[..2], bottom.to_le_bytes());
+    let tile = g.distant_tile(1, [0, 0], &[]).unwrap();
+    let tile = wyram_core::worldgen::TileColumns::decode(&tile).unwrap();
+    assert_eq!(tile.column(0, 0)[0].1, bottom);
+}
+
+#[test]
+fn geology_red_desert_uses_broad_ledges_and_ungridded_caps() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let (mut rough, mut steps, mut grid, mut contacts) = (0, 0, 0, 0);
+    for z in (-5910..-5530).step_by(7) {
+        let mut last = None;
+        let mut previous = None;
+        for x in -3340..-3090 {
+            let c = g.column(x, z);
+            let h = c.height;
+            let red = g.settings().biomes[c.land]
+                .grove
+                .as_ref()
+                .is_some_and(|a| a.profile == 11);
+            if !red || h < 30 {
+                last = None;
+                previous = None;
+                continue;
+            }
+            if let Some((a, b)) = previous {
+                if i32::abs(h - 2 * b + a) > 2 {
+                    rough += 1;
+                }
+                steps += 1;
+            }
+            previous = Some((previous.map_or(h, |(_, b)| b), h));
+            let rock = g.voxel([x, h - 8, z]);
+            if last.is_some_and(|l| l != rock) {
+                contacts += 1;
+                grid += i32::from(x.rem_euclid(12) == 0);
+            }
+            last = Some(rock);
+        }
+    }
+    eprintln!("rough {rough}/{steps}, gridded {grid}/{contacts}");
+    assert!(steps > 3000 && contacts > 50);
+    assert!(grid * 5 < contacts);
+    assert!(rough * 40 < steps);
+}
+
+#[test]
+fn geology_wide_hollows_do_not_leave_one_block_roofs() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut shelled = 0;
+    let mut openings = 0;
+    for x in (-3560..-3120).step_by(2) {
+        for z in (-6496..-5410).step_by(3) {
+            let c = g.column(x, z);
+            let h = c.height;
+            if !(20..100).contains(&h)
+                || g.settings().biomes[c.land]
+                    .grove
+                    .as_ref()
+                    .is_none_or(|v| v.profile != 11)
+            {
+                continue;
+            }
+            if g.voxel([x, h - 2, z]) == 0 && g.voxel([x, h - 4, z]) == 0 {
+                openings += 1;
+                shelled += usize::from(g.voxel([x, h, z]) != 0);
+            }
+        }
+    }
+    assert!(openings > 0);
+    assert_eq!(shelled, 0);
+}
+
+#[test]
+fn geology_caves_leave_substantial_cliff_faces() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut count = 0;
+    let mut slopes = 0;
+    for z in (-5850..-5420).step_by(2) {
+        for x in -3370..-3130 {
+            let c = g.column(x, z);
+            let h = c.height;
+            if h < 30
+                || g.settings().biomes[c.land]
+                    .grove
+                    .as_ref()
+                    .is_none_or(|v| v.profile != 11)
+            {
+                continue;
+            }
+            for [dx, dz] in [[1, 0], [0, 1]] {
+                let outer = g.column(x + dx, z + dz).height;
+                if h < outer + 4 {
+                    continue;
+                }
+                slopes += 1;
+                let y = outer + 1;
+                let inner = g.column(x - dx, z - dz).height;
+                if inner >= y + 8
+                    && g.voxel([x, y, z]) != 0
+                    && g.voxel([x - dx, y, z - dz]) == 0
+                    && g.voxel([x - dx, y + 1, z - dz]) == 0
+                    && g.voxel([x - dx * 2, y, z - dz * 2]) == 0
+                {
+                    if count < 4 {
+                        eprintln!("screen {x} {y} {z} {dx} {dz} {inner} {h} {outer}");
+                    }
+                    count += 1;
+                }
+            }
+        }
+    }
+    eprintln!("thin faces {count}/{slopes}");
+    assert!(slopes > 0);
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn geology_gabbro_outcrop_has_both_cover_and_exposed_rock() {
+    let g = Generator::new(2026, geology()).unwrap();
+    let mut rock = 0;
+    let mut covered = 0;
+    for z in -6600..-6480 {
+        for x in -3420..-3150 {
+            let h = g.column(x, z).height;
+            if g.voxel([x, h, z]) == 909 {
+                rock += 1;
+            } else if g.voxel([x, h - 4, z]) == 909 {
+                covered += 1;
+            }
+        }
+    }
+    eprintln!("green {rock}, buried {covered}");
+    assert!(rock > 100 && covered > 100);
+}
+
+#[test]
+fn geology_continuity_across_the_starting_archipelago() {
+    for seed in [2026, 811, 7] {
+        let g = Generator::new(seed, geology()).unwrap();
+        // Before the shelf fade, turning off geology recovers the old
+        // mesa shape while keeping both the climate and the rift in place.
+        let mut old = geology();
+        old.geology.clear();
+        let old = Generator::new(seed, old).unwrap();
+        let (mut grid, mut contacts, mut steps, mut was, mut now) = (0, 0, 0, 0, 0);
+        let mut families = std::collections::BTreeSet::new();
+        for z in (-6300..6300).step_by(179) {
+            for x in (-6300..6300).step_by(173) {
+                let c = g.column(x, z);
+                let Some(grove) = &g.settings().biomes[c.land].grove else {
+                    continue;
+                };
+                if c.height < 30 {
+                    continue;
+                }
+                let mut last = None;
+                let mut a: Option<[i32; 2]> = None;
+                let mut b: Option<[i32; 2]> = None;
+                for u in x..x + 32 {
+                    let col = g.column(u, z);
+                    if col.land != c.land {
+                        break;
+                    }
+                    let rock = g.voxel([u, col.height - 8, z]);
+                    if last.is_some_and(|r| r != rock) {
+                        families.insert(grove.profile);
+                        contacts += 1;
+                        grid += i32::from(u.rem_euclid(12) == 0);
+                    }
+                    last = Some(rock);
+                    if grove.profile == 11 {
+                        let height = [old.column(u, z).height, col.height];
+                        if let (Some([l, m]), Some([p, q])) = (a, b) {
+                            steps += 1;
+                            was += i32::from(i32::abs(height[0] - 2 * p + l) > 2);
+                            now += i32::from(i32::abs(height[1] - 2 * q + m) > 2);
+                        }
+                        a = b;
+                        b = Some(height);
+                    }
+                }
+            }
+        }
+        eprintln!(
+            "seed {seed}, {} families, grid {grid}/{contacts}, sharp changes {was} -> {now} of {steps}",
+            families.len()
+        );
+        assert!(families.len() >= 10 && contacts > 200 && grid * 5 < contacts);
+        assert!(steps > 100 && now * 2 < was);
+    }
 }

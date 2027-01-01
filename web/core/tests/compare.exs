@@ -77,6 +77,16 @@ world = fn op, args -> check.(op, [native | args], [handle | args]) end
 {_, _, _} = world.(:generator_spawn, [])
 
 places = [
+  # Exposed rift rock, a mesa and a chamber mouth in the Red Desert.
+  {-3375, 120, -6562},
+  {-3287, 53, -5803},
+  {-3561, 29, -5836},
+  # Both ends of one displaced limestone bed and the sandstone bridge.
+  {3743, 33, -1238},
+  {3743, 23, -1130},
+  {3840, 42, -1167},
+  {5392, 23, 19700},
+  {8192, -990, -8192},
   {672, 12, 672},
   {863, -200, 1054},
   {850, -8, 462},

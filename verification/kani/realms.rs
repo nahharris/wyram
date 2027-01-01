@@ -81,6 +81,7 @@ fn any_noise() -> f64 {
 fn known_land(_: &Generator, p: [f64; 3]) -> Land {
     assert!(p == GHOST.place.get(), "the land of another place");
     Land {
+        detail: 0.,
         fields: [GHOST.uneven.get(); 6],
         climate: GHOST.climate.get(),
         shaped: GHOST.shaped.get(),
@@ -359,6 +360,7 @@ fn world(settings: &Settings, present: [bool; 4], others: Option<[Ids; 3]>) -> G
             biomes,
             carvers: vec![],
             islands: islands.filter(|_| present[3]),
+            geology: settings.geology.clone(),
             ..*settings
         },
         realms,
@@ -528,6 +530,7 @@ fn any_simple_pair() -> Pair {
                 biomes: vec![own(0), own(1), own(2), own(3)],
                 carvers: vec![settings.carvers[0].clone()],
                 islands: None,
+                geology: settings.geology.clone(),
                 ..settings
             },
             realms: [0..1, 1..2, 2..3, 3..4],
@@ -541,7 +544,7 @@ fn any_simple_pair() -> Pair {
 
 /// `region_map` starts with `region_ids()?`. Check that exact exit before
 /// omitting the atlas calculations. Neither world has seven or twenty profiles.
-fn no_region(g: &Generator, _: [f64; 6], _: [f64; 3], _: f64) -> Option<regions::Region> {
+fn no_region(g: &Generator, _: [f64; 6], _: [f64; 3], _: f64, _: f64) -> Option<regions::Region> {
     assert!(g.region_ids().is_none(), "unexpected atlas in realm pair");
     None
 }
@@ -624,6 +627,8 @@ fn free_column(underworld: Option<i32>) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        profile: None,
+        strata: None,
     }
 }
 

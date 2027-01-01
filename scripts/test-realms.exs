@@ -19,6 +19,58 @@ alias Wyram.Engine.{
 biomes = WorldGenerator.normalize(PluginManager.worldgen()).biomes
 blocks = PluginManager.blocks()
 
+# The older limestone is ten blocks lower across the fault. An undisturbed
+# younger sandstone bed crosses its buried tip, including the middle.
+for {z, profile, base, top} <- [{-1238, :riverlands, 33, 35}, {-1130, :woodland, 23, 27}] do
+  {:ok, [column]} = Native.sample_world(resource, [{3743, z}])
+  ^profile = Enum.at(biomes, column.land).grove.profile
+  ^top = column.height
+
+  for y <- base..top do
+    true = World.get_block(3743, y, z) == blocks["wyram:limestone"]
+  end
+
+  limestone = World.get_block(3743, top, z)
+  feet = [3743.5, top + 1.0, z + 1.5]
+
+  player =
+    Map.merge(Characters.snapshot(), %{
+      id: "player",
+      x: hd(feet),
+      y: top + 2.2,
+      z: List.last(feet),
+      feet: feet,
+      velocity: [0.0, 0.0, 0.0]
+    })
+
+  {:ok, _} = Wyram.Engine.PlayerEdit.request({3743, top, z}, 0, [player])
+  0 = World.get_block(3743, top, z)
+  {:ok, _} = Wyram.Engine.PlayerEdit.request({3743, top, z}, limestone, [player])
+  ^limestone = World.get_block(3743, top, z)
+end
+
+# Follow the measured descent with the game's walking and collision rules.
+alias Wyram.Character.{Input, State, Step}
+[dwarf | _] = PluginManager.character_definitions()
+start = State.new(%{dwarf | position: {3743.5, 36.0, -1237.5}})
+walk = %{Input.idle() | forward: 1.0, yaw: :math.pi()}
+
+finish =
+  Enum.reduce_while(1..500, start, fn _, body ->
+    {:ok, %{"player" => next}} = Step.advance([{"player", body, walk}], &Collision.sweep/1)
+    false = next.unavailable
+    :walk = next.mode
+    if elem(next.position, 2) >= -1206.5, do: {:halt, next}, else: {:cont, next}
+  end)
+
+IO.inspect(finish.position, label: "Rift walk")
+{_, fy, fz} = finish.position
+true = fz >= -1206.5 and fy < 25.0
+
+for z <- -1210..-1130 do
+  true = World.get_block(3840, 42, z) == blocks["wyram:sandstone"]
+end
+
 # The player stands at a place, in the air of its realm, with the blocks of its biome around.
 visit = fn name, realm, {x, y, z}, wanted ->
   # Ask the same clearance question in one batch. This also works in the
@@ -58,6 +110,19 @@ end
 
 placeable = PluginManager.placeable()
 icons = PluginManager.block_icons()
+rocks = PluginManager.worldgen().geology
+145 = length(Enum.uniq(rocks))
+# Check the boundaries of the palette sections used by the native and Wasm readers.
+~w(granite sandstone white_quartzite rock_salt malachite clear_quartz slate_chips granite_gravel veiled_granite sky_slate) =
+  for i <- [0, 33, 64, 88, 94, 102, 119, 127, 133, 144], do: Enum.at(rocks, i).local_id
+
+for ref <- rocks do
+  name = Ref.canonical_id(ref)
+  id = Map.fetch!(blocks, name)
+  ^id = Map.fetch!(placeable, name)
+  true = Map.has_key?(icons, id)
+end
+
 families = Enum.filter(biomes, &(&1.realm == :surface))
 
 # This is the order the native generator expects in each local palette.
@@ -102,11 +167,11 @@ route = [
     {{-2272, 27, 5536}, ~w(wall_ceiba_log red_palm_log curtain_vine scarlet_palm_fruit)},
   thornlands:
     {{-2272, 155, -5728}, ~w(umbrella_tree_log bottle_tree_log candle_thorn hook_scrub)},
-  red_desert: {{-3168, 69, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
-  salt_basins: {{-4064, 11, -12768}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
-  firelands: {{800, 41, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
+  red_desert: {{-3168, 68, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
+  salt_basins: {{5392, 24, 19700}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
+  firelands: {{800, 27, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
   high_ranges: {{-7776, 457, -96}, ~w(marble alpine_turf moraine_gravel packed_snow)},
-  cloud_forests: {{1184, 194, 2848}, ~w(comb_yew_log crook_laurel_log cloud_lichen orchid_mat)},
+  cloud_forests: {{1184, 163, 2848}, ~w(comb_yew_log crook_laurel_log cloud_lichen orchid_mat)},
   chalice_fields: {{4768, 121, -5216}, ~w(chalice_husk chalice_stem red_petal petal_fall)},
   glass_reefs: {{-96, 42, -6880}, ~w(frosted_sailglass green_sailglass glass_chips lee_broom)},
   winter_gardens: {{-1120, 84, -96}, ~w(roof_ice pane_plum_log winter_bloom spring_moss)},
@@ -161,7 +226,7 @@ end
 visit.(
   "former mesa",
   :surface,
-  {800, 36, 835},
+  {710, 15, 835},
   ~w(heath_turf frozen_loam granite black_spruce_log black_spruce_leaves)
 )
 
@@ -189,7 +254,7 @@ visit.(
 )
 
 visit.("colossus of the second generation", :surface, {701, 59, 2113}, ~w(bone))
-visit.("piece of an old colossus", :surface, {-1027, 88, -3126}, ~w(weathered_bone))
+visit.("piece of an old colossus", :surface, {-1027, 14, -3126}, ~w(weathered_bone))
 
 visit.(
   "coastal skeleton",

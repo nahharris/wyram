@@ -19,7 +19,7 @@ The seven ordinary woods of [Woodland](woodland.md) are agreed. Other rows colle
 | [Rainforests](surface-atlas.md#rainforests) | Basalt or granite · forest loam, red clay, flood silt, basalt gravel, mud | Wall ceiba, ladder fig, red palm, skirt tupelo | Water, Moss, Tree fern, Reeds, Cane, Leaf litter | Curtain vine |
 | [Wetlands](surface-atlas.md#wetlands) | Sandstone or limestone beneath basin deposits · flood silt, red clay, peat, river gravel, mud | White birch, black spruce, dwarf willow, flag alder, red willow, knee cypress, red palm, skirt tupelo | Grass block, Water, Meadow grass, Moss, Reeds, Quicksand, Cane | Floating fen mat |
 | [Riverlands](surface-atlas.md#riverlands) | Slate or sandstone under mixed deposits · forest loam, red clay, flood silt, quartz sand, river gravel, mud | Mantle oak, red willow, flag alder, copper hazel | Grass block, Water, Meadow grass, Turf, Reeds, Quicksand, Bluebells | Red osier |
-| [Coasts](surface-atlas.md#coasts) | Basalt, chalk or granite · shell sand, quartz sand, red clay, flood silt, basalt gravel, mud | Dwarf willow, flag pine, flag alder, arch mangrove, red palm, kilnwood | Ice, Water, Dry grass, Reeds, Salt crust, Quicksand, Pumice | Shell sand, Moon shell |
+| [Coasts](surface-atlas.md#coasts) | Basalt, chalk or granite · shell sand, quartz sand, red clay, flood silt, basalt gravel, mud | Dwarf willow, flag pine, flag alder, arch mangrove, red palm, kilnwood | Ice, Water, Dry grass, Reeds, Salt crust, Quicksand, Pumice, Beach litter | Shell sand, Moon shell |
 | [Icefields](surface-atlas.md#icefields) | Granite or basalt · frozen sandy loam, mixed gravel, volcanic ash | — | Ice, Water, Crust lichen, Snow | Bubble ice |
 | [Thornlands](surface-atlas.md#thornlands) | Red sandstone · ochre, red clay, red sand, sandstone gravel | Umbrella tree, bottle tree | Water, Dry grass, Thorn scrub, Cactus, Red poppies, candle thorn | Hook fiber |
 | [Red Desert](surface-atlas.md#red-desert) | Red sandstone and ironstone · ochre, red clay, red sand, sandstone gravel, pale siltstone | Umbrella tree, gold poplar, rope juniper, smoke tamarisk, well fig | Water, Dry grass, Quicksand, Thorn scrub, Cactus, Red poppies | Ribbon stone |
@@ -83,9 +83,13 @@ The next tables give representative examples. A title such as “grass block” 
 | Material | Form | What the player notices | Reason to collect |
 | --- | --- | --- | --- |
 | Flood silt | Full block | Fine dark bands record still water. A settled bank supports weight. | Pack an earthen lining or use the cool gray material in dark floors. |
+| [Loess](../atlas/surface/soils.md#what-goes-in-the-pack) | Full block | Buff windblown silt blankets more than one kind of bedrock. | Try pale packed-earth walls. |
+| [Gray clay](../atlas/surface/soils.md#what-goes-in-the-pack) | Full block | Smooth gray bands lie under peat or in quiet basins. | Contrast with red clay facing. |
+| [Slate chips](../atlas/surface/soils.md#what-goes-in-the-pack) | Loose bed | Dark, flat angular flakes collect below a slate face. | Lay a dark path through a pale court. |
 | Peat | Full block | Fibrous black seams give slightly. Pools between hummocks are the deeper hazard. | Cut light insulating bricks or use dry fiber for caulking. |
 | Quicksand | Yielding bed | Pale ripples break at the margin. Standing still lets you sink and the drag builds. | Scoop wet sand for aggregate. Recreating the hazard needs a saturated bed. |
 | Leaf litter | Single cutout face | Scattered curls reveal the ground between them and rustle underfoot. It gives no support over a gap. | Rake up mulch or spread a mottled path under trees. |
+| [Beach litter](coasts.md#in-the-hand-and-underfoot) | Ground cover like leaf litter | Loose shells, pebbles and sticks lie flat with sand showing through. | Try a patch beside a shore path. |
 | Chalk | Full block | Pale bands with a powdery outer edge mark sheltered shelves. | Cut light facing stone or grind it into a pale wash. |
 | Red sandstone | Layered rock | Rust-colored beds have broad walkable shelves. | Cut warm masonry and lintels that keep the bedding visible. |
 | Ironstone | Layered rock | Dense brown bands interrupt softer red cliffs. | Use as dark edging and contrasting bands in masonry. |

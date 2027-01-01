@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 720" role="img" aria-labelledby="title desc">
+<title id="title">Two banks of the same river</title>
+<desc id="desc">Four sections follow one shoulder plate. Silt buries the plate, a fault lowers its right half with a red bed, and a river reveals only the higher half. The lower piece remains beneath the red bed.</desc>
+<defs>
+ <pattern id="shale" width="110" height="37" patternUnits="userSpaceOnUse"><path d="M0 1h110M0 19h110M23 1v18M84 19v19" stroke="#eedab9" stroke-width="1.6" opacity=".24"/></pattern>
+ <pattern id="silt" width="41" height="19" patternUnits="userSpaceOnUse"><path d="M0 5h14m9 7h11" stroke="#ffe0a9" stroke-width="2" opacity=".38"/></pattern>
+ <clipPath id="left"><rect width="399" height="360"/></clipPath>
+ <clipPath id="right"><rect x="402" width="398" height="360"/></clipPath>
+ <clipPath id="frame"><rect x="5" y="5" width="790" height="350" rx="14"/></clipPath>
+ <path id="bed" d="M0 171Q108 177 193 202Q365 241 593 204L800 170V360H0Z"/>
+ <path id="mud" d="M0 106H800V221H0Z"/>
+ <path id="bone" d="M183 191Q279 142 360 144L384 150 389 144Q479 138 605 194Q636 201 610 213L584 210Q481 164 401 175L361 171Q290 173 204 213Q170 219 183 191Z"/>
+ <g id="ground">
+  <use xlink:href="#bed" fill="#69534c"/><use xlink:href="#bed" fill="url(#shale)"/>
+  <path d="M0 225Q270 263 493 250T800 229V258Q450 301 0 252Z" fill="#435768"/>
+  <path d="M0 293Q340 326 800 292" fill="none" stroke="#a28160" stroke-width="14"/>
+ </g>
+ <g id="plate"><use xlink:href="#bone" fill="#fff0c5" stroke="#644a3a" stroke-width="3"/>
+  <path d="M192 202Q310 142 385 160L405 157Q486 149 611 204" fill="none" stroke="#d5ad73" stroke-width="6"/>
+  <path d="M313 148l8 9-6 8 7 9m191-19-8 12 6 6-6 8" stroke="#775847" stroke-width="3" fill="none"/>
+ </g>
+ <g id="burial"><use xlink:href="#mud" fill="#c59a64"/><use xlink:href="#mud" fill="url(#silt)"/>
+ <path d="M0 130H800" stroke="#a44932" stroke-width="11"/>
+ <use xlink:href="#ground"/><use xlink:href="#plate"/></g>
+ <g id="break">
+  <g clip-path="url(#left)"><use xlink:href="#burial"/></g>
+  <g clip-path="url(#right)"><use xlink:href="#burial" y="75"/></g>
+  <path d="M400 105V360" stroke="#3d3434" stroke-width="5"/>
+ </g>
+ <path id="valley" d="M0 91L81 79 145 103 227 104 264 131 272 165 323 184 380 187 430 195 497 191 534 176 551 130 603 114 682 78 800 100V360H0Z"/>
+ <clipPath id="cut"><use xlink:href="#valley"/></clipPath>
+ <g id="pine"><path d="M-3 1V-34H3V1" fill="#583d34"/><path d="M0-57L-15-29H-10L-22-10H22L10-29H15Z" fill="#335a4f"/></g>
+ <g id="base"><rect width="800" height="360" fill="#f7eacd"/></g>
+</defs>
+<rect width="1600" height="720" fill="#152c36"/>
+<g font-family="Georgia,serif" font-size="27" font-weight="bold" fill="#243d40">
+ <g clip-path="url(#frame)"><use xlink:href="#base"/>
+  <path d="M0 157Q146 174 355 158T800 159V240H0Z" fill="#639997"/>
+  <use xlink:href="#ground"/><use xlink:href="#plate"/>
+  <text x="32" y="47">1   A plate comes to rest</text>
+  <text x="36" y="335" fill="#fff2cf" font-size="23">Old channel floor</text>
+  <path d="M225 327L248 230" stroke="#fff2cf" stroke-width="2"/>
+ </g>
+ <g transform="translate(800 0)" clip-path="url(#frame)"><use xlink:href="#base"/><use xlink:href="#burial"/>
+  <text x="32" y="47">2   Silt covers the bone</text>
+  <text x="524" y="87" font-size="23">Red clay</text><path d="M512 82L473 129" stroke="#773524" stroke-width="2"/>
+  <text x="36" y="335" fill="#fff2cf" font-size="23">Whole rim buried</text>
+  <path d="M227 327L293 166" stroke="#fff2cf" stroke-width="2"/>
+ </g>
+ <g transform="translate(0 360)" clip-path="url(#frame)"><use xlink:href="#base"/><use xlink:href="#break"/>
+  <text x="32" y="47">3   A fault splits the plate</text>
+  <path d="M426 114V168m-10-12 10 12 10-12" fill="none" stroke="#9e3e26" stroke-width="4"/>
+  <text x="452" y="150" fill="#923d28" font-size="23">Clay and bone drop together</text>
+  <text x="305" y="312" fill="#fff2cf" font-size="23">Fault</text><path d="M370 304H400" stroke="#fff2cf" stroke-width="2"/>
+ </g>
+ <g transform="translate(800 360)" clip-path="url(#frame)"><use xlink:href="#base"/>
+  <g clip-path="url(#cut)">
+   <rect width="800" height="360" fill="#99704d"/><rect width="800" height="360" fill="url(#shale)"/>
+   <use xlink:href="#break"/>
+   <path d="M408 182H555V220H408Z" fill="#c59a64"/><path d="M408 205H555" stroke="#a44932" stroke-width="11"/>
+  </g>
+  <path d="M0 91L81 79 145 103 227 104 264 131M534 176L551 130 603 114 682 78 800 100" fill="none" stroke="#597344" stroke-width="10"/>
+  <path d="M284 173H537L497 191 430 195 380 187 323 184Z" fill="#4f9897"/>
+  <g clip-path="url(#left)"><use xlink:href="#plate"/></g>
+  <use xlink:href="#pine" x="689" y="80"/><use xlink:href="#pine" x="644" y="96"/><use xlink:href="#pine" x="729" y="87"/>
+  <text x="32" y="47">4   The river cuts a new valley</text>
+  <text x="302" y="110" font-size="23">Exposed edge</text><path d="M361 116L324 146" stroke="#634122" stroke-width="2"/>
+  <text x="615" y="301" fill="#fff2cf" font-size="23">Buried half</text><path d="M606 297L578 275" stroke="#fff2cf" stroke-width="2"/>
+ </g>
+</g></svg>

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 562" width="1000" height="562" role="img" aria-labelledby="t d">
+<title id="t">One continent, two coastlines</title>
+<desc id="d">Two idealized continents span twenty thousand blocks each. From the same central site the nearest ocean shore lies ten thousand blocks away on the left and three thousand away across a new gulf on the right.</desc>
+<defs>
+  <g id="land">
+    <circle r="176" fill="#429693"/>
+    <circle r="164" fill="#84bbb0"/>
+    <circle r="150" fill="#d9bb81" stroke="#ffe6ad" stroke-width="4"/>
+    <path fill="#92a86e" d="M-137-15Q-129-95-50-128Q-8-143 22-122T105-78Q138-51 140-8T95 90Q42 152-35 134T-137-15Z"/>
+    <path fill="#859456" d="M-116-38Q-81-132-11-117T117-62Q61-61 35-31T-38-19Z"/>
+    <path fill="#cda975" d="M-130-13L-90-78 -39-105 -17-86 26-107 82-91 111-62 65-70 42-54 13-73 -22-49 -54-56 -98-21Z"/>
+    <path fill="#92694c" d="M-101-45L-74-82 -59-70 -35-91 -14-72 26-98 77-82 49-75 19-89 -10-61 -33-79 -59-62 -72-71Z"/>
+    <path fill="none" stroke="#536e45" stroke-width="4" d="M-108 35Q-91 24-70 48T-25 69M-106 49Q-87 39-74 60T-33 85M-83 77Q-63 103-42 104"/>
+    <path fill="none" stroke="#408c98" stroke-width="3" d="M41-66Q75-36 63-7T79 37 88 70 86 92 100 112M103-28Q101 8 68 20M27 38Q62 33 66 31"/>
+  </g>
+  <g id="point"><circle r="11" fill="#fff5cf"/><circle r="7" fill="#392827"/></g>
+  <g id="scale" fill="#fdf6dd" stroke="#fdf6dd" stroke-width="1.5">
+    <path d="M-150 0H-94M94 0H150M-150-7V7M150-7V7"/>
+    <text text-anchor="middle" y="6" stroke="none" font-size="19">20,000 blocks</text>
+  </g>
+</defs>
+<rect width="1000" height="562" rx="14" fill="#103f50"/>
+<g fill="#fff6dc" font-family="Georgia,serif" font-size="31" text-anchor="middle">
+  <text x="250" y="43">A broad interior</text><text x="750" y="43">A gulf reaches inland</text>
+</g>
+<g font-family="sans-serif" text-anchor="middle">
+  <use href="#scale" x="250" y="78"/><use href="#scale" x="750" y="78"/>
+  <use href="#land" x="250" y="270"/><use href="#land" x="750" y="270"/>
+  <path d="M682 451Q714 420 718 391T734 343L741 325Q750 305 759 325L769 343Q785 353 786 391T830 451Z" fill="#103f50"/>
+  <path d="M705 413Q717 408 718 391T734 343L741 325Q750 305 759 325L769 343Q785 353 786 391T797 412" fill="none" stroke="#ffdfa6" stroke-width="4"/>
+  <path d="M250 270V420M750 270V315" stroke="#472c25" stroke-width="5" stroke-dasharray="7 4"/>
+  <use href="#point" x="250" y="270"/><use href="#point" x="750" y="270"/>
+  <circle cx="250" cy="420" r="6" fill="#fff5cf" stroke="#472c25" stroke-width="3"/>
+  <circle cx="750" cy="315" r="6" fill="#fff5cf" stroke="#472c25" stroke-width="3"/>
+  <g fill="#fff5cf" font-weight="bold" font-size="25">
+    <text x="250" y="481">10,000 blocks · 33 min 20 s</text>
+    <text x="750" y="481">3,000 blocks · 10 min</text>
+  </g>
+  <text x="500" y="532" font-size="19" fill="#b9d9db">Straight to the Ocean from the marked site, walking 5 blocks per second on level ground</text>
+</g>
+</svg>

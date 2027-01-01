@@ -7,7 +7,9 @@ defmodule Wyram.WorldGen.Config do
   needs a biome of the surface. Without ocean biomes the land goes on below the sea, without
   biomes of the underworld its rock goes on to the bottom, and without biomes of the skies
   there are no islands. `caverns` is the grid that the rooms of underworld biomes lie on,
-  and `clouds` tells how high the clouds are.
+  and `clouds` tells how high the clouds are. On the twenty-family Surface atlas,
+  `rift_spread` allows up to 96 blocks of separation at an ancient rift. Zero
+  leaves the terrain unchanged.
   """
   alias Wyram.WorldGen.{Biome, Carver, Caverns, Clouds, Field, Islands, Realms, Schema, Terrain}
 
@@ -33,6 +35,8 @@ defmodule Wyram.WorldGen.Config do
             sea_level: 0,
             realms: %Realms{},
             relief: 140,
+            rift_spread: 0,
+            geology: [],
             blend: 0.2,
             borders: %Field{scale: 96.0, octaves: 3, salt: 67},
             terrain: %Terrain{},
@@ -46,7 +50,7 @@ defmodule Wyram.WorldGen.Config do
   @type t :: %__MODULE__{}
   def new!(attrs), do: Schema.new!(__MODULE__, attrs)
   def bounds(value), do: {value.min_y, value.min_y + value.height - 1}
-  def references(value), do: Enum.flat_map(value.biomes, &Biome.references/1)
+  def references(value), do: value.geology ++ Enum.flat_map(value.biomes, &Biome.references/1)
   def validate(value), do: Schema.result(problem(value) == nil)
 
   @doc "The biomes of one realm."
@@ -108,6 +112,8 @@ defmodule Wyram.WorldGen.Config do
   defp pipeline(_) do
     [
       Schema.whole(:relief, 0, 192),
+      Schema.whole(:rift_spread, 0, 96),
+      {:geology, &geology_problem/1},
       Schema.number(:blend, 0.01, 1),
       Schema.optional(:borders, Field),
       {:terrain, &Terrain.problem/1},
@@ -117,6 +123,14 @@ defmodule Wyram.WorldGen.Config do
       Schema.optional(:islands, Islands)
     ]
   end
+
+  defp geology_problem([]), do: nil
+
+  defp geology_problem(places) when is_list(places) and length(places) == 145 do
+    unless Enum.all?(places, &is_struct(&1, Wyram.Block.Ref)), do: "requires block references"
+  end
+
+  defp geology_problem(_), do: "requires the complete 145-block geological palette or []"
 
   defp fields_problem(fields) when is_map(fields) do
     lacks = Enum.find(Map.keys(@fields), &(not is_map_key(fields, &1)))

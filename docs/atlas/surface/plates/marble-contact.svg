@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 530" width="1100" height="530" role="img" aria-labelledby="title desc">
+<title id="title">The marble contact</title>
+<desc id="desc">West to east section. A bed of pale limestone extends inland from a sea cliff. Part has turned to marble beside a granite intrusion. A hall beneath the mountain reveals a second exposure beyond the intrusion. A gravel lens containing a rib rests above the bed.</desc>
+<defs>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f5eedc"/><stop offset="1" stop-color="#c0d6d8"/></linearGradient>
+  <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#429ba5"/><stop offset="1" stop-color="#163f56"/></linearGradient>
+  <pattern id="pink" width="42" height="36" patternUnits="userSpaceOnUse">
+    <rect width="42" height="36" fill="#ba6956"/><path fill="#e39876" d="M4 2h14l-3 12-9 3ZM27 14l12 2-7 12-10-6Z"/><path fill="#773f42" d="M3 28l3-7 7 2-2 5ZM25 4h7l-3 6Z"/><path fill="#ffbb8f" d="M14 20l6 5-3 7-6-1Z"/>
+  </pattern>
+  <pattern id="lime" width="72" height="46" patternUnits="userSpaceOnUse">
+    <rect width="72" height="46" fill="#ddc291"/><path stroke="#ae9067" stroke-width="2" fill="none" d="M0 0H72M0 22H72M14 0l-5 22M48 22l4 24"/>
+  </pattern>
+  <pattern id="marble" width="76" height="80" patternUnits="userSpaceOnUse">
+    <rect width="76" height="80" fill="#f8f3dc"/><path d="M0 32L22 29 44 41 60 35 76 32M44 41l7 15-6 13" stroke="#98a5a4" stroke-width="2" fill="none"/>
+  </pattern>
+  <pattern id="sand" width="60" height="31" patternUnits="userSpaceOnUse">
+    <rect width="60" height="31" fill="#ac6440"/><path d="M0 4H60M0 21H60" stroke="#d69457" stroke-width="7"/>
+  </pattern>
+  <path id="hill" d="M0 372L86 362 157 330 200 322 211 282 217 202 252 196 290 179 326 187 364 193 423 183 459 156 510 141 541 156 566 146 597 102 628 124 648 107 679 56 716 102 737 94 787 169 810 161 850 193 922 205 989 180 1015 196 1100 190V450H0Z"/>
+  <clipPath id="clip"><use href="#hill"/></clipPath>
+  <clipPath id="bed"><path d="M0 269Q278 211 489 235T856 273L1100 239V318L863 349Q667 349 489 313T0 346Z"/></clipPath>
+  <g id="pine"><path d="M0 0V-7H-8L-4-14H-7L0-32 8-14H4L9-7H2V0Z" fill="#244c41"/></g>
+</defs>
+<rect width="1100" height="530" fill="url(#sky)"/>
+<path fill="#99b3b1" d="M190 225L319 149 359 161 488 98 533 115 607 80 682 124 777 80 850 150 877 142 937 179 1013 130 1100 177V260H217Z"/>
+<path fill="url(#sea)" d="M0 293H240V419H0Z"/><path d="M0 295H209M14 306H83M116 313H159" stroke="#b5e0d5" stroke-width="3"/>
+<use href="#hill" fill="#554650"/>
+<g clip-path="url(#clip)">
+  <path d="M0 56H1100V268Q891 326 634 267T0 300Z" fill="url(#sand)"/>
+  <path d="M0 220Q387 159 551 199T1100 227V257Q850 306 565 242T0 283Z" fill="#76504a"/>
+  <g clip-path="url(#bed)">
+    <rect width="1100" height="430" fill="url(#lime)"/>
+    <path fill="url(#marble)" d="M525 195L516 241 489 256 495 282 447 321 420 390H872L865 337 842 293 844 271 799 243 765 197Z"/>
+  </g>
+  <path d="M0 385Q203 326 409 350T780 384L1100 349" fill="none" stroke="#806064" stroke-width="22"/>
+  <path d="M296 169Q351 285 451 162Z" fill="#947a60"/>
+  <path d="M326 196Q355 215 403 191" stroke="#f4e5c0" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M383 450Q410 403 468 371L527 298 544 263 581 247 597 195 655 155 697 181 721 217 781 258 836 365 918 450Z" fill="url(#pink)" stroke="#864f45" stroke-width="3"/>
+  <path d="M854 396L849 362 827 332 843 311 863 320 890 307 910 307 937 324 964 313 988 326 997 365 1046 391 1046 405H846Z" fill="#242635"/>
+  <path d="M905 393l-4-29 12 17 12-33 1 34 12-7-7 18Z" fill="#6aaeb9"/>
+</g>
+<path d="M218 200L253 195 290 178 326 187 364 192 422 181 460 155 510 140M810 159L850 191 922 203 989 178 1015 194 1100 188" stroke="#6d8147" stroke-width="7" fill="none"/>
+<use href="#pine" x="264" y="189"/><use href="#pine" x="279" y="183"/><use href="#pine" x="415" y="182"/><use href="#pine" x="436" y="173"/><use href="#pine" x="1006" y="189"/><use href="#pine" x="1024" y="192"/>
+<g font-family="Georgia,serif" font-size="25" fill="#243e42">
+  <text x="26" y="41">The marble contact</text>
+</g>
+<g font-family="sans-serif" font-size="22" fill="#223636" text-anchor="middle">
+  <text x="113" y="174">Sea cliff</text><text x="354" y="96">Buried rib</text><text x="938" y="56">Second exposure</text>
+  <text x="344" y="276">Limestone</text>
+  <g fill="none" stroke="#30474b" stroke-width="2">
+    <path d="M114 186V225L213 256"/><path d="M354 108V195"/><path d="M938 69V113L865 206 823 308"/>
+  </g>
+  <path d="M481 316L451 398H334" fill="none" stroke="#fff5da" stroke-width="2"/>
+  <path d="M481 316L505 273" stroke="#30474b" stroke-width="2"/>
+  <g fill="#fff5da" font-weight="bold">
+    <text x="275" y="405">Marble</text>
+    <text x="104" y="339">Ocean</text>
+    <text x="970" y="393">Hall</text>
+  </g>
+  <rect x="589" y="372" width="142" height="42" rx="6" fill="#733e3c"/><text x="660" y="401" font-weight="bold" fill="#fff4da">Granite</text>
+</g>
+<rect y="447" width="1100" height="83" fill="#233b40"/>
+<g font-family="sans-serif" font-size="21" fill="#fff4da">
+  <text x="26" y="480">A body of magma heated a limestone bed on both sides. The magma cooled into granite.</text>
+  <text x="26" y="510">Where the limestone recrystallized, a dwarf can quarry marble.</text>
+</g>
+</svg>

@@ -269,6 +269,8 @@ fn any_column(_: &Generator, x: i32, z: i32) -> Column {
         sealed: vec![],
         trail: vec![],
         stand: None,
+        profile: None,
+        strata: None,
     }
 }
 

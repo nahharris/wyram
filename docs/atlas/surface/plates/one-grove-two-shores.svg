@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 596" width="1100" height="596" role="img" aria-labelledby="title desc">
+<title id="title">One grove, two shores</title>
+<desc id="desc">Four proposed stages of the same valley. Wellhearts grow in one grove. Sediment buries the broken trunks. The rock splits as the land pulls apart. The Ocean enters and exposes the petrified trunks on opposite shores of a strait.</desc>
+<defs>
+  <clipPath id="panel"><rect width="516" height="178" rx="6"/></clipPath>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#b6d4d4"/><stop offset="1" stop-color="#f9e4b9"/></linearGradient>
+  <linearGradient id="water" x2="0" y2="1"><stop stop-color="#4b9ea3"/><stop offset="1" stop-color="#11445d"/></linearGradient>
+  <g id="ground">
+    <rect y="97" width="516" height="90" fill="#765550"/>
+    <path d="M0 138Q117 128 248 145T516 138V181H0Z" fill="#4b4050"/>
+    <path d="M0 131Q117 121 248 138T516 131" fill="none" stroke="#f5c26e" stroke-width="5"/>
+    <path d="M0 109H516" stroke="#a07960" stroke-width="11"/>
+  </g>
+  <g id="stump">
+    <path fill="currentColor" d="M-45 101L-23 88 -17 51 -10 56 -2 48 7 56 18 51 22 88 48 101H20L9 97 0 100 -16 96 -27 101Z"/>
+    <path fill="none" stroke="#deab69" stroke-width="4" d="M-9 60L-14 87 -26 96M5 60L6 92M14 62L16 86 30 97"/>
+  </g>
+  <g id="tree">
+    <use href="#stump" color="#603e30"/>
+    <path d="M-18 69L-18 29 -56 18 -13 19 0 6 19 28 20 69Z" fill="#603e30"/>
+    <path d="M-60 31L-44 18 -30 17 -23 7 9 2 20 13 43 10 59 25 63 39 24 38 8 32 -16 40 -55 43Z" fill="#36594b"/>
+    <path d="M-55 26L-30 8 4 1 27 14 39 13 56 24 19 21 2 17 -24 29Z" fill="#749252"/>
+  </g>
+  <g id="buried">
+    <path d="M0 32Q115 47 272 31T516 34V114H0Z" fill="#c78458"/>
+    <path d="M0 41Q121 52 276 39T516 41" stroke="#e8bd82" stroke-width="9" fill="none"/>
+    <path d="M0 80Q161 90 262 75T516 68" stroke="#ac593c" stroke-width="8" fill="none"/>
+    <use href="#ground"/>
+    <use href="#stump" transform="translate(187 16) scale(1 .84)" color="#49394b"/>
+    <use href="#stump" transform="translate(325 16) scale(1 .84)" color="#49394b"/>
+  </g>
+  <clipPath id="left"><path d="M0 0H253L298 180H0Z"/></clipPath>
+  <clipPath id="right"><path d="M266 0L224 180H516V0Z"/></clipPath>
+  <clipPath id="west"><path d="M0 0H195V80L205 100 225 121 247 180H0Z"/></clipPath>
+  <clipPath id="east"><path d="M318 0V98L307 113 266 180H516V0Z"/></clipPath>
+  <g id="sea"><path d="M0 109H516V178H0Z" fill="url(#water)"/><path d="M0 109H516" stroke="#f8f4dc" stroke-width="3"/></g>
+  <path id="away" d="M-32 0H32M14-9L32 0 14 9" fill="none" stroke="#fff7df" stroke-width="4" stroke-linejoin="round"/>
+</defs>
+<rect width="1100" height="596" rx="10" fill="#f7efdd"/>
+<g font-family="Georgia,serif" font-size="27" fill="#293a3b">
+  <text x="22" y="41">1   The grove</text><text x="562" y="41">2   Burial</text>
+  <text x="22" y="334">3   The land pulls apart</text><text x="562" y="334">4   The sea enters</text>
+</g>
+<g transform="translate(22 57)" clip-path="url(#panel)">
+  <rect width="516" height="178" fill="url(#sky)"/>
+  <path d="M0 54L133 79 248 52 359 70 516 41V107H0Z" fill="#92a997"/>
+  <use href="#ground"/>
+  <path d="M0 97H516" stroke="#7d953d" stroke-width="8"/>
+  <use href="#tree" transform="translate(50 48) scale(.5)"/><use href="#tree" transform="translate(253 32) scale(.65)"/>
+  <use href="#tree" x="187"/><use href="#tree" x="325"/><use href="#tree" transform="translate(444 39) scale(.6)"/>
+</g>
+<g transform="translate(562 57)" clip-path="url(#panel)">
+  <rect width="516" height="178" fill="url(#sky)"/><use href="#buried"/>
+</g>
+<g transform="translate(22 350)" clip-path="url(#panel)">
+  <rect width="516" height="178" fill="url(#sky)"/>
+  <path fill="#c28857" d="M189 111H322V178H189Z"/>
+  <g transform="translate(-53)" clip-path="url(#left)"><use href="#buried"/></g>
+  <g transform="translate(53)" clip-path="url(#right)"><use href="#buried"/></g>
+  <use href="#away" transform="translate(96 155) scale(-1 1)"/><use href="#away" transform="translate(423 155)"/>
+</g>
+<g transform="translate(562 350)" clip-path="url(#panel)">
+  <rect width="516" height="178" fill="url(#sky)"/><use href="#sea"/>
+  <g transform="translate(-108)" clip-path="url(#west)"><use href="#buried"/></g>
+  <g transform="translate(108)" clip-path="url(#east)"><use href="#buried"/></g>
+  <path d="M0 30L87 35V42L0 41ZM426 23L516 30V36L426 31Z" fill="#728050"/>
+  <path d="M112 122h55m24 15h34m98-18h37m-65 37h38" stroke="#8ecaca" stroke-width="2"/>
+  <path d="M246 101H280L274 108H252Z" fill="#6e4230"/><path d="M262 99V74L246 99Z" fill="#fffcdf"/><path d="M265 99V83L275 99Z" fill="#c65f32"/>
+</g>
+<g font-family="sans-serif" font-size="20" fill="#413c34">
+  <text x="22" y="265">Two Wellhearts root above an ochre layer.</text>
+  <text x="562" y="265">A pale bed seals the broken trunks.</text>
+  <text x="22" y="558">The valley floor drops between two faults.</text>
+  <text x="562" y="558">Erosion reveals the same sequence on both shores.</text>
+</g>
+</svg>
