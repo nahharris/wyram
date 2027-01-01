@@ -1,6 +1,6 @@
 defmodule Wyram.Engine.AtmosphereTest do
   use ExUnit.Case, async: true
-  alias Wyram.Engine.{Atmosphere, Front, Precipitation}
+  alias Wyram.Engine.{Atmosphere, Front, Precipitation, Weathering}
 
   test "a mixed fall accounts for every unit once, even under an island" do
     fall = Precipitation.fall(10.0, 0.16, 980, {-8, -4, -2}, 0)
@@ -10,6 +10,9 @@ defmodule Wyram.Engine.AtmosphereTest do
     assert_in_delta island.delivered, 9, 1.0e-6
     assert_in_delta island.intercepted, 3, 1.0e-6
     assert_in_delta island.rain, 5, 1.0e-6
+    warm = Precipitation.contact(%{fall | frozen: 4.0}, 0, 0, 0, 3)
+    cold = Precipitation.contact(%{fall | frozen: 1.0}, 0, 0, 0, -1)
+    assert_in_delta warm.rain + cold.snow + island.intercepted + island.fog, 9, 1.0e-6
     assert island.snow == 0
     assert Precipitation.contact(fall, 1, 0, 0, -2).snow == 0
     assert Precipitation.contact(%{fall | frozen: 1}, 0, 0, 0, -1).snow == 1
@@ -59,5 +62,43 @@ defmodule Wyram.Engine.AtmosphereTest do
     assert Atmosphere.deposit(ids, 4, wet, false, false) == {:replace, 5}
     assert Atmosphere.deposit(ids, 6, wet, false, false) == :keep
     assert Atmosphere.deposit(ids, 6, wet, false, true) == {:above, 3}
+  end
+
+  test "a flier and a walker agree on the same illuminated and shaded ledges" do
+    p = %{base: 650, air: -2.0, energy: 0, inversion: 0.0, humidity: 1.0, source: 0.8}
+
+    sample = %{
+      location: [12, 500, -9],
+      ground_temperature: -2.0,
+      temperature: -2.0,
+      water: %{},
+      contact: %{fog: 0.0, dew: 0.0},
+      profile: p
+    }
+
+    high = Atmosphere.receive_at(%{sample | temperature: -20.0}, 520, 0)
+    low = Atmosphere.receive_at(sample, 520, 0)
+    assert high.contact == low.contact
+    assert high.location == [12, 520, -9]
+    assert high.contact.snow == 0.8
+    assert high.contact.retained == 0.8
+    assert Atmosphere.receive_at(sample, 520, 15).contact.rain == 0.8
+    assert Atmosphere.receive_at(sample, 651, 0).contact.delivered == 0.0
+  end
+
+  test "a deposited layer thaws over visits and a dwarf's cover survives both" do
+    ids = %{snow: 1, thaw: 2, flame: 3, wood: MapSet.new()}
+    w = %{ground_temperature: 4, contact: %{rain: 0.0, snow: 0.0}, dust: nil}
+    assert Atmosphere.deposit(ids, 1, w, false, false) == {:replace, 2}
+    assert Atmosphere.deposit(ids, 2, w, false, false) == {:replace, 0}
+
+    assert Atmosphere.deposit(ids, 2, %{w | ground_temperature: -1}, false, false) ==
+             {:replace, 1}
+
+    permanent =
+      Weathering.placed(%{"wyram:snow_cover" => 1, "wyram:laid_snow" => 4}, 1)
+
+    assert permanent == 4
+    assert Atmosphere.deposit(ids, permanent, w, false, false) == :keep
   end
 end

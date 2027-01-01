@@ -23,6 +23,17 @@ fn shown(position: vec3<f32>, paint: u32) -> Output {
   return shown(position, paint);
 }
 
+// A spray's upper vertices bend in the same gust as the falling snow.
+@vertex fn vs_spray(@location(0) position: vec3<f32>, @location(1) paint: u32) -> Output {
+  var output = shown(position, paint);
+  if light.origin.z > 0.0 {
+    let wave = sin(light.heaven.z*3.1 - dot(position.xz, normalize(light.wind.xy+vec2<f32>(0.001)))*0.42);
+    let bent = light.wind.xy * (0.009 + wave*0.007) * fract(position.y-0.001);
+    output.position = camera.view_projection * vec4<f32>(position + vec3<f32>(bent.x,0.0,bent.y),1.0);
+  }
+  return output;
+}
+
 // Solid faces of chunks. Uses chunk_faces.wgsl.
 @vertex fn vs_chunk(
   @builtin(vertex_index) vertex: u32,

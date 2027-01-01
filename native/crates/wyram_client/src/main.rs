@@ -670,7 +670,7 @@ impl Graphics {
         let pipeline = make_pipeline("vs_main", false, false);
         let hand_pipeline = make_pipeline("vs_hand", false, false);
         let blended_pipeline = make_pipeline("vs_main", true, false);
-        let spray_pipeline = make_pipeline("vs_main", false, true);
+        let spray_pipeline = make_pipeline("vs_spray", false, true);
         let characters = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Character vertex batch"),
             size: (characters::MAX_VERTICES * size_of::<Vertex>()) as u64,

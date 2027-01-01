@@ -715,6 +715,34 @@ fn geology() -> Settings {
 }
 
 #[test]
+fn ancient_supply_is_independent_of_the_modern_shoreline() {
+    let mut options = geology();
+    let present = Generator::new(2026, geology()).unwrap();
+    // sea_level moves the entire datum. Change the present continental field instead.
+    options.fields[0].salt ^= 0x45444745;
+    let shifted = Generator::new(2026, options).unwrap();
+    let mut changed = false;
+    let mut reversal = false;
+    for x in (-10900..11000).step_by(92) {
+        let history = present.climate_history(x, -96);
+        let other = shifted.climate_history(x, -96);
+        assert_eq!(history[..5], other[..5]);
+        changed |= (history[5].elevation > 0) != (other[5].elevation > 0);
+        reversal |= history[..5].iter().any(|a| a.moisture > 600) && history[5].moisture < 450;
+        for age in history {
+            assert!(age.moisture <= 1000);
+            assert_eq!(age.ice, age.temperature < 0 && age.moisture > 300);
+        }
+    }
+    assert!(changed, "unchanged elevations");
+    assert!(
+        reversal,
+        "no reversal: {:?}",
+        present.climate_history(-7776, -96)
+    );
+}
+
+#[test]
 fn geology_open_sea_separates_continents() {
     for seed in [2026, 811] {
         let g = Generator::new(seed, geology()).unwrap();

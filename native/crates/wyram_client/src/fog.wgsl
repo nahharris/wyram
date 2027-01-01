@@ -84,10 +84,14 @@ fn density(p: vec3<f32>) -> f32 {
   let clouds = clouds_begin(RAIN_CLOUDS);
   let everywhere = 0.25 * (1.0 - smoothstep(clouds - 80.0, clouds, p.y));
   if light.origin.z > 0.0 {
-    let air = air_column(p.xz);
+    // Displace the bank edge continuously in world space. Never project a
+    // straight grid crease along the skyline or extend the last row forever.
+    let curl = vec2<f32>(sin(p.z*0.037+p.x*0.012),cos(p.x*0.041-p.z*0.016));
+    let air = air_column(p.xz+curl*12.0);
+    let limit = 1.0 - smoothstep(245.0,415.0,distance(light.eye.xz,p.xz));
     let bank = (1.0-smoothstep(air.y-14.0,air.y+12.0,p.y+wisps*9.0))*air.x;
-    let curtain = smoothstep(air.y-30.0,air.y+90.0,p.y)*air.w;
-    return 0.00035 + (bank*0.052+curtain*0.009)*(0.55+wisps);
+    let curtain = (1.0-smoothstep(clouds-16.0,clouds,p.y))*air.w;
+    return 0.00035 + limit*(bank*0.052+curtain*0.009)*(0.55+wisps);
   }
   return light.weather.x * (everywhere + low * (0.3 + 1.6 * smoothstep(0.3, 0.75, wisps)));
 }

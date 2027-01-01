@@ -41,12 +41,7 @@ defmodule Wyram.Engine.Atmosphere do
         {{elem(site, 0), w}, [w.fog, w.fog_top, w.rain_clouds, w.water.source]}
       end
 
-    flash =
-      if rem(floor(t), 8) == 4 do
-        Enum.find_value(samples, fn {{{a, b}, w}, _} ->
-          if w.storm > 0.3 and abs(a - x) + abs(b - z) > 120, do: [a, hd(w.cloud_heights) + 32, b]
-        end)
-      end
+    flash = if rem(floor(t), 8) == 4, do: distant_flash(samples, x, z)
 
     %{
       weather_origin: [left, north],
@@ -54,6 +49,12 @@ defmodule Wyram.Engine.Atmosphere do
       weather_clock: t,
       cloud_flash: flash
     }
+  end
+
+  defp distant_flash(samples, x, z) do
+    Enum.find_value(samples, fn {{{a, b}, w}, _} ->
+      if w.storm > 0.3 and abs(a - x) + abs(b - z) > 120, do: [a, hd(w.cloud_heights) + 32, b]
+    end)
   end
 
   @doc "The six source basins in geological order, with moisture change from the previous age."
@@ -68,8 +69,8 @@ defmodule Wyram.Engine.Atmosphere do
     |> elem(0)
   end
 
-  def observe(g, {{x, z}, [c, w, e, n, s, ww, ee, west, east]}, y, t, chosen) do
-    f = Front.at(g.seed, x, z, t)
+  # Four local slopes at 48 blocks, then two fetch samples per side.
+  def observe(g, {{x, z}, [c, w, e, n, s, west384, east384, west, east]}, y, t, chosen) do
     sea = g.atmosphere
     ground = max(sea, c.height)
     name = Enum.at(g.biome_names, c.land)
@@ -78,13 +79,16 @@ defmodule Wyram.Engine.Atmosphere do
     day = cos((t - 840) / 1440 * 2 * :math.pi())
     shore = fn a -> unit((sea + 24 - a.height) / 48) end
     maritime = (shore.(w) + shore.(e) + shore.(n) + shore.(s)) / 4
+    # Divides slow the band. The same pulse can arrive earlier through a pass.
+    delay = unit((ground - sea) / 500) * 36 - 8 * maritime + if(c.island, do: 4, else: 0)
+    f = Front.at(g.seed, x, z, t - delay)
     {u, v} = f.wind
     up = unit(0.5 + u / 6)
-    supply = up * (shore.(ww) + shore.(west)) + (1 - up) * (shore.(ee) + shore.(east))
+    supply = up * (shore.(west384) + shore.(west)) + (1 - up) * (shore.(east384) + shore.(east))
 
     ridge =
-      up * max(w.height, max(ww.height, west.height)) +
-        (1 - up) * max(e.height, max(ee.height, east.height))
+      up * max(w.height, max(west384.height, west.height)) +
+        (1 - up) * max(e.height, max(east384.height, east.height))
 
     shadow = unit((ridge - ground) / 300)
     slope = (e.height - w.height) / 96
@@ -94,14 +98,17 @@ defmodule Wyram.Engine.Atmosphere do
     shade = if c.island, do: 1.0, else: 0.0
     current = sin(x / 3200 + z / 5000 + f.phase)
     belt = sin(z / 9200 + sin(x / 8200) * 0.42 + f.phase)
-    warmth = 12 + 27 * (heat - 0.5) + 13 * belt + local_heat(name)
+    heat_sources = Enum.map([c, w, e, n, s], &Enum.at(g.biome_names, &1.land))
+    geothermal = Enum.sum(Enum.map(heat_sources, &local_heat/1)) / 5
+    recycled = Enum.sum(Enum.map(heat_sources, &recycle/1)) / 5
+    warmth = 12 + 27 * (heat - 0.5) + 13 * belt + geothermal
 
     temperature =
       warmth + day * (6 - 3 * maritime) + f.change - 0.064 * (ground - sea) - 2 * shade
 
     vapour =
       unit(
-        0.1 + 0.62 * wet + supply * (0.145 + 0.055 * current) + recycle(name) + f.wet * 0.32 -
+        0.1 + 0.62 * wet + supply * (0.145 + 0.055 * current) + recycled + f.wet * 0.32 -
           0.31 * shadow
       )
 
@@ -110,24 +117,24 @@ defmodule Wyram.Engine.Atmosphere do
         vapour - day * 0.12 + 0.16 * lift - current * maritime * 0.12 + (ground - sea) * 0.00045
       )
 
-    local_fog = unit((humidity - 0.76) * 4 + bank * (1 - day) * 0.28 + local_heat(name) * 0.014)
+    local_fog = unit((humidity - 0.76) * 4 + bank * (1 - day) * 0.28 + geothermal * 0.014)
     weather = chosen || natural(f, humidity, lift, local_fog, shadow)
     cloud = Weather.clouded(weather)
     floor_y = max(sea + 32, round(base - 260 * cloud.rain_clouds - 115 * humidity + 72 * shadow))
     rain_base = min(heaps - 65, max(ground + 16, floor_y))
     heights = [rain_base, heaps + round(f.cell * 55), veils + round(f.cell * 110)]
     lapse = fn altitude -> temperature - 0.064 * (altitude - ground) end
-    depth = rain_base - ground
-    middle = lapse.(ground + depth / 2) + max(0, -day) * bank * 14
 
-    water =
-      Precipitation.fall(
-        cloud.rain,
-        humidity,
-        depth,
-        {lapse.(rain_base), middle, temperature},
-        f.cell
-      )
+    profile = %{
+      source: cloud.rain,
+      air: temperature,
+      base: rain_base,
+      humidity: humidity,
+      inversion: max(0, -day) * bank * 14,
+      energy: f.cell
+    }
+
+    water = fall_at(profile, ground, ground)
 
     surface = temperature + day * (1 - cloud.rain_clouds) * (4 - 2 * shade) - slope * 2
 
@@ -144,8 +151,10 @@ defmodule Wyram.Engine.Atmosphere do
 
     breeze = day * (shore.(w) - shore.(e)) * 2
 
+    funnel = 1 + 0.45 * unit((min(n.height, s.height) - ground) / 42)
+
     wind = [
-      u * (1 - 0.55 * shadow) + breeze + slope * day,
+      u * funnel * (1 - 0.55 * shadow) + breeze + slope * day,
       lift * 3 + shade * 1.8,
       v + cross * day
     ]
@@ -155,6 +164,7 @@ defmodule Wyram.Engine.Atmosphere do
     cloud = Map.new(cloud, fn {k, a} -> {k, a * realm} end)
 
     Map.merge(cloud, %{
+      profile: profile,
       interval: [floor(t), floor(t) + 1],
       location: [x, ground, z],
       temperature: lapse.(max(y, ground)),
@@ -162,6 +172,7 @@ defmodule Wyram.Engine.Atmosphere do
       humidity: humidity,
       vapour: vapour,
       front: f.kind,
+      prevailing: f.prevailing,
       gust: f.gust,
       wind: wind,
       water: water,
@@ -171,15 +182,16 @@ defmodule Wyram.Engine.Atmosphere do
       fog_top: ground + 8 + 98 * cloud.fog + 32 * bank,
       fog_kind: mist(name, maritime, temperature, bank),
       rain: (water.liquid + water.frozen) * realm,
-      salt_spray:
-        if(maritime > 0 and maritime < 1 and ground - sea <= 32,
-          do: maritime * (1 - shadow) * abs(u) / 12,
-          else: 0.0
-        ),
+      salt_spray: spray(maritime, ground - sea, shadow, u),
       terrain_height: ground,
       island: if(c.island, do: Tuple.to_list(c.island))
     })
   end
+
+  defp spray(marine, height, shadow, u) when marine > 0 and marine < 1 and height <= 32,
+    do: marine * (1 - shadow) * abs(u) / 12
+
+  defp spray(_, _, _, _), do: 0.0
 
   defp natural(f, h, lift, fog, shadow) do
     chance = unit(f.wet * 1.35 + h * 0.88 + lift * 0.18 - 0.89 - shadow * 0.2)
@@ -204,38 +216,44 @@ defmodule Wyram.Engine.Atmosphere do
     end
   end
 
-  @doc "Re-evaluate fall at first contact. Only the receiving surface gets the input."
-  def receive_at(%{terrain_height: ground, cloud_heights: [base | _]} = w, y, heat) do
-    depth = max(0, base - y)
+  defp fall_at(p, ground, y) do
+    depth = max(0, p.base - y)
+    air = p.air - 0.064 * (y - ground)
+
+    Precipitation.fall(
+      if(depth > 0, do: p.source, else: 0.0),
+      p.humidity,
+      depth,
+      {air - depth * 0.064, air - depth * 0.032 + p.inversion, air},
+      p.energy
+    )
+  end
+
+  @doc "Evaluate the same air column at an edited roof, island, canopy or excavation."
+  def receive_at(%{location: [x, ground, z]} = w, y, heat) do
     local = w.ground_temperature - 0.064 * (y - ground) + heat
-
-    water =
-      cond do
-        y >= base ->
-          Precipitation.fall(0.0, 0, 0, {0, 0, 0}, 0)
-
-        abs(y - ground) < 3 ->
-          w.water
-
-        true ->
-          air = w.temperature - 0.064 * (y - ground)
-
-          Precipitation.fall(
-            w.water.source,
-            w.humidity,
-            depth,
-            {air - depth * 0.064, air - depth * 0.032, air},
-            w.storm
-          )
-      end
-
+    water = fall_at(w.profile, ground, y)
     contact = Precipitation.contact(water, 0.0, w.contact.fog, w.contact.dew, local)
-    %{w | contact: contact, ground_temperature: local, water: water}
+    # Retention is a subdivision of first delivery. It never adds more water.
+    caught = if y > ground, do: water.liquid + water.frozen, else: 0.0
+
+    %{
+      w
+      | location: [x, y, z],
+        contact: Map.put(contact, :retained, caught),
+        ground_temperature: local,
+        water: water
+    }
   end
 
   @doc "The receiving block has already been checked for exposure by its region."
   def deposit(%{flame: id}, id, w, _, _), do: remove(w.contact.rain > 0.04 or w.contact.snow > 0)
-  def deposit(%{snow: id}, id, w, _, _), do: remove(w.ground_temperature > 0)
+
+  def deposit(%{snow: id, thaw: thaw}, id, w, _, _),
+    do: if(w.ground_temperature > 0, do: {:replace, thaw}, else: :keep)
+
+  def deposit(%{thaw: id, snow: snow}, id, w, _, _),
+    do: if(w.ground_temperature > 0, do: {:replace, 0}, else: {:replace, snow})
 
   def deposit(%{puddle: id}, id, w, _, _),
     do: remove(w.contact.rain <= 0.04 and w.ground_temperature > 0)

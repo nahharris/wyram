@@ -16,7 +16,6 @@ defmodule Wyram.Engine.Region do
   alias Wyram.Engine.Evidence, warn: false
 
   alias Wyram.Engine.{
-    Atmosphere,
     ClientPort,
     LiquidFlow,
     LiquidSimulation,
@@ -108,8 +107,17 @@ defmodule Wyram.Engine.Region do
     {:reply, id, state}
   end
 
-  defp serve({:weather, key, local, ids, w, bolt}, state),
-    do: weather(state, key, local, ids, w, bolt)
+  defp serve({:weather_read, columns}, state) do
+    {:reply, weather_read(state.chunks, columns), state}
+  end
+
+  defp serve({:weather_apply, columns, revisions, edits}, state) do
+    if weather_revisions(state.chunks, columns) == revisions do
+      {:reply, :ok, Enum.reduce(edits, state, &weather_write/2)}
+    else
+      {:reply, :stale, state}
+    end
+  end
 
   defp serve({:empty_catcher, key, local, full, empty}, state),
     do: edit_block(state, key, local, empty, full)
@@ -377,82 +385,59 @@ defmodule Wyram.Engine.Region do
       do: notify_liquid({cx * 16 + x, cy * 16 + y, cz * 16 + z}, old, id, table)
   end
 
-  # All edited chunks stay resident, including roofs above the view.
-  # Never generate an absent chunk just to lay cover.
-  defp weather(state, {cx, cy, cz}, {x, y, z}, ids, w, bolt) do
-    top =
-      state.chunks
-      |> Enum.filter(fn {{a, b, c}, _} -> a == cx and c == cz and b >= cy end)
-      |> Enum.sort_by(fn {{_, b, _}, _} -> -b end)
-      |> Enum.find_value(fn {{_, level, _} = key, chunk} ->
-        first = if level == cy, do: y, else: 0
-        positions = for j <- 15..first//-1, do: {x, j, z}
-        {:ok, values} = Native.read_blocks(chunk.data, positions)
+  # Never load terrain for the weather. A roof edit during sampling
+  # invalidates the region's whole observation, including the ground below.
+  defp weather_revisions(chunks, columns) do
+    for {{x, y, z}, chunk} <- chunks,
+        Map.has_key?(columns, {x, z}),
+        into: %{},
+        do: {{x, y, z}, chunk.revision}
+  end
 
-        case Enum.find_index(values, &(&1 != 0)) do
-          nil -> nil
-          i -> {key, 15 - i, Enum.at(values, i)}
-        end
+  defp weather_read(chunks, columns) do
+    revisions = weather_revisions(chunks, columns)
+
+    values =
+      Enum.flat_map(revisions, fn {{cx, cy, cz} = key, _} ->
+        points =
+          for {x, low, z, high} <- columns[{cx, cz}],
+              j <- 0..15,
+              (cy * 16 + j) in low..high,
+              do: {x, cy * 16 + j, z}
+
+        read_weather(chunks[key], points)
       end)
 
-    weather_top(state, top, x, z, ids, w, bolt)
+    {revisions, values}
   end
 
-  defp weather_top(state, nil, _, _, _, _, _), do: {:reply, :skip, state}
+  defp read_weather(_, []), do: []
 
-  defp weather_top(state, {{a, b, c} = key, y, id}, x, z, ids, w, bolt) do
-    above = {a, b + div(y + 1, 16), c}
-    j = rem(y + 1, 16)
+  defp read_weather(chunk, points) do
+    locals =
+      Enum.map(points, fn {x, y, z} ->
+        {Integer.mod(x, 16), Integer.mod(y, 16), Integer.mod(z, 16)}
+      end)
 
-    w =
-      Atmosphere.receive_at(w, b * 16 + y, nearby_heat(state.chunks[key].data, x, y, z, ids.heat))
-
-    hollow = w.contact.rain > 0 and hollow?(state.chunks[above], x, j, z)
-
-    edit =
-      case Atmosphere.deposit(ids, id, w, bolt, hollow) do
-        {:above, next}
-        when is_map_key(state.chunks, above) and not is_map_key(state.liquids, id) ->
-          edit_block(state, above, {x, j, z}, next, 0)
-
-        {:replace, next} ->
-          edit_block(state, key, {x, y, z}, next, id)
-
-        _ ->
-          {:reply, :skip, state}
-      end
-
-    {:reply, result, updated} = edit
-    {:reply, if(bolt, do: {:hit, b * 16 + y}, else: result), updated}
+    {:ok, values} = Native.read_blocks(chunk.data, locals)
+    Enum.zip(points, values)
   end
 
-  defp nearby_heat(data, x, y, z, hot) do
-    points =
-      for {i, j, k} <- [
-            {x, y, z},
-            {x - 1, y, z},
-            {x + 1, y, z},
-            {x, y, z + 1},
-            {x, y, z - 1},
-            {x, y - 1, z}
-          ],
-          i in 0..15,
-          j in 0..15,
-          k in 0..15,
-          do: {i, j, k}
+  defp weather_write({key, batch}, state) do
+    chunk = state.chunks[key]
 
-    {:ok, blocks} = Native.read_blocks(data, points)
-    if Enum.any?(blocks, &MapSet.member?(hot, &1)), do: 28, else: 0
+    case Native.compare_write_blocks(chunk.data, batch) do
+      {:ok, data} ->
+        Enum.each(batch, fn {x, y, z, old, id} ->
+          notify_edit(key, {x, y, z}, old, id, state.liquids)
+        end)
+
+        commit_edit(state, key, chunk.revision + 1, data)
+
+      _ ->
+        state
+    end
   end
-
-  defp hollow?(%{data: data}, x, y, z) when x in 1..14 and z in 1..14 do
-    {:ok, neighbours} =
-      Native.read_blocks(data, [{x + 1, y, z}, {x - 1, y, z}, {x, y, z + 1}, {x, y, z - 1}])
-
-    Enum.all?(neighbours, &(&1 != 0))
-  end
-
-  defp hollow?(_, _, _, _), do: false
 
   defp commit_edit(state, key, revision, data) do
     observe(Evidence.committed(key, revision))

@@ -5,6 +5,7 @@ defmodule Wyram.Blocks.Weather do
   alias Wyram.Capability.{Collision, Geometry, Material, Surface}
 
   flora(SnowCover, :carpet, {213, 228, 244}, {246, 249, 255})
+  flora(ThawingSnow, :carpet, {178, 201, 218}, {225, 239, 251})
   flora(LaidSnow, :carpet, {213, 228, 244}, {246, 249, 255})
   flora(BlownAsh, :carpet, {70, 62, 68}, {154, 135, 131})
   flora(LaidAsh, :carpet, {70, 62, 68}, {154, 135, 131})

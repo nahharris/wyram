@@ -276,7 +276,17 @@ fn former_supply(seed: u64, old: &Basin, age: usize, height: i16) -> u16 {
 
 /// Basin identity and reconstructed source location, relief above the sea
 /// of the time, prevailing flow, temperature (tenths C), moisture and ice.
-pub type ClimateRecord = (u64, i32, i32, i16, i8, i16, u16, bool, bool);
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ClimateRecord {
+    pub basin: u64,
+    pub origin: (i32, i32),
+    pub elevation: i16,
+    pub eastward: bool,
+    pub temperature: i16,
+    pub moisture: u16,
+    pub ice: bool,
+    pub island: bool,
+}
 
 impl Generator {
     /// Old climates depend only on their own plate reconstruction. Modern
@@ -313,17 +323,16 @@ impl Generator {
                     .is_some_and(|s| s.at(self.seed, [u as f64, 0., v as f64]).is_some())
                     && age >= (old.key() % 5) as usize
             };
-            (
-                old.key(),
-                u,
-                v,
-                height,
-                wind as i8,
-                t,
-                wet,
-                t < 0 && wet > 300,
+            ClimateRecord {
+                basin: old.key(),
+                origin: (u, v),
+                elevation: height,
+                eastward: wind > 0,
+                temperature: t,
+                moisture: wet,
+                ice: t < 0 && wet > 300,
                 island,
-            )
+            }
         })
     }
 }
@@ -786,6 +795,13 @@ fn chamber_ceiling(ground: i32, requested: i32) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_divide_removes_only_part_of_the_supply() {
+        for (ridge, expected) in [(-40, 800), (0, 800), (125, 700), (500, 400), (850, 400)] {
+            assert_eq!(across_divide(800, ridge, 0), expected);
+        }
+    }
 
     #[test]
     fn neighbouring_beds_overlap_without_a_vertical_step() {

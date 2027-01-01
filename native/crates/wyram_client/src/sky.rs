@@ -64,6 +64,7 @@ pub struct Atmosphere {
     pub gust: f32,
     pub strike: Option<[f32; 3]>,
     pub cloud_flash: Option<[f32; 3]>,
+    pub prevailing: f32,
     pub dust: Option<String>,
 }
 
@@ -124,7 +125,9 @@ pub struct Mood {
     pub origin: [f32; 4],
     pub wind: [f32; 4],
     pub drift: [[f32; 2]; LAYERS],
+    pub tower: f32,
     pub strike: Option<[f32; 3]>,
+    pub cloud_flash: Option<[f32; 3]>,
     /// Direction from the land to the light. It moves in small steps.
     pub toward: Vec3,
     /// Where the sun or the moon is seen.
@@ -165,7 +168,6 @@ pub struct Mood {
 
 pub struct Sky {
     field: [[f32; 4]; 64],
-    drift: [[f32; 2]; LAYERS],
     received: f32,
     goal: Option<Message>,
     hour: f32,
@@ -180,7 +182,6 @@ impl Default for Sky {
     fn default() -> Self {
         Self {
             field: [[0.; 4]; 64],
-            drift: Default::default(),
             received: 0.,
             goal: None,
             hour: 0.,
@@ -241,13 +242,6 @@ impl Sky {
             for (row, target) in self.field.iter_mut().zip(&air.weather_grid) {
                 for (a, b) in row.iter_mut().zip(target) {
                     *a += (*b - *a) * share;
-                }
-            }
-            // Sampling adds the offset, so subtract the distance the wind travelled.
-            for (i, layer) in self.drift.iter_mut().enumerate() {
-                let step = seconds * (1. + i as f32) / clouds::SQUARES[i];
-                for (offset, velocity) in layer.iter_mut().zip([air.wind[0], air.wind[2]]) {
-                    *offset = (*offset - velocity * step).rem_euclid(clouds::SIDE as f32);
                 }
             }
         }
@@ -320,11 +314,19 @@ impl Sky {
                 air.water.source,
             ],
             drift: if regional {
-                self.drift
+                // A world clock fixes the pattern on reconnect. Upper currents
+                // follow the prevailing belt even during a local reversal.
+                let direction = if air.prevailing > 0.5 { -1. } else { 1. };
+                std::array::from_fn(|i| {
+                    let [east, south] = clouds::drift(i, clock);
+                    [direction * east, -south]
+                })
             } else {
                 std::array::from_fn(|i| clouds::drift(i, clock))
             },
+            tower: if regional { self.now.storm } else { 0. },
             strike: air.strike,
+            cloud_flash: air.cloud_flash,
             horizon: mood.horizon * tint,
             zenith: mood.zenith * tint,
             afterglow: afterglow(self.hour, self.evening.seen_from(height, heights)),
@@ -335,7 +337,15 @@ impl Sky {
             flash: flash * flash_seen,
             bolt,
             flicker: Rising {
-                light: flicker.light * flash_seen,
+                light: if regional {
+                    if air.cloud_flash.is_some() {
+                        flash * flash_seen
+                    } else {
+                        0.
+                    }
+                } else {
+                    flicker.light * flash_seen
+                },
                 ..flicker
             },
             rises: clouds::rises(clock),
@@ -478,7 +488,9 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
         origin: [0.; 4],
         wind: [0.; 4],
         drift: [[0.; 2]; LAYERS],
+        tower: 0.,
         strike: None,
+        cloud_flash: None,
         toward: if moon { -stepped } else { stepped },
         body,
         sun: direct * passing(weather),

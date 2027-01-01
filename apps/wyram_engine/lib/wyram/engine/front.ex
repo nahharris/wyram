@@ -19,7 +19,8 @@ defmodule Wyram.Engine.Front do
     turn = unit(3 * sin(t / 900 + z / 1900 + phase) - 1.9) * abs(2 * east - 1)
     flow = (2 * east - 1) * (1 - 2 * turn)
     local = cell(seed, x, z, t)
-    edge = mix.(:gust) * (1 - turn) + reverse.gust * turn
+    ahead = cell(seed, x, z, t + 30)
+    edge = max(unit((ahead - local) * 2), mix.(:gust) * (1 - turn) + reverse.gust * turn)
     cover = mix.(:cover) * (1 - turn) + reverse.cover * turn
     wet = mix.(:wet) * (1 - turn) + reverse.wet * turn
     energy = max(local, mix.(:energy) * (1 - turn) + reverse.energy * turn)
@@ -55,9 +56,11 @@ defmodule Wyram.Engine.Front do
     # A slowly varying anchored boundary can admit several successive cells.
     cycle = t / 5400 + track * 0.31
 
+    stall_time = if rem(seed + track, 17) == 0, do: 3, else: 1
+
     stalled =
       ramp(sin(x / 1600 + z / 3200 + rem(seed, 37)), 0.87, 0.99) *
-        ramp(cos(cycle * 6.283185), 0.15, 0.7)
+        ramp(cos(cycle * 6.283185 / stall_time), 0.15, 0.7)
 
     wet = max(strength, stalled * (0.55 + 0.45 * sin(age * :math.pi() / 140)))
 

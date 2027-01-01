@@ -29,6 +29,8 @@ for {x, t} <- [{-9074, 480}, {-7776, 480}, {-6864, 480}, {999_999, 480}, {-7776,
   a = Atmosphere.at(g, p, t, nil)
   ages = Atmosphere.history(g, x, -96)
   6 = length(ages)
+  true = Enum.all?(ages, &(&1.moisture >= 0 and &1.moisture <= 1))
+  true = byte_size(Jason.encode!(Sky.packet(p))) < 8192
   true = a == Atmosphere.at(g, p, t, nil)
   size = byte_size(Jason.encode!(Sky.packet(p)))
 
@@ -69,13 +71,53 @@ case World.get_block(x, y, z) do
     {:ok, _} = World.set_block(x, y, z, empty)
     {:ok, _} = World.set_block(x, y + 2, z, empty)
     # Hold the receiving surface warm for this controlled exposure.
-    wet = %{w | temperature: 15.0, ground_temperature: 15.0, storm: 0.0, humidity: 1.0}
-    {:hit, top} = World.weather({x, h - 1, z}, ids, wet, true)
+    warm = %{w.profile | air: 15.0, humidity: 1.0, energy: 0.0}
+    wet = %{w | profile: warm, ground_temperature: 15.0}
+
+    [%{strike: true, location: [^x, top, ^z], contact: contact}] =
+      Weathering.resolve([{{x, h - 1, z}, wet, true}], ids)
+
+    true = contact.retained > 0
     true = top == y + 2
+    # A roof added between the read and commit invalidates the old strike.
+    {stamps, _} = World.weather_snapshot([{x, y, z, y + 3}])
+    {:ok, _} = World.set_block(x, y + 3, z, full)
+    applied = World.weather_apply(stamps, [{{x, y, z}, empty, full}])
+    false = World.accepted_weather?(applied, {x, y, z})
+    ^empty = World.get_block(x, y, z)
+    {:ok, _} = World.set_block(x, y + 3, z, 0)
+
+    # Put identical hollows on a chunk boundary and inside its neighbour.
+    # An excavated floor is below the original reference height.
+    floor = y + 8
+    material = Enum.min(ids.wood)
+
+    for a <- [x, x + 4] do
+      {:ok, _} = World.set_block(a, floor, z, material)
+
+      for {dx, dz} <- [{-1, 0}, {1, 0}, {0, 1}, {0, -1}] do
+        {:ok, _} = World.set_block(a + dx, floor + 1, z + dz, material)
+      end
+
+      {:ok, _} = World.set_block(a, floor + 1, z, 0)
+      {:ok, _} = World.set_block(a, floor + 2, z, 0)
+    end
+
+    batch =
+      for a <- [x, x + 4],
+          do: {{a, floor + 2, z}, %{wet | location: [a, w.terrain_height, z]}, false}
+
+    key = {Integer.floor_div(x, 16), Integer.floor_div(floor + 1, 16), Integer.floor_div(z, 16)}
+    [{_, %{revision: old}}] = World.get_chunk_snapshots([key])
+    [_, _] = Weathering.resolve(batch, ids)
+    [{_, %{revision: new}}] = World.get_chunk_snapshots([key])
+    true = new == old + 1
+    for a <- [x, x + 4], do: true = World.get_block(a, floor + 1, z) == ids.puddle
     :ok = World.save()
     IO.puts("Saved the exposed and sheltered collectors")
 
   ^empty ->
+    true = World.get_block(x, y + 9, z) == ids.puddle
     IO.puts("Reopened the two collectors")
 end
 

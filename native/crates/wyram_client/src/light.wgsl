@@ -54,7 +54,8 @@ fn air_column(world: vec2<f32>) -> vec4<f32> {
   let p = clamp((world-light.origin.xy)/max(1.0,light.origin.z), vec2<f32>(0.0),vec2<f32>(7.0));
   let cell = min(vec2<u32>(p),vec2<u32>(6u));
   let i = cell.y*8u+cell.x;
-  let f = p-vec2<f32>(cell);
+  let uv = p-vec2<f32>(cell);
+  let f = uv*uv*(3.0-2.0*uv);
   return mix(mix(light.field[i],light.field[i+1u],f.x),mix(light.field[i+8u],light.field[i+9u],f.x),f.y);
 }
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;

@@ -1120,7 +1120,13 @@ impl Light {
             );
         }
         let [chunks, ground, land] = self.depths;
-        let slabs = mood.heights.slabs();
+        let mut slabs = mood.heights.slabs();
+        // Mature towers fill most of the gap, while their tops stay below
+        // the next deck. Layer ordering and proximity mist use the same slab.
+        for i in 0..LAYERS - 1 {
+            let room = (slabs[i + 1].base - slabs[i].top).max(0.);
+            slabs[i].top += room * 0.85 * mood.tower.clamp(0., 1.);
+        }
         let order = clouds::order(slabs, eye.y);
         let order = [order.up, order.down, 0].map(|v| v as f32);
         let flicker = mood.flicker;
@@ -1175,8 +1181,8 @@ impl Light {
                 [x, z, order[i], 0.0]
             }),
             storm: [
-                eye.x + flicker.away.x,
-                eye.z + flicker.away.z,
+                mood.cloud_flash.map_or(eye.x + flicker.away.x, |p| p[0]),
+                mood.cloud_flash.map_or(eye.z + flicker.away.z, |p| p[2]),
                 flicker.light,
                 bolt,
             ],

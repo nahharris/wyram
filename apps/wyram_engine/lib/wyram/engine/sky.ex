@@ -85,7 +85,8 @@ defmodule Wyram.Engine.Sky do
 
   @impl true
   def handle_call({:at, place}, _from, state) do
-    {:reply, observe(state, place, time(state)), state}
+    sky = observe(state, place, time(state))
+    {:reply, if(Map.has_key?(sky, :wind), do: shelter(sky, place), else: sky), state}
   end
 
   def handle_call(:snapshot, _from, state) do
@@ -114,8 +115,20 @@ defmodule Wyram.Engine.Sky do
     sky = observe(%{generation: g, weather: name}, place, t)
 
     if Map.get(g, :atmosphere),
-      do: Map.merge(sky, Atmosphere.grid(g, place, t, @chosen[name])),
+      do: Map.merge(shelter(sky, place), Atmosphere.grid(g, place, t, @chosen[name])),
       else: sky
+  end
+
+  # Shelter changes at the observer, leaving regional currents unchanged.
+  defp shelter(%{wind: [u, v, w]} = sky, {x, y, z}) do
+    {x, y, z} = {floor(x), floor(y), floor(z)}
+    speed = max(0.1, :math.sqrt(u * u + w * w))
+    upwind = for d <- 1..4, do: {x - round(d * u / speed), y, z - round(d * w / speed), y + 1}
+    {_, cells} = World.weather_snapshot([{x, y + 1, z, y + 16} | upwind])
+    wall = Enum.any?(upwind, fn {a, b, c, _} -> Map.get(cells, {a, b, c}, 0) != 0 end)
+    roof = Enum.any?(1..16, fn h -> Map.get(cells, {x, y + h, z}, 0) != 0 end)
+    scale = if wall, do: 0.16, else: 1.0
+    Map.merge(sky, %{wind: [u * scale, if(roof, do: 0.0, else: v), w * scale], sheltered: roof})
   end
 
   defp observe(state, place, time) do
