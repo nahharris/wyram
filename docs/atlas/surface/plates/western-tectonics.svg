@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 548" width="1120" height="548" role="img" aria-labelledby="title desc">
+<title id="title">Two ages of mountains along the western margin</title>
+<desc id="desc">An oceanic plate descends beneath a young offshore volcanic island chain. Across a strait, a much older folded range rises from the mainland. A younger blanket of sediment fills the valley to the east. The section compresses distances and depth.</desc>
+<defs>
+  <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#449eaa"/><stop offset="1" stop-color="#124461"/></linearGradient>
+  <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#f7efdd"/><stop offset="1" stop-color="#faf7ed"/></linearGradient>
+  <linearGradient id="fire" x2="0" y2="1"><stop stop-color="#ffbe65"/><stop offset="1" stop-color="#cc5733"/></linearGradient>
+  <pattern id="beds" width="40" height="34" patternUnits="userSpaceOnUse">
+    <rect width="40" height="34" fill="#c37648"/><path fill="#994c34" d="M0 0H40V10H0Z"/><path stroke="#f0c885" stroke-width="5" d="M0 17H40"/>
+  </pattern>
+  <path id="mainland" d="M515 255L564 224 596 214 620 196 637 156 654 161 674 125 685 132 718 89 749 139 761 128 786 158 815 131 849 179 868 171 885 203 916 212 966 217 1043 202 1120 206V411H515Z"/>
+  <clipPath id="rock"><use href="#mainland"/></clipPath>
+  <path id="fold" d="M475 320Q538 340 595 292C637 257 637 200 683 198S749 298 785 247 808 185 853 247 904 317 983 288 1073 246 1150 275"/>
+  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path fill="#ffefd0" d="M0 0L10 5 0 10Z"/></marker>
+</defs>
+<rect width="1120" height="548" fill="url(#sky)"/>
+<path fill="#e3ddca" d="M536 218L616 147 648 151 684 96 707 130 750 112 778 144 823 122 865 167 900 151 946 183 993 131 1040 156 1120 148V254H536Z"/>
+<path fill="#c9c4b2" d="M443 222L490 184 546 218 600 179 653 221ZM26 217L65 200 110 222Z"/>
+<path fill="url(#sea)" d="M0 222H614V411H0Z"/>
+<path fill="none" stroke="#a5d4cd" stroke-width="3" d="M0 223H319M433 223H567M460 238H519M236 238H284"/>
+<path fill="#814738" d="M0 319H1120V412H0Z"/>
+<path fill="#675662" d="M142 334L185 306 204 304 232 277 291 259 335 206 365 163 383 163 415 207 452 246 488 253 535 246 585 238 611 412H271Z"/>
+<path fill="#483d4b" d="M207 308L284 276 332 235 366 165 351 235 294 294ZM381 164L417 215 468 252 441 250 401 226Z"/>
+<path fill="#b68063" d="M276 261L332 207 365 162 383 162 400 188 382 175 368 171 336 222Z"/>
+<path fill="#a3593c" d="M279 408Q314 389 354 365T448 360L500 411Z"/>
+<path fill="url(#fire)" d="M367 164L373 164 374 225 393 253 379 240 380 288Q416 310 380 323L380 347 365 367 373 324Q340 312 369 289L366 256 347 270 368 244Z"/>
+<path fill="#4b5360" d="M0 266L77 274Q130 285 156 323Q246 345 349 421L359 462Q217 383 132 371L0 338Z"/>
+<path fill="none" stroke="#90a2a4" stroke-width="10" d="M0 266L77 274Q130 285 156 323Q246 345 349 421"/>
+<path fill="none" stroke="#ffefd0" stroke-width="5" marker-end="url(#arrow)" d="M35 309L88 316 122 331M193 355L251 381"/>
+<use href="#mainland" fill="#9e806a"/>
+<g clip-path="url(#rock)" fill="none">
+  <g stroke="#68535a" stroke-width="23">
+    <use href="#fold" y="-56"/><use href="#fold" y="4"/><use href="#fold" y="65"/><use href="#fold" y="129"/>
+  </g>
+  <g stroke="#f1cb86" stroke-width="8">
+    <use href="#fold" y="-34"/><use href="#fold" y="26"/><use href="#fold" y="88"/>
+  </g>
+</g>
+<path fill="#66565a" d="M637 156L655 161 678 125 685 132 718 89 749 139 761 128 789 161 753 160 719 118 687 174Z"/>
+<path fill="#fff9e8" d="M693 122L718 89 739 124 720 110 716 123 708 113Z"/>
+<path fill="url(#beds)" d="M881 197L895 190H933V171H991V186H1007V216L1023 222 1040 207V160H1120V272Q1020 313 930 251Z"/>
+<path fill="#62836b" d="M881 197L895 186H928V167H991V173H935V192H897ZM1039 161V154H1120V161Z"/>
+<path fill="#439ea6" d="M1008 214H1032L1023 222Z"/>
+<g stroke="#67554c" fill="none" stroke-width="1.6">
+  <path d="M150 121V277L158 311M371 92V145M493 169V214M725 56V75M967 112V144"/>
+</g>
+<g fill="#302e30" font-family="Georgia,serif" text-anchor="middle" font-size="25">
+  <text x="150" y="107">Trench</text><text x="371" y="77">Volcanic islands</text>
+  <text x="493" y="155">Strait</text><text x="725" y="42">Older mountain belt</text><text x="967" y="99">Red plateau</text>
+</g>
+<g fill="#fff1d9" font-family="sans-serif" font-size="19" font-weight="bold">
+  <text x="25" y="246">OCEAN</text>
+</g>
+<path fill="#302e30" d="M0 410H1120V548H0Z"/>
+<g font-family="sans-serif" fill="#fff4dd" font-size="21">
+  <text x="29" y="448" fill="#f3c97e" font-weight="bold">WEST · YOUNGER</text>
+  <text x="29" y="480">A plate sinks offshore. Beyond the trench,</text>
+  <text x="29" y="508">volcanoes rise above the waves.</text>
+  <text x="594" y="448" fill="#f3c97e" font-weight="bold">EAST · OLDER</text>
+  <text x="594" y="480">Folded beds mark an earlier collision.</text>
+  <text x="594" y="508">Younger red layers cover their eastern flank.</text>
+</g>
+</svg>

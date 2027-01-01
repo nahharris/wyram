@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="458" viewBox="0 0 1080 458" role="img" aria-labelledby="title desc">
+<title id="title">From the western shore to the eastern hills</title>
+<desc id="desc">A proposed eight thousand block section. A 620 block summit stands west of a flat red plateau at 250. A canyon cuts 150 blocks into the plateau. A shallow inland sea lies in front of lower hills.</desc>
+<defs>
+ <path id="line" d="M60,350 76.8,346.8 78.6,321.2 92.76,317.6 103.2,320.4 114,318 120.36,306.4 129.6,304 139.68,305.6 150,312.4 167.64,290 172.8,294 180,279.2 195,271.6 204,254 205.92,240.8 217.2,261.2 224.4,252.4 237.6,271.2 247.44,256.8 252,230 261.6,222 273.12,188.8 277.2,209.2 280.44,205.2 291.6,218 301.2,182 304.56,166.8 312,169.2 316.8,144.4 320.4,153.2 330,102 336,120 343.2,130 345.96,149.2 355.2,162.4 360,181.6 363.6,176.8 372,198 374.4,216 382.8,215.2 393.6,243.6 403.2,263.2 409.2,267.6 429.6,279.6 438,286.4 447.6,286 451.2,276.8 474,274.8 480,250.8 510,247.6 540,250 564,249.2 578.4,250.4 580.8,267.6 589.2,267.6 591.6,288.4 598.8,289.2 602.4,310.4 613.2,310 616.8,283.6 625.2,282.8 630,256 633.6,250 672,251.2 699.6,249.6 704.4,271.2 720,271.2 726,282 740.4,284.4 756,303.2 783.6,306.4 799.2,318 810,322.8 825.6,333.6 853.2,340.4 873.6,329.6 894,322.8 918,320.8 924,312 942,298.8 958.8,292.8 980.4,305.2 996,308 1015.2,303.2 1020,305.2"/>
+ <clipPath id="cut"><path d="M60,350 76.8,346.8 78.6,321.2 92.76,317.6 103.2,320.4 114,318 120.36,306.4 129.6,304 139.68,305.6 150,312.4 167.64,290 172.8,294 180,279.2 195,271.6 204,254 205.92,240.8 217.2,261.2 224.4,252.4 237.6,271.2 247.44,256.8 252,230 261.6,222 273.12,188.8 277.2,209.2 280.44,205.2 291.6,218 301.2,182 304.56,166.8 312,169.2 316.8,144.4 320.4,153.2 330,102 336,120 343.2,130 345.96,149.2 355.2,162.4 360,181.6 363.6,176.8 372,198 374.4,216 382.8,215.2 393.6,243.6 403.2,263.2 409.2,267.6 429.6,279.6 438,286.4 447.6,286 451.2,276.8 474,274.8 480,250.8 510,247.6 540,250 564,249.2 578.4,250.4 580.8,267.6 589.2,267.6 591.6,288.4 598.8,289.2 602.4,310.4 613.2,310 616.8,283.6 625.2,282.8 630,256 633.6,250 672,251.2 699.6,249.6 704.4,271.2 720,271.2 726,282 740.4,284.4 756,303.2 783.6,306.4 799.2,318 810,322.8 825.6,333.6 853.2,340.4 873.6,329.6 894,322.8 918,320.8 924,312 942,298.8 958.8,292.8 980.4,305.2 996,308 1015.2,303.2 1020,305.2 V380 H60Z"/></clipPath>
+ <pattern id="red" width="121" height="31" patternUnits="userSpaceOnUse"><rect width="121" height="31" fill="#b05b38"/><path d="M0 12H121M0 26H121" stroke="#873e2c" stroke-width="3"/><path d="M0 5H121" stroke="#d48b57" stroke-width="6"/></pattern>
+</defs>
+<rect width="1080" height="458" fill="#faf5e7"/>
+<g font-family="sans-serif" fill="#4e4640" font-size="17">
+ <text x="26" y="32" font-family="Georgia,serif" font-size="25">The western margin</text>
+ <text x="1050" y="32" text-anchor="end" font-size="16">STUDY  /  BLOCKS ABOVE SEA LEVEL  /  HEIGHTS ENLARGED 3⅓×</text>
+<path d="M60 350H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="356" text-anchor="end">0</text>
+<path d="M60 310H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="316" text-anchor="end">100</text>
+<path d="M60 270H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="276" text-anchor="end">200</text>
+<path d="M60 230H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="236" text-anchor="end">300</text>
+<path d="M60 190H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="196" text-anchor="end">400</text>
+<path d="M60 150H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="156" text-anchor="end">500</text>
+<path d="M60 110H1020" stroke="#d5cbb6" stroke-dasharray="5 4"/><text x="48" y="116" text-anchor="end">600</text>
+<path d="M60 85v302" stroke="#d5cbb6"/><text x="60" y="408" text-anchor="middle">0</text>
+<path d="M180 85v302" stroke="#d5cbb6"/><text x="180" y="408" text-anchor="middle">1,000</text>
+<path d="M300 85v302" stroke="#d5cbb6"/><text x="300" y="408" text-anchor="middle">2,000</text>
+<path d="M420 85v302" stroke="#d5cbb6"/><text x="420" y="408" text-anchor="middle">3,000</text>
+<path d="M540 85v302" stroke="#d5cbb6"/><text x="540" y="408" text-anchor="middle">4,000</text>
+<path d="M660 85v302" stroke="#d5cbb6"/><text x="660" y="408" text-anchor="middle">5,000</text>
+<path d="M780 85v302" stroke="#d5cbb6"/><text x="780" y="408" text-anchor="middle">6,000</text>
+<path d="M900 85v302" stroke="#d5cbb6"/><text x="900" y="408" text-anchor="middle">7,000</text>
+<path d="M1020 85v302" stroke="#d5cbb6"/><text x="1020" y="408" text-anchor="middle">8,000</text>
+<path d="M0 350H70V380H0Z M790 322H917V380H790Z" fill="#458896"/>
+<g clip-path="url(#cut)">
+ <rect x="60" y="70" width="960" height="310" fill="#78685d"/>
+ <g fill="none" stroke="#504856" stroke-width="8">
+  <path id="fold" d="M43 381Q120 271 187 310T281 242Q324 110 377 243T516 335 690 411"/>
+  <use href="#fold" y="26"/><use href="#fold" y="52"/><use href="#fold" y="78"/>
+  <use href="#fold" y="-48"/><use href="#fold" y="-75"/><use href="#fold" y="-102"/>
+  <use href="#fold" y="-24" stroke="#f6d399" stroke-width="12"/>
+ </g>
+ <path d="M426 183H812V354L632 346 426 320Z" fill="url(#red)"/>
+ <path d="M446 284H788" stroke="#ffdfa7" stroke-width="7"/>
+ <path d="M306 145L330 102 373 160 326 134Z" fill="#f6f2e9"/>
+</g>
+<use href="#line" stroke="#3b4438" stroke-width="3" fill="none"/>
+<path d="M476 249L536 248 578 249M634 249H701" fill="none" stroke="#5c4540" stroke-width="7"/>
+<g fill="none" stroke="#574c41" stroke-width="1.6">
+ <path d="M113 296L83 316M330 93V81M504 212L513 239M600 203L608 297M847 281V315M963 260V285"/>
+</g>
+<g font-family="Georgia,serif" font-size="22" fill="#322e2a" text-anchor="middle" stroke="#faf5e7" stroke-width="5" paint-order="stroke">
+ <text x="113" y="287">Sea cliff</text><text x="330" y="73">Summit · 620</text>
+ <text x="490" y="202">Plateau · 250</text><text x="645" y="193">Canyon floor · 100</text>
+ <text x="836" y="272">Inland sea</text><text x="960" y="250">Old hills</text>
+</g>
+<path d="M60 436H91" stroke="#f1c27c" stroke-width="10"/>
+<text x="105" y="442">Folded limestone</text><path d="M311 436H342" stroke="#b05b38" stroke-width="10"/>
+<text x="356" y="442">Younger red beds</text><text x="1020" y="442" text-anchor="end">Distance inland from the Ocean, in blocks</text>
+</g></svg>

@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="476" viewBox="0 0 1080 476" role="img" aria-labelledby="title desc">
+<title id="title">Behind the White Stair</title>
+<desc id="desc">An imagined cut from the exposed black seam into a wooded ridge. Coal continues behind young spring terraces, but farther in a buried river channel cuts it away. A petrified Archwood is hidden in an older bed under the channel.</desc>
+<defs>
+ <pattern id="beds" width="212" height="56" patternUnits="userSpaceOnUse">
+  <rect width="212" height="56" fill="#984d37"/>
+  <path d="M0 4H212V23H0Z" fill="#bb6c4a"/>
+  <path d="M0 32H212V49H0Z" fill="#ab5d40"/>
+  <path d="M0 26H212M0 52H212M22 4V26M172 27V52" stroke="#7f3e31" stroke-width="2"/>
+ </pattern>
+ <pattern id="sand" width="54" height="23" patternUnits="userSpaceOnUse">
+  <rect width="54" height="23" fill="#e1b573"/>
+  <path d="M2 18L28 10M34 8L47 4M35 22L51 17" stroke="#c19254" stroke-width="2"/>
+ </pattern>
+ <path id="fir" d="M-3 0V-16H-22L-10-37H-17L-7-53H-12L0-83 13-53H8L18-37H11L23-16H3V0Z"/>
+ <g id="copse" fill="#315845"><use href="#fir" x="0"/><use href="#fir" x="32" y="-4"/><use href="#fir" x="64" y="2"/></g>
+</defs>
+<rect width="1080" height="476" fill="#f7f2e4"/>
+<text x="24" y="36" fill="#372e26" font-family="Georgia,serif" font-size="29">Behind the White Stair</text>
+<text x="1056" y="33" text-anchor="end" font-family="sans-serif" font-size="16" fill="#574638">SECTION INTO THE HILL   /   VERTICAL SCALE EXAGGERATED</text>
+<path d="M0 337H80L147 304H187V263H213V194H247V170H280V147H332L368 134H431L498 150 568 157 669 152 735 145 809 155 853 149 912 137 1005 146 1080 134V476H0Z" fill="url(#beds)"/>
+<path d="M0 356H1080V476H0Z" fill="#704b41"/>
+<path d="M0 366H1080M0 410H1080" stroke="#906052" stroke-width="6"/>
+<path fill="#2a272a" d="M187 235H448L496 242 819 238 921 230 1080 230V265L878 267 470 273 187 270Z"/>
+<path stroke="#575153" stroke-width="4" fill="none" d="M187 257H390L510 264M839 257L1080 247"/>
+<path d="M439 213Q546 330 661 321Q764 320 875 213Z" fill="url(#sand)" stroke="#875633" stroke-width="3"/>
+<path d="M439 213Q546 330 661 321Q764 320 875 213" fill="none" stroke="#b6814d" stroke-width="8" stroke-dasharray="10 5"/>
+<path d="M205 230L213 194H247V170H280V147H332L368 134H431L498 150 568 157 669 152 735 145 809 155 853 149 912 137 1005 146 1080 134V202H218V230Z" fill="#9c8168"/>
+<path d="M280 147H332L368 134H431L498 150 568 157 669 152 735 145 809 155 853 149 912 137 1005 146 1080 134" stroke="#71814a" fill="none" stroke-width="11"/>
+<use href="#copse" x="381" y="135"/><use href="#copse" x="569" y="158"/><use href="#copse" x="728" y="149"/><use href="#copse" x="915" y="139"/>
+<path d="M0 300H72V264H134V224H213L187 235V271H168V297L100 337H0Z" fill="#fde6b3" stroke="#c89254" stroke-width="4"/>
+<path d="M0 301H71M73 263H134M135 224H210" stroke="#599c9d" stroke-width="8"/>
+<path d="M0 315H82V277H148V239H178" stroke="#e7bd7f" fill="none" stroke-width="4"/>
+<g transform="translate(746 390) rotate(-5)">
+ <path d="M-162-12L-94-25H0V26H-130L-172 12Z" fill="#9f573b" stroke="#493326" stroke-width="5"/>
+ <path d="M-155 7L-24 7M-113-11H-22" stroke="#e7a560" stroke-width="4"/>
+ <path d="M0-28Q16-35 20-15Q36-5 24 11Q19 34 0 26Q-19 33-24 11Q-36-6-19-14Q-15-36 0-28Z" fill="#ca7242" stroke="#4b3226" stroke-width="5"/>
+ <circle r="18" fill="none" stroke="#fbcd89" stroke-width="4"/><circle r="9" fill="#803c2c"/>
+</g>
+<g font-family="sans-serif" font-size="21" font-weight="bold" text-anchor="middle">
+ <text x="123" y="122" fill="#463526">Spring terraces</text>
+ <path d="M119 135V178L157 218" fill="none" stroke="#6c5838" stroke-width="2"/>
+ <text x="342" y="260" fill="#fff6e5">Coal seam</text>
+ <text x="654" y="251" fill="#523320">Old river cut</text>
+ <text x="975" y="253" fill="#fff6e5">Coal resumes</text>
+ <text x="660" y="456" fill="#fff2ce">Petrified Archwood in an older bed</text>
+</g>
+</svg>

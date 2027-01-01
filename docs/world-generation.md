@@ -20,7 +20,17 @@ A plugin chooses its own `min_y` and `height`. The height is a multiple of 16 fr
 
 Elixir owns the validated public contracts, block identity resolution, world seed, save compatibility and region ownership. A single immutable native resource is shared by region actors. No callback runs per block, and no process is created per feature or voxel. Region generation and renderer transport run in bounded batches.
 
-The tectonics and erosion inputs currently shape noise-based geology. They are not a simulated plate history or a hydraulic erosion solver. Later regional solvers can supply fields to this same pipeline without putting world state in the renderer.
+Continuous fields supply the initial relief. New Wyram worlds also reconstruct local spreading at rifts. Regional hydraulic erosion and interacting continental plates remain future work.
+
+### Rift valleys
+
+The Surface atlas opts into `rift_spread: 96` on new worlds. The public setting takes an integer from 0 to 96 blocks. The default and missing saved values are zero. Only a complete twenty-profile map uses the setting. Older saves retain their ground. The native and web readers use the same generation code.
+
+For each 2,048-block square, the seed chooses an axis, a sinuous trace and a finite length. Reconstruct both edges from their original join through six ages. Three episodes divide the spreading budget between the banks and lower the positive side. Ground drops with the width of the opening. Relief fades toward the ends, the hinterland and sea level. Directions are local to the trace. Its center stays within 352 blocks of the middle of the square, and the affected width reaches less than 224 blocks farther on either side. The length extends at most 895 blocks each way. Each query can therefore recover the complete local history even when an edge moved across a region boundary.
+
+Above the deep roof, a five-block limestone bed predates the movement. The four-block sandstone bed nine blocks above its original base arrived during the last stages of spreading or after them. Each records only motion since its deposition. Local terrain and soil can truncate or hide either bed. Explicit biome bands take precedence. The atlas supplies limestone and sandstone from its shared bed palette. The same ordered bed reader supplies blocks, chunks and distant columns.
+
+See [the measured walk](atlas/surface/rift.md). This first model has separate local boundaries. It neither simulates global collisions nor changes terrain with the passage of play.
 
 ## Realms
 
@@ -83,7 +93,7 @@ Wyram has these biomes:
 Start a new world with seed 2026. The first seven stops visit all four realms near the start. The rest take you farther afield to see every Surface family. Follow the coordinates in the corner of the screen. V switches flying on and off.
 
 1. **Needlewoods**, `288 58 1440`. Look for flag pine and black spruce near the fireweed. Fallen needles cover patches of the forest floor.
-2. **Spruce stand**, `800 36 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
+2. **Spruce stand**, `710 15 835`. A few spruce reach onto the heath. Look beneath the turf for frozen loam and granite.
 3. **Chasm**, `849 96 998`. A way down begins here. One can walk it without a fall, to a hall at `863 -200 1054`.
 4. **Crystal dark**, the hall itself. Blue crystals are the only light.
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
@@ -99,11 +109,11 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 15. **Icefields**, `-5344 122 5792`. Look for air pockets and dark streaks in the ice beside the moraine.
 16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
 17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
-18. **Red Desert**, `-3168 69 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
+18. **Red Desert**, `-3168 65 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
 19. **Salt Basins**, `-4064 11 -12768`. Look for smoke tamarisk on the old lake margin. For a broad salt pan, try `800 2 32032`.
-20. **Firelands**, `800 41 7328`. Climb from black sand to the red cinder beds.
+20. **Firelands**, `800 27 7328`. Climb from black sand to the red cinder beds.
 21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
-22. **Cloud Forests**, `1184 194 2848`. Find orchid mats under the crooked canopy.
+22. **Cloud Forests**, `1184 163 2848`. Find orchid mats under the crooked canopy.
 23. **Chalice Fields**, `4768 121 -5216`. Look over the rim of a red cup and down into the bowl.
 24. **Glass Reefs**, `-96 42 -6880`. Walk between the green sails. Look for chips around their bases.
 25. **Winter Gardens**, `-1120 84 -96`. Look for pink flowers and moss near the foot of a roof of ice.
@@ -112,11 +122,11 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 Look for these remains in the same world. The strays call for diving or a trip underground.
 
 - **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones. Look for more bright bone at the riverbank at `854 3 1666`.
-- **Second generation**, `1238 38 -600`. Follow the exposed bone down toward the slope.
-- **First generation**, `-1727 119 416`. Look down over the weathered claws of a Furrowhorn.
+- **Second generation**, `701 59 2113`. Follow the exposed bone down toward the slope.
+- **First generation**, `-1027 14 -3126`. Look for weathered bone in the cut.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.
 - **Underground**, `2251 -492 -4153`. A hall has opened around a second-generation ribcage.
-- **Stone trunk**, `2162 54 7354`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
+- **Stone trunk**, `-3105 40 -3362`. Look down over the grass and leaves on the broken top. The rings show through the gaps.
 - **Hollow giant**, `1771 58 -397`. One can go in at the foot and look up the shaft.
 
 `scripts/test-realms.exs` visits the same places in the packaged game and fails if a realm or its blocks are missing. Change both together.

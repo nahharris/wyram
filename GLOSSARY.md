@@ -31,8 +31,11 @@ _Avoid_: Ruins (ruins belong to buildings), fossil
 How much time has eaten away from **Remains**.
 
 **Hall**:
-A cave of the underworld that opened around **Remains** and has their shape. Remains with no hall around any part of them are buried.
+A cave of the underworld that opened around **Remains** and has their shape. A cave that merely crosses a bone or trunk can expose it without becoming a hall.
 _Avoid_: Tomb, chamber, crypt (nobody built it)
+
+**Realm crossing**:
+A natural route between two **Realms**. A way down from the surface to the near underworld carries a dwarf on foot in both directions, even with empty hands.
 
 **Decline**:
 The shrinking of land, life and trees over the **Generations**. It shaped the world that the player finds and does not go on during play.
@@ -43,6 +46,27 @@ _Avoid_: Death of the world, apocalypse
 **Realm**:
 One of the four parts of the world: the surface, the underworld, the ocean and the skies. Each has biomes of its own, and none matters more than another.
 _Avoid_: Frontier, dimension, layer
+
+**Continent**:
+A large continuous landmass of the Surface. Its coast meets the Ocean, which can reach far into the interior through gulfs and straits.
+
+**Rock formation**:
+A body of rock recognizable by its material, structure and position among neighboring rocks. A single formation can appear in several valleys or **Realms**.
+
+**Landform**:
+A recognizable shape of the ground, such as a ridge, a basin or a sea stack. Several **Rock formations** can make up one landform.
+
+**Local relief**:
+The difference in height between nearby high and low ground, measured in blocks. A level plateau can stand high above the sea and have little relief across its top.
+
+**Tectonic plate**:
+A moving piece of the ancient world's outer shell. A single plate can carry both land and ocean floor.
+
+**Geological age**:
+A broad interval in the history of the land. A **Generation** of colossi and trees can leave traces that survive through several geological ages.
+
+**Magical metamorphism**:
+A change in the internal structure and properties of rock brought about by **Magic**. Some altered rock can carry land into the Skies.
 
 **Biome family**:
 A group of landscapes that share a recognizable way of life. In grasslands, open ground and grasses tie together places as different as a flooded meadow and a thorn savanna.

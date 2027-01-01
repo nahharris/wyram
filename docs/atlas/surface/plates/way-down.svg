@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 550" role="img" aria-labelledby="title desc">
+<title id="title">From the Root Vault to the first hall</title>
+<desc id="desc">An unfolded section. A brook drops into a pool. Beside it a walking shelf descends through a second skylight into a hall shaped by a rib. A sealed cavity lies beyond a violet seam below the shelf.</desc>
+<defs>
+ <linearGradient id="rock" x2="0" y2="1"><stop stop-color="#af8863"/><stop offset="1" stop-color="#574541"/></linearGradient>
+ <linearGradient id="beam" x2="0" y2="1"><stop stop-color="#fff1ad" stop-opacity=".98"/><stop offset="1" stop-color="#ffe48b" stop-opacity=".04"/></linearGradient>
+ <pattern id="beds" width="210" height="63" patternUnits="userSpaceOnUse" patternTransform="rotate(8)">
+ <path d="M0 2H210M0 36H210M155 2l-6 34M33 36l6 29" fill="none" stroke="#463532" stroke-width="2" opacity=".32"/>
+ <path d="M0 4H210" stroke="#ffd491" stroke-width="3" opacity=".16"/>
+ </pattern>
+ <path id="land" d="M0 102L60 87 105 96 148 122 206 110 233 78 297 60 363 66 411 87 453 83 505 64 551 56 664 76 725 100 814 79 875 68 915 76 1018 49 1080 54V550H0Z"/>
+ <g id="tree"><path d="M-5 0l3-39 6 1L6 0 22 7 0 4-18 8Z" fill="#533828"/><path d="M-26-16l-9-19 9-15 18-2 9-11 25 10 9 21-8 11-32 8Z" fill="#385346"/><path d="M-35-35l9-15 18-2 9-11 25 10 5 12-15-6-14 12-22-4Z" fill="#798653"/></g>
+</defs>
+<rect width="1080" height="550" fill="#f5e9cb"/>
+<use href="#land" fill="url(#rock)"/><use href="#land" fill="url(#beds)"/>
+<path d="M0 104L60 89 105 98 148 124 206 112 233 80 297 62 363 68 411 89 453 85 505 66 551 58 664 78 725 102 814 81 875 70 915 78 1018 51 1080 56" fill="none" stroke="#617344" stroke-width="8"/>
+<use href="#tree" x="255" y="74"/><use href="#tree" transform="translate(319 63) scale(.83)"/><use href="#tree" transform="translate(65 93) scale(.8)"/><use href="#tree" transform="translate(746 96) scale(.65)"/><use href="#tree" transform="translate(942 70) scale(.83)"/>
+<g fill="#112431">
+ <path d="M135 112L189 95 212 111 258 108 309 141 378 141 397 77 437 76 430 132 458 145 501 154 542 211 593 225 633 268 681 280 728 226 781 199 859 193 926 222 958 294 941 337 913 353 954 390 985 400 1033 471 1080 483V517L1000 496 960 437 919 423 868 377 801 391 744 371 694 367 650 332 602 319 561 269 510 256 471 204 411 189 344 195 289 172 216 156 177 136 144 143Z"/>
+ <path d="M143 130L195 128 180 230 206 260 199 297 125 313 94 300 105 265 133 240Z"/>
+ <path d="M347 457L367 418 424 394 461 410 504 415 541 450 497 472 399 475Z"/>
+</g>
+<path fill="url(#beam)" d="M397 76H437L425 184 370 191Z M130 106L192 90 216 115 174 227 145 210Z"/>
+<path d="M0 94L57 83 102 90 149 116 157 243 169 284" stroke="#64d8e3" stroke-width="9" fill="none"/>
+<path d="M100 284H202L199 297 125 313 94 300Z" fill="#399da9"/>
+<path d="M249 77Q233 111 178 112L201 117 223 115 213 133 238 111 266 85Z" fill="#88462b"/>
+<path d="M722 378Q915 292 789 188L839 185Q973 301 765 390Z" fill="#d4c09c"/>
+<path d="M722 378Q915 292 789 188" fill="none" stroke="#fff1c9" stroke-width="8"/>
+<path d="M116 97L185 131 223 146 292 163 350 186 412 178 478 196 515 245 567 260 608 307 655 321 699 354 766 360 814 377 862 366" fill="none" stroke="#ffcb6d" stroke-width="6" stroke-dasharray="11 7"/>
+<path d="M565 259L543 288 557 316 528 350 532 359 496 383 473 422" stroke="#d3aff7" stroke-width="6" stroke-dasharray="5 11" fill="none"/>
+<g font-family="Georgia,serif" font-size="25" font-weight="bold" fill="#233539">
+ <text x="78" y="36">Root Vault</text><text x="368" y="36">Second light</text>
+ <text x="880" y="33" text-anchor="end" font-size="20" font-style="italic">Heron Limestone</text>
+ <g fill="#fff2d2"><text x="22" y="190">Brook</text><text x="258" y="255" fill="#ffda8c">Dry shelf</text><text x="712" y="158">First hall</text><text x="930" y="255">Rib</text><text x="710" y="478">Deeper</text><text x="145" y="447">Sealed room</text></g>
+</g>
+<g fill="none" stroke="#fff2d2" stroke-width="2"><path d="M99 182L143 206M316 229L350 197M763 168L766 215M911 247L875 260M800 470L950 424M322 441L385 443"/></g>
+<g font-family="Arial,sans-serif" font-size="20" fill="#fff2d2">
+ <text x="26" y="361">Underworld · Y −100</text><path d="M23 332H238" stroke="#fceace" stroke-dasharray="5 5" stroke-width="2"/>
+ <text x="623" y="419">Floor · Y −154</text><text x="31" y="146">Y +72</text>
+ <text x="339" y="353" fill="#f2dafd">Violet vein</text>
+ <path d="M459 346H515" stroke="#f2dafd" stroke-width="2"/>
+ <rect y="501" width="1080" height="49" fill="#112431"/>
+ <text x="23" y="533" fill="#ffda8c">– – –   Walk both ways</text><text x="1057" y="533" text-anchor="end">Bends unfolded  ·  Illustrative heights  ·  Not to scale</text>
+</g></svg>

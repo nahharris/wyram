@@ -6,6 +6,7 @@ These documents formalize the direction agreed in the world-design discussion. T
 
 | Document | Purpose |
 | --- | --- |
+| [The Atlas of Wyram](../atlas/README.md) | Illustrated natural history of the four realms, beginning with the geology of the Surface. |
 | [World vision](world-vision.md) | World identity, scale, colossi, dwarven cultures and connected frontiers. |
 | [Surface biomes](surface-biomes.md) | Landscape families, journeys between realms, weather and the role of magic. |
 | [Surface atlas](surface-atlas.md) | The 20 starting families and their variant studies. |

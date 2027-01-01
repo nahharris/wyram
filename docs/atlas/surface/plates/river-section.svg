@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 440" width="1080" height="440" role="img" aria-labelledby="title desc">
+<title id="title">A river returns to an old valley</title>
+<desc id="desc">The same pale bed appears in both red cliffs. The river has cut through gravel and exposed the tip of a rib on its right bank. A petrified trunk is completely hidden under the opposite terrace.</desc>
+<defs>
+  <pattern id="gravel" width="43" height="21" patternUnits="userSpaceOnUse">
+    <rect width="43" height="21" fill="#c9a176"/>
+    <g fill="#a77d59"><ellipse cx="8" cy="8" rx="5" ry="2.5"/><ellipse cx="32" cy="17" rx="4" ry="2"/></g>
+    <path d="M19 5h7m-14 12h6" stroke="#e3c9a3" stroke-width="3"/>
+  </pattern>
+  <pattern id="beds" width="210" height="55" patternUnits="userSpaceOnUse">
+    <rect width="210" height="55" fill="#aa543a"/>
+    <path fill="#be6946" d="M0 4H210V25H0Z"/>
+    <path stroke="#8e442d" stroke-width="2" d="M0 0H210M0 33H210M51 0v15m103 18v22"/>
+  </pattern>
+  <path id="tree" d="M-3 0v-11h-12l8-14h-5l8-14h-4L0-56 9-39H5l8 14H8l9 14H3V0Z"/>
+</defs>
+<rect width="1080" height="440" fill="#f7f2e4"/>
+<g font-family="Georgia,serif" font-size="22" fill="#372e26">
+  <text x="24" y="34">Across the river cut</text>
+  <text x="1056" y="33" text-anchor="end" font-family="sans-serif" font-size="15">GEOLOGICAL STUDY    /    VERTICAL SCALE EXAGGERATED</text>
+</g>
+<path fill="url(#beds)" d="M0 104H127v19h27v45h19v31h18v22h45v39l77 35 84 32 72 9 101 7 115-13 108-37 31-35 12-43h29v-28h25v-58h23v-23h39V83h128v357H0Z"/>
+<path d="M0 176H173 M890 176h190" stroke="#ffe09c" stroke-width="19"/>
+<path d="M173 176H890" stroke="#a06e37" stroke-width="2" stroke-dasharray="7 7"/>
+<path fill="url(#gravel)" d="M236 222l35 8 69 12 52 1 22 17 37 4 22 21 31 13 28 18 44 4 29-14 18-46 29-17 94-2 44-12 46-14-12 44-31 35-108 37-115 13-101-7-72-9-84-32-77-35Z"/>
+<path fill="#579a9c" d="M488 291h123l-6 15-29 14-44-4Z"/>
+<path fill="#856042" stroke="#5b3929" stroke-width="3" d="M303 258l83 10 36 25-36 3-83-20Z"/>
+<g stroke="#d6a25f" fill="#785037" stroke-width="3"><ellipse cx="384" cy="282" rx="20" ry="14"/><ellipse cx="384" cy="282" rx="12" ry="8"/><ellipse cx="384" cy="282" rx="5" ry="3"/></g>
+<path fill="#eee1bd" stroke="#785e42" stroke-width="2" d="M593 293Q622 229 725 268L718 283Q638 246 604 297Z"/>
+<path fill="none" stroke="#6d8141" stroke-width="8" d="M0 103h126m109 119 37 8 68 12 53 1m256 0 97-2 44-12 46-14m116-132h128"/>
+<g fill="#365d49"><use href="#tree" x="34" y="103"/><use href="#tree" x="78" y="103"/><use href="#tree" x="108" y="103"/><use href="#tree" x="281" y="230"/><use href="#tree" x="805" y="223"/></g>
+<g fill="#443929" font-family="sans-serif" font-size="19" text-anchor="middle">
+  <text x="535" y="134">The river removed the middle of the pale bed</text>
+  <text x="535" y="157" font-size="15">Follow the two exposed edges to find your level.</text>
+</g>
+<g fill="none" stroke="#fce7c7" stroke-width="2">
+  <path d="M176 369h45l107-90"/><path d="M536 374V309"/><path d="M879 368H735l-98-94"/>
+</g>
+<g fill="#fff9e5" font-family="sans-serif" font-weight="bold" font-size="20" text-anchor="middle">
+  <text x="175" y="398">Buried stone trunk</text>
+  <text x="535" y="398">Present channel</text>
+  <text x="882" y="398">Exposed rib tip</text>
+</g>
+</svg>
