@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>III.3 · Reading a riverbank — The Atlas of Wyram</title>
+<style>
+body{margin:0;color:var(--foreground,#243637);font:14px/1.45 var(--font-sans,system-ui)}
+main{max-width:1050px;margin:auto}
+header,nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:9px}
+small{letter-spacing:1.3px;text-transform:uppercase;font-size:11px;color:var(--muted-foreground,#51605c)}
+button{font:inherit;color:inherit;background:none;border:1px solid var(--border,#94a5a0);border-radius:6px;padding:5px 10px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#125766;border-color:#125766}
+figure{position:relative;margin:0}
+img{display:block;width:100%;border-radius:var(--radius,7px)}
+figure button{position:absolute;transform:translate(-50%,-50%);background:#162e32e6;color:white;font-weight:700;border:2px solid #fff;box-shadow:0 1px 5px #14242f99;border-radius:50%;width:30px;height:30px;padding:0}
+figure button[aria-pressed=true]{background:#ffdc8e;color:#283331;border-color:#243537;outline:2px solid #fff5df}
+button:focus-visible{outline:3px solid #6edfff;outline-offset:3px}
+p{margin:10px 0 0;min-height:3em}
+</style>
+<main>
+<header><small>III.3　·　Dwarf-eye concepts</small>
+<nav aria-label="Field study"><button aria-pressed="true">Red plateau</button><button aria-pressed="false">Birch bank</button></nav></header>
+<figure>
+<img alt="A rocky ford beneath red cliffs. A pale rib emerges from the far bank." src="river-cut.png">
+<img alt="A dwarf looks across a shallow channel at roots, silt, rounded cobbles and red clay." src="two-riverbeds.png" style="display:none">
+<button>1</button><button>2</button><button>3</button>
+</figure>
+<p aria-live="polite"><strong></strong> <span></span></p>
+</main>
+<script>
+const studies=[
+  {points:[
+    [56,79,'The ford','The broken line of stones suggests a crossing. Look beyond it to the opposite bank. Can a dwarf climb out with a full pack?'],
+    [37,57,'The inside bend','Gravel gives way to a low meadow. This is the longer approach to the water, with a gentler climb on the far side.'],
+    [69,49,'The exposed rib','The river has cut into the bank here. A dwarf searching for the rest of the animal would follow the curve into the hillside.']
+  ]},
+  {points:[
+    [29,87,'The present bed','Pick up a cobble underfoot. Follow the water upstream and look for the stone it came from.'],
+    [69,52,'A buried channel','The cobbles across the river sit high above the water. Their colors may point to a tributary that no longer joins this valley.'],
+    [48,28,'Fine layers','The old gravel lies under bands of finer sediment. Start a path on this bank and the first cut passes through roots and silt.']
+  ]}
+]
+const tabs=document.querySelectorAll('nav button'), pins=document.querySelectorAll('figure button')
+const images=document.querySelectorAll('img')
+function show(i){
+  const s=studies[i]
+  images.forEach((img,j)=>img.style.display=i===j?'block':'none')
+  tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+  pins.forEach((pin,k)=>{
+    const [x,y,name,note]=s.points[k]
+    pin.style.left=x+'%'
+    pin.style.top=y+'%'
+    pin.setAttribute('aria-label',(k+1)+'. '+name)
+    pin.onclick=()=>{
+      pins.forEach((b,j)=>b.setAttribute('aria-pressed',k===j))
+      document.querySelector('strong').textContent=(k+1)+' · '+name+'.'
+      document.querySelector('span').textContent=note
+    }
+  })
+  pins[0].click()
+}
+tabs.forEach((b,i)=>b.onclick=()=>show(i))
+show(0)
+</script>
+</html>

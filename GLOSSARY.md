@@ -62,6 +62,15 @@ The high ground separating neighboring **Catchments**. Rain on opposite slopes d
 **Closed basin**:
 A **Catchment** whose surface water ends inland. Its lowest ground may hold a lake, a marsh or a dry bed.
 
+**Aquifer**:
+A body of rock or loose sediment that holds and transmits groundwater through pores, fractures or passages. Several aquifers can lie at different heights in one mountain.
+
+**Spring**:
+A place where groundwater emerges into the open, from a damp seam on a hillside to a river pouring out of a cave.
+
+**Resurgence**:
+A **Spring** where a stream returns to the surface after flowing underground. Its outlet can lie across a **Drainage divide** from the place where it sank.
+
 **Rock formation**:
 A body of rock recognizable by its material, structure and position among neighboring rocks. A single formation can appear in several valleys or **Realms**.
 

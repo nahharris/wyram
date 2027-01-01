@@ -41,11 +41,36 @@ Initial scale ranges in blocks overlap deliberately.
 
 [**Open plate III.2 · The brook, the well and the gallery**](plates/beneath-the-high-path.html)
 
-*Proposed concept section.* Cut along the western brook between the sink and the spring. The high path crosses the page towards the reader. Open the plate locally to compare the water running through a cave with water held between grains in the valley. The well and gallery are alternate studies of digging into the same bed.
+*Concept section.* Cut along the western brook between the sink and the spring. The high path crosses the page towards the reader. The well and gallery are alternate ways to reach ordinary water sources in the same bed.
 
-The dry upper passage follows an earlier course of the brook. A dwarf can hear water through a hole in the floor, then walk the high ledge past the waterfall. Farther down the valley, a line of damp gravel gives the first clue that the innkeeper can sink a well here. The amount of water available to a settlement, the warning before a breach and the response to sealing it remain open.
+The dry upper passage follows an earlier course of the brook. A dwarf can hear water through a hole in the floor, then walk the high ledge past the waterfall. Farther down the valley, a line of damp gravel gives the first clue that the innkeeper might find water here.
+
+### Reading groundwater
+
+*Agreed design · Aquifers, springs and underground rivers*
+
+A wet ledge can sit above a dry cavern. A second aquifer can lie deep below both. During world creation, the permeability of each rock family, the shape of its beds and fractures, and the enduring water supply determine where to look. A buried valley or open fracture can carry water across a surface divide to a spring on the dry side.
+
+| Ground | What a dwarf might find |
+| --- | --- |
+| Porous sandstone, sand or gravel | A broad wet bed, a hillside seep or water within reach of a well |
+| Fractured granite or basalt | A narrow spring along a crack in an otherwise dry wall |
+| Dissolved limestone, dolomite or gypsum | A sinking stream, flooded chambers or a whole river returning at a resurgence |
+| Permeable beds confined between tight layers | A deep reservoir with a natural artesian outlet where a break reaches the surface |
+
+Mineral terraces, stained stone and warm pools distinguish some spring sites. A dry outlet above a living spring can mark an older course. Beneath a desert, abandoned galleries and immense empty riverbeds can preserve the drainage of a wetter age.
+
+**Digging into a wet bed.** [Aquifers use ordinary water sources](../../adr/0020-aquifers-use-ordinary-water-sources.md). In the well, the dwarf reaches water already present. In the gallery, removing the last block beside a source lets water flow into the excavation. A wall can close that path. Opening another path never drains a neighbour’s well. Even an artesian spring gets its outlet height from the generated landscape. There is no pressure simulation or shared supply to track.
+
+**Following the water.** An underground river can be a thread in a crack or a journey past gravel islands, tributaries, waterfalls and vast halls. Some stretches admit boats, others have dry ledges or submerged passages. Occasional links descend to the Underworld, where water stays scarce. Required natural crossings stay walkable in both directions by a tired, empty-handed dwarf.
 
 See [caves and crossings](caves.md) for the protected dry routes and [deposits](deposits.md) for the stone left by springs.
+
+## Reading a riverbank
+
+[**Open plate III.3 · The red plateau and the birch bank**](plates/reading-a-riverbank.html)
+
+*Design study · River courses and sediment.* Select the numbered stops on two earlier concept paintings, [The river that cut through a giant](geology.md#the-river-that-cut-through-a-giant) and [Two Riverbeds](soils.md#two-riverbeds). At the ford, trace a route all the way to the far shore. At the cut bank, compare the stones at your feet with the cobbles high in the wall. These are separate places. Their rivers need not share a source.
 
 ## What the game provides
 

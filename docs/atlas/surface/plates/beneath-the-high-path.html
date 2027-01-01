@@ -89,7 +89,9 @@ p{margin:9px 0 0;min-height:3em}
 <path stroke="#fff2cd" stroke-width="2" d="M840 233V346"/><path fill="#e7aa59" d="M830 341H850L848 354H832Z"/>
 <text x="840" y="210" text-anchor="middle">Well</text>
 <path stroke="#e9f7ef" stroke-dasharray="6 5" stroke-width="3" d="M760 343Q860 359 1000 355"/>
-<text x="901" y="468" text-anchor="middle">Water in pores</text>
+<text x="884" y="468" text-anchor="middle">Water source</text>
+<path stroke="#fff2cd" stroke-width="2" fill="none" d="M840 378L785 408V449H805"/>
+<circle cx="840" cy="378" r="6" fill="#ffdd8f" stroke="#23454c" stroke-width="2"/>
 </g>
 <g class="dig">
 <path fill="#1b292e" d="M313 442H638L693 400H735L754 453L695 455L647 491H313Z"/>
@@ -98,8 +100,9 @@ p{margin:9px 0 0;min-height:3em}
 <path fill="#40b8bc" d="M738 417L749 447L697 451L647 491H575L601 482H643L691 444L728 438Z"/>
 <path stroke="#bef8f4" stroke-width="3" d="M738 416l-3 13m-11 15h-16m-52 35h-29"/>
 <text x="413" y="478" class="light" text-anchor="middle">Gallery</text>
-<text x="733" y="537" text-anchor="middle" class="light">Seep at the face</text>
-<path stroke="#fff2cd" stroke-width="2" d="M733 511L718 445"/>
+<text x="733" y="537" text-anchor="middle" class="light">Exposed source</text>
+<path stroke="#fff2cd" stroke-width="2" d="M733 511L740 421"/>
+<circle cx="740" cy="421" r="6" fill="#ffdd8f" stroke="#23454c" stroke-width="2"/>
 </g>
 </svg>
 <p aria-live="polite"></p>
@@ -107,8 +110,8 @@ p{margin:9px 0 0;min-height:3em}
 <script>
 const notes={
   brook:"The brook drops into a younger channel. Above the waterfall, a dry ledge follows its old course. Both crossings on the surface stay open.",
-  well:"A well reaches water between the gravel grains. The bucket fills without ever breaking into a cavern.",
-  dig:"A gallery reaches the same gravel from below. Water seeps down the ramp. Sealing the face would stop the leak while the brook keeps flowing."
+  well:"The shaft reaches an ordinary water source in the gravel. A second well in the same bed can reach another source without draining this one.",
+  dig:"The last stroke opens a path beside an existing source. Water runs down the ramp. Block the opening and the source stays behind the wall."
 }
 function show(view){
   document.querySelector('main').dataset.view=view
