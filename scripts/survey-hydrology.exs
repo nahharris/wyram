@@ -54,6 +54,31 @@ config = WorldGenerator.normalize(PluginManager.worldgen())
 {:ok, bare} =
   WorldGenerator.compile(%{config | geology: Enum.take(config.geology, 145)}, g.seed, nil, blocks)
 
+# Translating the sea datum moves both the river and the buried wood.
+{:ok, raised} = WorldGenerator.compile(%{config | sea_level: 12}, g.seed, nil, blocks)
+{21, 39} = at.(raised, {-1607, 6629}).drainage.trunk
+42 = at.(raised, {-1588, 6557}).drainage.level
+
+# Plate III.9 compares banks at ten-block intervals. Depth here counts water
+# blocks down to the bed, independent of the viewing direction.
+section = fn gen, z ->
+  positions = for x <- -1680..-1500, do: {x, z}
+  {:ok, columns} = Native.sample_world(gen.resource, positions)
+
+  wet =
+    for {{x, _}, c} <- Enum.zip(positions, columns), c.drainage.level, do: {x, c.drainage.depth}
+
+  {left, _} = hd(wet)
+  {right, _} = List.last(wet)
+  true = length(wet) == right - left + 1
+  {left, length(wet), Enum.max(Enum.map(wet, &elem(&1, 1)))}
+end
+
+{-1599, 55, 9} = section.(g, 6560)
+{-1603, 13, 3} = section.(bare, 6560)
+{-1530, 6, 1} = section.(g, 6650)
+{-1578, 7, 3} = section.(bare, 6650)
+
 former = {-1575, 6620}
 bend = {-1525, 6620}
 %{level: nil, abandoned: true} = at.(g, former).drainage

@@ -853,6 +853,8 @@ graphics card.
 The picture tests in `whole_pictures.rs` compare them with maps that are drawn
 in every frame, see [the testing guide](../docs/testing.md#whole-pictures).
 
+The [hydrology survey](../scripts/survey-hydrology.exs) compares two generated courses of the same river. The world model fixes the supply during play. In Kani, `a_reach_never_routes_uphill_or_above_its_lowest_spill` checks the priority queue's local spill calculation on two arbitrary signed elevations. Choosing the lesser of the two lets a stream drain uphill or below the bed. Both failures appeared on the [broken build](https://github.com/nahharris/wyram/actions/runs/53220055370/job/164808324525). The [clean build](https://github.com/nahharris/wyram/actions/runs/53220055210/job/164808316354) also checks the uniform chunk shortcut with an independently selected optional water level. These obligations say nothing about where a basin occurs, whether a narrow ridge falls between samples or how a player perceives depth. See [the measured crossing](../docs/atlas/surface/hydrology.md#the-archwood-crossing-on-seed-2026).
+
 The [geology harness](kani/geology.rs) checks how much moisture remains after
 one historical divide. It calls the production integer calculation for all
 signed 16-bit heights and supplies from 0 to 1000. A flat or downhill path

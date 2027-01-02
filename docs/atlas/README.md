@@ -106,6 +106,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | III.6 | [Three mouths of the western river](surface/plates/three-mouths.html) | [Comparative concept maps](surface/hydrology.md#three-mouths-of-the-western-river) with field photograph I.42, 1 January 2027 |
 | III.7 | [The white steps](surface/plates/white-steps.html) | [Water clarity study](surface/hydrology.md#the-white-steps) with field photograph I.43, 1 January 2027 |
 | III.8 | [The ford and the buried tree](surface/plates/ford-and-buried-tree.html) | [Interactive reconstruction and route map](surface/hydrology.md#the-ford-and-the-buried-tree), 1 January 2027 |
+| III.9 | [The Archwood crossing](surface/plates/archwood-crossing.html) | [Measured channels with and without the trunk](surface/hydrology.md#the-archwood-crossing-on-seed-2026), 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

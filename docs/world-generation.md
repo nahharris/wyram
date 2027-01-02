@@ -22,6 +22,15 @@ Elixir owns the validated public contracts, block identity resolution, world see
 
 Continuous fields supply the initial relief. New Wyram worlds reconstruct regional movement, old drainage and local spreading before play. See [the measured crossings](atlas/surface/crossings.md) and [the geology plan](superpowers/plans/2026-12-31-surface-geology.md#regional-geology).
 
+### Surface drainage
+
+The Surface and Ocean share a sea datum. A river or lake can have a higher local level. The column, packed chunk, uniform chunk shortcut, spawn search and distant tile use that same level. See the [seed 2026 survey](atlas/surface/hydrology.md#the-archwood-crossing-on-seed-2026).
+
+* A 20,000-block geological district has a 100 by 100 drainage graph. Each node samples relief and enduring climate. A priority queue expands from sea and terminal basins through eight neighbours. A newly reached bed drains to an already processed neighbour. On a flat, that ordering prevents cycles. Accumulating supply in reverse order accounts for tributaries and losses. Rebuilding an evicted graph from the seed leaves the same courses.
+* At a river, distance from the curved channel sets bank, bed and local depth. The original meander and the surviving trunk must intersect for a detour. A lake in a flooded valley checks uncut relief along the course to the depression at intervals of up to twelve blocks per axis. Narrow intervening ridges remain a sampling limit. The graph represents regional drainage and does not simulate individual parcels of water.
+* Saturated beds, spring hollows and galleries carry ordinary sources. Where a channel cuts deep into soluble rock, a roof can survive above the wet floor. The source retains the grade of the stream. A permanent ice tongue is a separate quarryable material. Weather cover is stored above shallow sources. An interrupted weather sweep cannot replay a missed thaw.
+* The world sampler exposes drainage, sediment, ice and older courses. Atmosphere observations add salinity, groundwater depth, moisture and visibility. A 32 by 32 palette index grid at 96-block intervals anchors the colour of water to world coordinates. Both drawing distances interpolate the same four samples. Beyond the last sample the renderer holds the edge colour. These values leave inventory and drinking unchanged.
+
 ### Crust and continental margins
 
 `geology` takes either an empty list (including older saved settings) or the 145 block references in [Wyram’s palette order](../plugins/wyram/lib/world_gen.ex). The offsets are 0 for 88 rock varieties, 88 for deposits, 94 for ores, 102 for minerals, 119 for soils, 127 for transported material and 133 for altered stone. The optional final three entries are petrified Archwood bark, petrified Archwood wood and bubble ice. The plugin owns their names, art and use. The native and web readers share the same layers. Explicit authored bands take priority.

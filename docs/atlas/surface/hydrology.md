@@ -2,7 +2,7 @@
 
 # III. Hydrology from headwaters to the Ocean
 
-*1 January 2027 · [Design review #412](https://github.com/nahharris/wyram/issues/412) · Steps 1–8 agreed, [step 9 under review](#the-ford-and-the-buried-tree)*
+*1 January 2027 · [Design review #412](https://github.com/nahharris/wyram/issues/412) · All nine steps agreed · [Field survey](#the-archwood-crossing-on-seed-2026)*
 
 ## Two sides of a divide
 
@@ -238,7 +238,7 @@ Reserve rare distinct liquids for genuinely different compositions with a distin
 
 [**Open plate III.8 · Old course, new bend and walk today**](plates/ford-and-buried-tree.html)
 
-*Step 9 · Proposed reconstruction.* Return to the [western ford](#two-sides-of-a-divide). Stand on the gravel facing the shelter. Before you reach it there is a second bed of rounded stones. No stream runs there. Look east along it and the stones end at a wall of reeds.
+*Step 9 · Agreed design, illustrative reconstruction.* Return to the [western ford](#two-sides-of-a-divide). Stand on the gravel facing the shelter. Before you reach it there is a second bed of rounded stones. No stream runs there. Look east along it and the stones end at a wall of reeds.
 
 ### How the water moved
 
@@ -267,10 +267,38 @@ Give the marsh a reason to be wet, the abandoned bed a reason to drain and the s
 
 [The preservation study](preservation.md) leaves anatomy, survival rules and the distribution of remains for Chapter VI. At this stage a remnant can affect water only through a physical feature that survived until the relevant age. A fully buried plate might redirect a spring if it interrupts a water-bearing bed. A fragment sealed beneath unrelated rock can leave no sign at the surface.
 
-**Evidence still needed.** The map is an invented study. Field acceptance needs a generated site with a traceable obstruction and course, upstream and downstream ground observations and a return journey in both directions. Compare the result against the same drainage without the obstruction to identify what it changed. No existing field photograph demonstrates that whole sequence.
+## The Archwood crossing on seed 2026
+
+*Field observations · Windows build [77d26866](https://github.com/nahharris/wyram/commit/77d26866267967fa79d84eb1dd2611877f9a8123), seed 2026. Coordinates follow X, Y, Z. The [field survey](../../../scripts/survey-hydrology.exs) reads the generated landscape and checks blocks in loaded regions. Plate III.8 above is an invented valley. The following observations come from a different place.*
+
+[**Open plate III.9 · The Archwood crossing**](plates/archwood-crossing.html)
+
+Start in the marsh at **−1588, 30, 6557**. Walk southeast along the open water. At Z 6620 the stream has swung east. Look back towards the west bank for an abandoned strip of gravel. At **−1607, 18, 6629** the sampled block is petrified Archwood. The trunk spans elevations 9 to 27 beneath ground at 31.
+
+We held the seed, relief and climate constant and regenerated the area without the resistant trunk. The two courses come together again downstream.
+
+| Station (X, Z) | With the trunk | Without the trunk |
+| --- | --- | --- |
+| Upper water (−1624, 6500) | Water at 34 | Water at 34 |
+| Former channel (−1575, 6620) | Dry bed | Water at 27 |
+| New bend (−1525, 6620) | Water at 25 | Dry ground |
+| Lower water (−1520, 6710) | Water at 20 | Water at 20 |
+
+At the junction **−1520, 20, 6708**, the enduring supply rises from 67 to 108 in the generator’s relative units. Follow the outlet to **−1496, 0, 6860** in the Ocean. Across the divide at **−6356, 116, 6259**, the water has no outlet. In a controlled cold spell at this second site the first walkable cover appeared at the 140-second reading. The first thaw warning at second 168 still held at second 196. At second 224 the crossing was gone and the source was still there.
+
+### Other places to look
+
+| Find | X, Y, Z | Observation |
+| --- | --- | --- |
+| Aquifer | −7217, −13, −4790 | Ordinary water under ground at 40 |
+| Underground stream | 19546, 78, 1544 | Ordinary water under ground at 96 |
+| Glacier | 2543, 294, 24558 | Quarryable bubble ice |
+| Falls | 15610, 87, −4173 | Water above the bed at 85 |
+| Delta | −3402, 1, 14 | A divided approach to the Ocean |
+| Estuary | 2346, 0, −4833 | A widening mouth at sea level |
 
 ## What the game provides
 
-[Current terrain](../../world-generation.md) includes river and marsh cuts and water in low depressions. Ocean water rests until disturbed. [Local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex) works on scheduled cells. A brook on a floating island can be made of decorative blocks. The [atmosphere](atmosphere.md#what-the-next-chapters-need) supplies enduring climate and active first contact. The same snow contributes once, even if it later melts and reaches a river.
+[Generated drainage](../../world-generation.md#surface-drainage) fixes the courses and wet ground. A dwarf opening an aquifer gets [local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex). The [atmosphere](atmosphere.md#what-the-next-chapters-need) changes surface cover. A cold spell can add a crossing and meltwater can leave a puddle. Natural river discharge stays fixed. The [drinking rule](../../game-design/mechanics/decisions.md) still includes the sea.
 
-The current game shares ordinary water across the Ocean and inland pools. The [drinking rule](../../game-design/mechanics/decisions.md) includes the sea. Comparing the four underwater views in a running build remains future work.
+**Field limits.** The survey checks blocks, water levels, channel connections, cover changes and the colour samples delivered to the renderer. It does not establish that a tired dwarf can walk the entire return route in fog. New photographs of the four underwater views and a comparison of the sound and visibility of thaw in play are still missing. The earlier field photographs retain their original build labels. The size ranges and named landscape variants in this chapter guide exploration and future ecology work. Neither the survey nor the generator promises every variant on each continent.
