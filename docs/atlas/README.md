@@ -107,6 +107,7 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | III.7 | [The white steps](surface/plates/white-steps.html) | [Water clarity study](surface/hydrology.md#the-white-steps) with field photograph I.43, 1 January 2027 |
 | III.8 | [The ford and the buried tree](surface/plates/ford-and-buried-tree.html) | [Interactive reconstruction and route map](surface/hydrology.md#the-ford-and-the-buried-tree), 1 January 2027 |
 | III.9 | [The Archwood crossing](surface/plates/archwood-crossing.html) | [Measured channels with and without the trunk](surface/hydrology.md#the-archwood-crossing-on-seed-2026), 1 January 2027 |
+| III.10–20 | [From Archwood to the Ocean](surface/water-views.md) | Eleven in-game photographs above and below water, 1 January 2027 |
 
 ### Earlier plates · Crownbacks
 

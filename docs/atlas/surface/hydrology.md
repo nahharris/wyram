@@ -273,6 +273,8 @@ Give the marsh a reason to be wet, the abandoned bed a reason to drain and the s
 
 [**Open plate III.9 · The Archwood crossing**](plates/archwood-crossing.html)
 
+[**Plates III.10–20 · From Archwood to the Ocean**](water-views.md) · Follow the channel from the canopy to the reef, then compare the closed lake and the estuary above and below water.
+
 Start in the marsh at **−1588, 30, 6557**. Walk southeast along the open water. At Z 6620 the stream has swung east. Look back towards the west bank for an abandoned strip of gravel. At **−1607, 18, 6629** the sampled block is petrified Archwood. The trunk spans elevations 9 to 27 beneath ground at 31.
 
 We held the seed, relief and climate constant and regenerated the area without the resistant trunk. The two courses come together again downstream.
@@ -301,4 +303,4 @@ At the junction **−1520, 20, 6708**, the enduring supply rises from 67 to 108 
 
 [Generated drainage](../../world-generation.md#surface-drainage) fixes the courses and wet ground. A dwarf opening an aquifer gets [local liquid flow](../../../apps/wyram_engine/lib/wyram/engine/liquid_simulation.ex). The [atmosphere](atmosphere.md#what-the-next-chapters-need) changes surface cover. A cold spell can add a crossing and meltwater can leave a puddle. Natural river discharge stays fixed. The [drinking rule](../../game-design/mechanics/decisions.md) still includes the sea.
 
-**Field limits.** The survey checks blocks, water levels, channel connections, cover changes and the colour samples delivered to the renderer. It does not establish that a tired dwarf can walk the entire return route in fog. New photographs of the four underwater views and a comparison of the sound and visibility of thaw in play are still missing. The earlier field photographs retain their original build labels. The size ranges and named landscape variants in this chapter guide exploration and future ecology work. Neither the survey nor the generator promises every variant on each continent.
+**Field limits.** The survey checks blocks, water levels, channel connections, cover changes and the colour samples delivered to the renderer. The four underwater photographs show local conditions at different depths. They do not measure sight distance. We have yet to walk the entire return route in fog with a tired dwarf or compare the sound and visibility of thaw in play. The earlier field photographs retain their original build labels. The size ranges and named landscape variants in this chapter guide exploration and future ecology work. Neither the survey nor the generator promises every variant on each continent.
