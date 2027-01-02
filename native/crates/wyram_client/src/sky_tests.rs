@@ -349,7 +349,7 @@ fn the_sky_is_clear_above_the_clouds_of_a_storm() {
 fn a_regional_snow_packet_survives_the_desktop_protocol_and_a_grid_shift() {
     let packet = serde_json::json!({"type":"sky","hour":12.0,"hours_per_second":0.016,
         "weather":"rain","rain":0.8,"rain_clouds":1.,"scattered":0.3,"veils":0.2,"storm":0.,"fog":0.,
-        "water_grid":vec![[0.3,0.65,0.8,46.];64],
+        "water_indices":"A".repeat(1024),"water_grid":vec![[0.3,0.65,0.8,46.];64],
         "weather_origin":[-96,0],"weather_grid":vec![[0.5,512.,0.6,0.8];64],
         "wind":[-3.,0.,2.],"water":{"phase":"snow","source":0.8}});
     let Some(crate::ServerPacket::Sky(message)) =
@@ -363,7 +363,7 @@ fn a_regional_snow_packet_survives_the_desktop_protocol_and_a_grid_shift() {
     let m = sky.mood(510.);
     assert_eq!(m.wind, [-3., 2., 1., 0.8]);
     assert_eq!(m.origin[2], 96.);
-    assert_eq!(m.water_grid[63], [0.3, 0.65, 0.8, 46.]);
+    assert_eq!(m.water_grid[255][3].to_le_bytes(), [77, 166, 204, 46]);
     assert!(m.drift[0][0] > 0. && m.drift[0][0] < 1.);
     let mut next = message;
     next.atmosphere.weather_origin[0] = 0.;

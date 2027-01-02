@@ -45,13 +45,12 @@ defmodule Wyram.Engine.Atmosphere do
 
     flash = if rem(floor(t), 8) == 4, do: distant_flash(samples, x, z)
 
+    {palette, indices} = Hydrology.grid(g, left, north, @step)
+
     %{
       weather_origin: [left, north],
-      water_grid:
-        for(
-          {_, [c | _]} <- columns,
-          do: Hydrology.optics(Enum.at(g.biome_names, c.land), c.drainage)
-        ),
+      water_grid: palette,
+      water_indices: indices,
       weather_grid: Enum.map(samples, &elem(&1, 1)),
       weather_clock: t,
       cloud_flash: flash
@@ -171,8 +170,7 @@ defmodule Wyram.Engine.Atmosphere do
     cloud = Map.new(cloud, fn {k, a} -> {k, a * realm} end)
 
     Map.merge(cloud, %{
-      drainage:
-        Map.take(Map.get(c, :drainage, %{}), [:ocean, :supply, :lake, :marsh, :level, :closed]),
+      drainage: Hydrology.habitat(c, name),
       profile: profile,
       interval: [floor(t), floor(t) + 1],
       location: [x, ground, z],

@@ -58,12 +58,14 @@ pub struct Atmosphere {
     pub weather_origin: [f32; 2],
     pub weather_grid: Vec<[f32; 4]>,
     pub water_grid: Vec<[f32; 4]>,
+    pub water_indices: String,
     pub weather_clock: f64,
     pub water: Fall,
     pub temperature: f32,
     pub humidity: f32,
     pub gust: f32,
     pub strike: Option<[f32; 3]>,
+    pub ice_crack: Option<[f32; 3]>,
     pub cloud_flash: Option<[f32; 3]>,
     pub prevailing: f32,
     pub dust: Option<String>,
@@ -123,7 +125,7 @@ impl Air {
 #[derive(Clone, Copy)]
 pub struct Mood {
     pub field: [[f32; 4]; 64],
-    pub water_grid: [[f32; 4]; 64],
+    pub water_grid: [[u32; 4]; 256],
     pub origin: [f32; 4],
     pub wind: [f32; 4],
     pub drift: [[f32; 2]; LAYERS],
@@ -193,6 +195,23 @@ impl Default for Sky {
             seconds: 0.,
         }
     }
+}
+
+fn water_samples(air: &Atmosphere) -> [[u32; 4]; 256] {
+    let mut samples = [[0; 4]; 256];
+    if air.water_indices.len() == 1024 {
+        for (slot, index) in samples
+            .as_flattened_mut()
+            .iter_mut()
+            .zip(air.water_indices.bytes())
+        {
+            if let Some(&[r, g, b, range]) = air.water_grid.get(index.wrapping_sub(b'A') as usize) {
+                let rgb = [r, g, b].map(|c| (c * 255.).round() as u8);
+                *slot = u32::from_le_bytes([rgb[0], rgb[1], rgb[2], range as u8]);
+            }
+        }
+    }
+    samples
 }
 
 impl Sky {
@@ -298,11 +317,7 @@ impl Sky {
         let tint = Vec3::from(self.air.tint);
         Mood {
             field: self.field,
-            water_grid: air
-                .water_grid
-                .as_slice()
-                .try_into()
-                .unwrap_or([[0.; 4]; 64]),
+            water_grid: water_samples(air),
             origin: [
                 air.weather_origin[0],
                 air.weather_origin[1],
@@ -492,7 +507,7 @@ pub fn mood(hour: f32, weather: Weather) -> Mood {
     let stepped = sun_at((angle / SHADOW_STEP).round() * SHADOW_STEP);
     Mood {
         field: [[0.; 4]; 64],
-        water_grid: [[0.; 4]; 64],
+        water_grid: [[0; 4]; 256],
         origin: [0.; 4],
         wind: [0.; 4],
         drift: [[0.; 2]; LAYERS],

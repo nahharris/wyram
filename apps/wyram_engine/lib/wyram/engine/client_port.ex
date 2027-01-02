@@ -119,9 +119,10 @@ defmodule Wyram.Engine.ClientPort do
   def handle_info(:sky, state) do
     send_sky(state)
     Process.send_after(self(), :sky, @sky_every)
-    {:noreply, Map.delete(state, :strike)}
+    {:noreply, Map.drop(state, [:strike, :ice_crack])}
   end
 
+  def handle_info({:ice_crack, hit}, state), do: {:noreply, Map.put(state, :ice_crack, hit)}
   def handle_info({:strike, hit}, state), do: {:noreply, Map.put(state, :strike, hit)}
 
   def handle_info({:stream_batch, ref}, %{stream_ref: ref, port: port} = state)
@@ -408,7 +409,9 @@ defmodule Wyram.Engine.ClientPort do
 
     send_packet(
       state.port,
-      place |> Sky.packet() |> Map.merge(%{type: "sky", strike: state[:strike]})
+      place
+      |> Sky.packet()
+      |> Map.merge(%{type: "sky", strike: state[:strike], ice_crack: state[:ice_crack]})
     )
   end
 

@@ -8,6 +8,28 @@ defmodule Wyram.Engine.HydrologyTest do
     assert murky < clear
   end
 
+  test "a dry aquifer, salt pan, river mouth and open sea retain distinct habitat data" do
+    site = %{
+      height: 41,
+      climate: [0.5, 0.1],
+      drainage: %{influence: 0.0, marsh: false, level: nil, aquifer: 34}
+    }
+
+    assert %{salinity: :fresh, groundwater_depth: 7, moisture: 0.75} =
+             Hydrology.habitat(site, "wyram:red_desert")
+
+    for {attrs, expected} <- [
+          {%{closed: true, lake: true}, :hypersaline},
+          {%{estuary: true}, :brackish},
+          {%{ocean: true}, :marine}
+        ] do
+      water = Map.merge(site.drainage, Map.put(attrs, :level, 42))
+
+      assert %{salinity: ^expected, moisture: 1.0} =
+               Hydrology.habitat(%{site | drainage: water}, "wyram:salt_basins")
+    end
+  end
+
   test "only sustained active cold bears weight and thaw has a warning interval" do
     assert {:forming, {:forming, 0, 0}} = Hydrology.ice(:water, -5, nil, 0)
 

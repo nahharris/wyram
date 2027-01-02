@@ -238,7 +238,7 @@ surveys =
 
 # Region streaming and direct generation in reverse order must produce the
 # very same bones. This exposed G2 spans six regions on seed 2026.
-{ax, ay, az} = joint = {711, 35, 2086}
+{ax, ay, az} = joint = {711, 32, 2086}
 true = joint in surveys[501]
 
 keys =

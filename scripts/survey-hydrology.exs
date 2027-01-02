@@ -67,6 +67,30 @@ for p <- [{-1624, 6500}, {-1520, 6710}] do
   ^level = at.(bare, p).drainage.level
 end
 
+# The sampled junction below the ford gathers a tributary. Only the
+# marine outlet enters the Ocean. A water surface at 116 stays inland.
+%{level: 30, supply: upstream, downstream: join} = at.(g, {-1588, 6557}).drainage
+%{level: 20, supply: downstream, downstream: mouth} = at.(g, join).drainage
+true = downstream > upstream
+%{ocean: true, level: 0, downstream: nil} = at.(g, mouth).drainage
+%{closed: true, ocean: false, downstream: nil} = at.(g, {-6356, 6259}).drainage
+
+# Four sampling points around the same water must retain their palette
+# values when the world lattice is viewed from the other side of the valley.
+sample = fn eye ->
+  packet = Sky.packet(eye)
+  [a, b] = packet.weather_origin
+
+  for z <- [6528, 6624], x <- [-1632, -1536] do
+    i = (div(z - b, 96) + 12) * 32 + div(x - a, 96) + 12
+    Enum.fetch!(packet.water_grid, :binary.at(packet.water_indices, i) - ?A)
+  end
+end
+
+colors = sample.({-1588, 33, 6557})
+^colors = sample.({-820, 100, 6557})
+^colors = sample.({-2300, 100, 6557})
+
 # Hold the air cold on a shallow shore, then warm. Check physical handles
 # through the same stamped, region-owned write as a live sweep.
 {x, y, z} = {-6356, 116, 6259}
@@ -91,7 +115,8 @@ steps = [
 for {second, degrees, expected} <- steps, reduce: %{} do
   memory ->
     contact = {{x, y, z}, %{w | ground_temperature: degrees}, false}
-    {[_], next} = Weathering.resolve([contact], ids, memory, second)
+    {[reading], next} = Weathering.resolve([contact], ids, memory, second)
+    true = reading.ice_crack == (second == 168)
     ^source = World.get_block(x, y, z)
     ^expected = World.get_block(x, y + 1, z)
     next

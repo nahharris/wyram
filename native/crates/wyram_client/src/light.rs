@@ -277,7 +277,7 @@ struct Uniform {
     wind: [f32; 4],
     origin: [f32; 4],
     field: [[f32; 4]; 64],
-    water_grid: [[f32; 4]; 64],
+    water_grid: [[u32; 4]; 256],
     strike: [f32; 4],
     /// How far chunks, heights of the ground and all land reach, and the light that the
     /// deepest places keep.

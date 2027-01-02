@@ -3,7 +3,7 @@
 use super::{Generator, noise::hash, terrain::smooth};
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BinaryHeap},
+    collections::{BinaryHeap, VecDeque},
     sync::{Arc, OnceLock, RwLock},
 };
 
@@ -11,7 +11,7 @@ const SIDE: usize = 100;
 const STEP: i32 = 200;
 const SPAN: i32 = STEP * SIDE as i32;
 type Key = [i32; 2];
-type Maps = BTreeMap<Key, Arc<OnceLock<Drainage>>>;
+type Maps = VecDeque<(Key, Arc<OnceLock<Drainage>>)>;
 
 #[derive(Default)]
 pub(super) struct Cache(RwLock<Maps>);
@@ -397,26 +397,43 @@ impl Drainage {
                 ..Water::default()
             };
         }
+        // At a confluence the incoming bed may be wider than the channel
+        // below it. A survey follows the graph even when that bed wins.
+        let junction = self.nodes[cell];
+        if p == junction.p && result.influence > 0. {
+            result.downstream =
+                (!junction.pond && junction.next != cell).then_some(self.nodes[junction.next].p);
+        }
         result
     }
+}
+
+fn cached(maps: &Maps, key: Key) -> Option<Arc<OnceLock<Drainage>>> {
+    maps.iter()
+        .rev()
+        .find(|(p, _)| *p == key)
+        .map(|(_, map)| Arc::clone(map))
 }
 
 impl Generator {
     pub(super) fn drainage(&self, p: Key, base: i32) -> Water {
         let origin = p.map(|a| district(a) * SPAN - SPAN / 2);
         let read = self.drainage.0.read().unwrap();
-        let entry = if let Some(found) = read.get(&origin) {
-            Arc::clone(found)
+        let entry = if let Some(found) = cached(&read, origin) {
+            found
         } else {
             drop(read);
             let mut write = self.drainage.0.write().unwrap();
-            if write.len() >= 32
-                && !write.contains_key(&origin)
-                && let Some(key) = write.keys().next().copied()
-            {
-                write.remove(&key);
-            }
-            Arc::clone(write.entry(origin).or_default())
+            cached(&write, origin).unwrap_or_else(|| {
+                // FIFO keeps a westbound journey from repeatedly evicting
+                // its current district in favour of older eastern maps.
+                if write.len() == 32 {
+                    write.pop_front();
+                }
+                let map = Arc::new(OnceLock::new());
+                write.push_back((origin, Arc::clone(&map)));
+                map
+            })
         };
         entry
             .get_or_init(|| Drainage::build(self, origin))

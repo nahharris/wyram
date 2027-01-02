@@ -107,7 +107,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 5. **Sealed cavern**. Violet veins show in the rock near `870 -233 1064`. Dig along them, down to the hall around `863 -293 1054`.
 6. **Kelp forest**, `850 -8 462`. Dive between the stems. The pale coral shines at night. Where the floor drops into the dark and turns to silt, the open sea begins.
 7. **Islands**, `168 572 560`. Fly up beside it, at `300 0 700`, through the rain clouds, which lie from 600 to 664 above the sea. Water runs from the pond over the rim.
-8. **Wetlands**, `576 4 1440`. Stand on the fen mat and look for peat and flood silt beside the pools.
+8. **Wetlands**, `608 18 1408`. Stand on the fen mat and look for peat and flood silt beside the pools.
 9. **Riverlands**, `594 2 1728`. Look for river mint along the silty bank.
 10. **Woodland**, `1152 81 1728`. Follow the roots of a mantle oak across the grass. Dig just below the grass to find red clay.
 11. **Boughlands**, `288 54 2304`. Look for ladder figs and drop pears above the tree ferns. Search the ground for basket moss and sun orchids. At `412 94 2366` a birch meadow crosses between two living giants.
@@ -118,7 +118,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 16. **Rainforests**, `-2272 27 5536`. Walk under wall ceibas and look for the red palms through the vines.
 17. **Thornlands**, `-2272 155 -5728`. Look for the broad umbrellas and rounded trunks above the thorns.
 18. **Red Desert**, `-3168 68 -5344`. Follow the sandstone gravel up to a shelf of ironstone.
-19. **Salt Basins**, `5392 22 19716`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
+19. **Salt Basins**, `5392 23 19716`. Look for smoke tamarisk on the old lake margin. The low pan continues to `5208 2 20696`.
 20. **Firelands**, `800 27 7328`. Climb from black sand to the red cinder beds.
 21. **High Ranges**, `-7776 457 -96`. Fly above the last patches of alpine turf. Look down the marble face.
 22. **Cloud Forests**, `1184 163 2848`. Find orchid mats under the crooked canopy.
@@ -129,7 +129,7 @@ Start a new world with seed 2026. The first seven stops visit all four realms ne
 
 Look for these remains in the same world. The strays call for diving or a trip underground.
 
-- **Youngest generation**, `371 33 1056`. A small Sixpeak kneels between the trees, with bright, whole bones. Look for more bright bone at the riverbank at `854 3 1666`.
+- **Youngest generation**, `-2590 63 -1763`. Look among the woodland trees for bright bones tapering to narrow tips. Look for more bright bone at the riverbank at `3178 10 1705`.
 - **Second generation**, `701 59 2113`. Follow the exposed bone down toward the slope.
 - **First generation**, `-1027 14 -3126`. Look for weathered bone in the cut.
 - **Off the coast**, `-1277 -30 2516`. Dive to the bright forequarters of a young Furrowhorn.

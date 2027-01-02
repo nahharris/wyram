@@ -37,6 +37,10 @@ defmodule Wyram.Engine.Weathering do
           {[], %{}}
       end
 
+    if hit = Enum.find(samples, & &1.ice_crack) do
+      send(ClientPort, {:ice_crack, hit.location})
+    end
+
     for %{strike: true, location: [x, top, z]} <- samples do
       send(ClientPort, {:strike, [x + 0.5, top + 1.0, z + 0.5]})
     end
@@ -188,7 +192,8 @@ defmodule Wyram.Engine.Weathering do
       {edit, memory} =
         contact({pos, id}, above, {w, bolt}, {ids, cells, liquids}, {history, turn})
 
-      [{pos, sample, edit, memory}]
+      cracked = match?({_, _, next} when next == ids.cracked, edit)
+      [{pos, Map.put(sample, :ice_crack, cracked), edit, memory}]
     else
       _ -> []
     end
@@ -236,17 +241,18 @@ defmodule Wyram.Engine.Weathering do
   defp freeze_temperature({x, h, z}, w, ids, cells, liquids) do
     d = w.drainage
 
-    blocked = open_water?({x, h, z}, d, ids, cells, liquids)
+    blocked = freezing_blocked?({x, h, z}, d, ids, cells, liquids)
 
     cond do
       blocked -> 1
-      d.ocean -> w.ground_temperature + 10
-      d.closed and d.lake -> w.ground_temperature + 4
+      d.salinity == :marine -> w.ground_temperature + 10
+      d.salinity == :hypersaline -> w.ground_temperature + 15
+      d.salinity == :brackish -> w.ground_temperature + 3
       true -> w.ground_temperature
     end
   end
 
-  defp open_water?({x, h, z}, d, ids, cells, liquids) do
+  defp freezing_blocked?({x, h, z}, d, ids, cells, liquids) do
     river = d.supply > 0 and not d.lake and not d.marsh and d.level == h
 
     cells[{x, h, z}] != ids.water or cells[{x, h - 5, z}] in [ids.water, nil] or river or

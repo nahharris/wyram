@@ -23,7 +23,7 @@ struct Light {
   wind: vec4<f32>,
   origin: vec4<f32>,
   field: array<vec4<f32>, 64>,
-  water_grid: array<vec4<f32>, 64>,
+  water_grid: array<vec4<u32>, 256>,
   strike: vec4<f32>,
   // How far chunks, heights of the ground and all land reach, and how bright the deepest
   // places are. See underground.wgsl.
@@ -61,17 +61,20 @@ fn air_column(world: vec2<f32>) -> vec4<f32> {
 }
 
 // Each world position samples the same four sites across chunk and detail boundaries.
+fn water_site(index: u32) -> vec4<f32> {
+  let sample = light.water_grid[index / 4u][index % 4u];
+  return vec4<f32>(unpack4x8unorm(sample).rgb, f32(sample >> 24u));
+}
+
 fn local_water(world: vec2<f32>, base: vec3<f32>) -> vec4<f32> {
-  let p = clamp((world-light.origin.xy)/max(1.0,light.origin.z), vec2<f32>(0.0),vec2<f32>(7.0));
-  let cell = min(vec2<u32>(p),vec2<u32>(6u));
-  let i = cell.y*8u+cell.x;
+  let p = clamp((world-light.origin.xy)/max(1.0,light.origin.z)+12.0, vec2<f32>(0.0),vec2<f32>(31.0));
+  let cell = min(vec2<u32>(p),vec2<u32>(30u));
+  let i = cell.y*32u+cell.x;
   let uv = p-vec2<f32>(cell);
   let f = uv*uv*(3.0-2.0*uv);
-  let tint = mix(mix(light.water_grid[i],light.water_grid[i+1u],f.x),
-                 mix(light.water_grid[i+8u],light.water_grid[i+9u],f.x),f.y);
-  let edge = max(abs(world.x-light.eye.x),abs(world.y-light.eye.z));
-  let weight = select(0.0,1.0-smoothstep(192.0,288.0,edge),tint.w>0.0);
-  return mix(vec4<f32>(base,24.0),tint,weight);
+  let tint = mix(mix(water_site(i),water_site(i+1u),f.x),
+                 mix(water_site(i+32u),water_site(i+33u),f.x),f.y);
+  return select(vec4<f32>(base,24.0),tint,tint.w>0.0);
 }
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;

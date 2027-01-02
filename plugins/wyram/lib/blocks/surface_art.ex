@@ -57,6 +57,11 @@ defmodule Wyram.Blocks.SurfaceArt do
       ~w(cccccddc cccddccc dccccccc ccccbbcc ccbccccc cccccccc dddccccc ccccccdd),
       ~w(bccccccc cccbcccd dccccddc cccdDDcc ccddcccc cccccbcc cbbccccc ccccccdd)
     ],
+    cracked_ice: [
+      ~w(cccdCccc cbCCcccd cCcccdcc ccCCcbbc cdcCCccC cccbcCCc ccdbCcCc ccCCdccC),
+      ~w(dccdCcbc cccCccbc bCCCcccc cbcCCdcb cccdcCcc cccccCCC cccbcCbc ddccCccb),
+      ~w(cCcbcccd cCccbccb ccCCbcCC ccccCCcc ccdCcccb cCCccdcc cCcCCccb CcccdCcc)
+    ],
     ice: [
       ~w(ccccdccc cccedccc ccdccccb cccccbbc ccccbbcc cccbcccd ccccceec ccccdccc),
       ~w(cccccbbc dccbbccc ccbbcccd ccccccdd ccccCccc ccCddccc bcdccccb ccccccbb),
@@ -162,8 +167,11 @@ defmodule Wyram.Blocks.SurfaceArt do
 
     extra =
       case kind do
-        :ice -> [quote(do: capability(%Wyram.Capability.Surface{slipperiness: 0.8}))]
-        _ -> [soil_tag()]
+        k when k in [:ice, :cracked_ice] ->
+          [quote(do: capability(%Wyram.Capability.Surface{slipperiness: 0.8}))]
+
+        _ ->
+          [soil_tag()]
       end
 
     icon = List.replace_at(@cube, 9, "adcDCCcccbbbCaba")
