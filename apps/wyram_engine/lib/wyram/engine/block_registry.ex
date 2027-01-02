@@ -52,6 +52,15 @@ defmodule Wyram.Engine.BlockRegistry do
   defp thin?(%{geometry: %{primitive: primitive}}), do: primitive != :cube
   defp thin?(_), do: false
 
+  def flow_palette(name, ids) do
+    with falling when is_integer(falling) <- ids[name <> "#falling"],
+         [_ | _] = levels <- for(i <- 1..7, id = ids[name <> "#flow_#{i}"], do: id) do
+      [[Map.fetch!(ids, name) | levels] ++ [falling]]
+    else
+      _ -> []
+    end
+  end
+
   def tables(blocks, ids) do
     # The blocks that a source can hold, with their handles in it.
     held =

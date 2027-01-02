@@ -14,7 +14,10 @@ type Key = [i32; 2];
 type Maps = VecDeque<(Key, Arc<OnceLock<Drainage>>)>;
 
 #[derive(Default)]
-pub(super) struct Cache(RwLock<Maps>);
+pub(super) struct Cache {
+    maps: RwLock<Maps>,
+    pub(super) surface: super::spillways::Cache,
+}
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Water {
@@ -418,12 +421,12 @@ fn cached(maps: &Maps, key: Key) -> Option<Arc<OnceLock<Drainage>>> {
 impl Generator {
     pub(super) fn drainage(&self, p: Key, base: i32) -> Water {
         let origin = p.map(|a| district(a) * SPAN - SPAN / 2);
-        let read = self.drainage.0.read().unwrap();
+        let read = self.drainage.maps.read().unwrap();
         let entry = if let Some(found) = cached(&read, origin) {
             found
         } else {
             drop(read);
-            let mut write = self.drainage.0.write().unwrap();
+            let mut write = self.drainage.maps.write().unwrap();
             cached(&write, origin).unwrap_or_else(|| {
                 // FIFO keeps a westbound journey from repeatedly evicting
                 // its current district in favour of older eastern maps.

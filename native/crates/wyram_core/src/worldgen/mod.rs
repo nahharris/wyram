@@ -29,6 +29,7 @@ mod regions;
 mod rifts;
 mod runs;
 mod settings;
+mod spillways;
 mod structures;
 mod terrain;
 mod trails;
@@ -687,11 +688,19 @@ impl Generator {
             return id;
         }
         let id = features::grow(&features::instances(self, p, p, &nearby), id, p, &column);
-        if id == 0 && p[1] == column.height + 1 {
+        let id = if id == 0 && p[1] == column.height + 1 {
             self.herb(p, &column, &instances)
         } else {
             id
+        };
+        if id == 0
+            && p[1] > column.height.max(column.water_level(self))
+            && self.receives(&column)
+            && let Some(sheet) = self.spillway([p[0], p[2]])
+        {
+            return sheet.block(p[1], id);
         }
+        id
     }
     /// The data of one chunk: a single block if the chunk certainly holds nothing else,
     /// otherwise one block for every place. See `ChunkData`.
@@ -719,12 +728,18 @@ impl Generator {
             let area = areas
                 .entry([key[0], key[2]])
                 .or_insert_with(|| self.area([key[0], key[2]], spans[&[key[0], key[2]]]));
-            match plain::block(self, min, max, area) {
-                Some(id) => id.to_le_bytes().to_vec(),
-                None => self.compute(min, max, area),
-            }
+            let mut data = self.unsettled_chunk(min, max, area);
+            self.settle(min, area, &mut data);
+            data
         };
         Ok(keys.iter().map(chunk).collect())
+    }
+
+    fn unsettled_chunk(&self, min: [i32; 3], max: [i32; 3], area: &Area<'_>) -> Vec<u8> {
+        match plain::block(self, min, max, area) {
+            Some(id) => id.to_le_bytes().to_vec(),
+            None => self.compute(min, max, area),
+        }
     }
 
     /// Full data of one chunk, made block by block even if the chunk is plain. Tests
@@ -735,7 +750,10 @@ impl Generator {
         if self.is_outside(min, max) {
             return Ok(vec![0; BYTE_COUNT]);
         }
-        Ok(self.compute(min, max, &self.area([key[0], key[2]], (key[1], key[1]))))
+        let area = self.area([key[0], key[2]], (key[1], key[1]));
+        let mut data = self.compute(min, max, &area);
+        self.settle(min, &area, &mut data);
+        Ok(data)
     }
 
     /// Whether a chunk lies above or below the world. Bounds never cut through a chunk.
@@ -874,6 +892,9 @@ impl Generator {
         let mut top = match c.open_top() {
             // A chasm is dry, however deep it is.
             top if top < c.height => top,
+            top if self.receives(&c) => top
+                .max(c.water_level(self))
+                .max(self.spillway([x, z]).map_or(top, |s| s.top)),
             top => top.max(c.water_level(self)),
         };
         let (min, max) = ([x, top + 1, z], [x, top + 64, z]);

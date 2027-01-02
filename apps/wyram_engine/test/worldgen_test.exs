@@ -1,7 +1,7 @@
 defmodule Wyram.Engine.WorldGenTest do
   use ExUnit.Case, async: true
   alias Wyram.Block.Ref
-  alias Wyram.Engine.{Native, WorldGenerator, WorldSave}
+  alias Wyram.Engine.{BlockRegistry, Native, WorldGenerator, WorldSave}
 
   alias Wyram.WorldGen.{
     Air,
@@ -40,7 +40,7 @@ defmodule Wyram.Engine.WorldGenTest do
     assert described == WorldGenerator.describe(%{config | seed: 7}, nil, blocks)
     refute described == WorldGenerator.describe(%{config | relief: 80}, nil, blocks)
     assert described.settings.rift_spread == 0
-    earlier = update_in(described.settings, &Map.delete(&1, :rift_spread))
+    earlier = update_in(described.settings, &Map.drop(&1, [:rift_spread, :surface_flows]))
     assert {:ok, old} = WorldGenerator.open(earlier, 2026)
     assert {:ok, current} = WorldGenerator.open(described, 2026)
     keys = [{-2, 1, 4}, {0, 0, 0}]
@@ -317,6 +317,18 @@ defmodule Wyram.Engine.WorldGenTest do
       invalid = Map.put(biome, :grove_profile, profile)
       assert {:error, _} = Native.compile_generator(2026, %{settings | biomes: [invalid]})
     end
+  end
+
+  test "river generation keeps palette order independent of block IDs" do
+    handles = %{
+      "game:water" => 17,
+      "game:water#flow_1" => 13,
+      "game:water#flow_2" => 4,
+      "game:water#falling" => 9
+    }
+
+    assert BlockRegistry.flow_palette("game:water", handles) == [[17, 13, 4, 9]]
+    assert BlockRegistry.flow_palette("game:stone", handles) == []
   end
 
   test "native decoder rejects invalid field counts and oversized generation batches" do

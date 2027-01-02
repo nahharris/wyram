@@ -126,6 +126,7 @@ struct SettingsWire {
     relief: i32,
     rift_spread: i32,
     geology: Vec<u16>,
+    surface_flows: Vec<Vec<u16>>,
     blend: f64,
     borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
@@ -361,7 +362,9 @@ fn compile_generator(
         islands,
         biomes,
     };
-    Generator::new(seed, settings).map(|g| ResourceArc::new(Generation(g)))
+    Generator::new(seed, settings)?
+        .with_surface_flows(wire.surface_flows)
+        .map(|g| ResourceArc::new(Generation(g)))
 }
 type ChunkKey = (i32, i32, i32);
 #[rustler::nif(schedule = "DirtyCpu")]

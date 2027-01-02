@@ -1,5 +1,14 @@
 # The packaged game checks these sites in a new save and after reopening.
-alias Wyram.Engine.{Atmosphere, Native, PluginManager, Sky, Weathering, World, WorldGenerator}
+alias Wyram.Engine.{
+  Atmosphere,
+  LiquidFlow,
+  Native,
+  PluginManager,
+  Sky,
+  Weathering,
+  World,
+  WorldGenerator
+}
 
 "hydrology-survey" = System.fetch_env!("WYRAM_WORLD")
 %{seed: 2026} = g = World.generation()
@@ -9,6 +18,51 @@ ids = Weathering.palette(blocks)
 at = fn g, p ->
   {:ok, [site]} = Native.sample_world(g.resource, [p])
   site
+end
+
+# Before any edit, the ford has a taper and the six-block outlet has
+# a continuous falling column. The lower sources must remain sources.
+water = ids.water
+flow = fn level -> Map.fetch!(blocks, "wyram:water#flow_#{level}") end
+falling = Map.fetch!(blocks, "wyram:water#falling")
+^water = World.get_block(-1529, 24, 6648)
+
+for distance <- 1..3 do
+  expected = flow.(distance)
+  ^expected = World.get_block(-1529, 24, 6648 + distance)
+  ^water = World.get_block(-1529, 23, 6648 + distance)
+end
+
+lip = flow.(1)
+^lip = World.get_block(-1496, 6, 6818)
+for y <- 1..5, do: ^falling = World.get_block(-1496, y, 6818)
+^water = World.get_block(-1496, 0, 6818)
+^lip = World.get_block(-1496, 1, 6819)
+
+# Compare the generated result with the same rule that wakes after an
+# edit. Checking air as well as water catches a gap above a second drop.
+liquids = PluginManager.liquids()
+
+for {cx, cz, low, high} <- [{-1496, 6818, 0, 10}, {-1529, 6648, 22, 27}] do
+  neighborhood =
+    for x <- (cx - 12)..(cx + 12), z <- (cz - 8)..(cz + 12), y <- low..high, do: {x, y, z}
+
+  cells =
+    neighborhood
+    |> Enum.chunk_every(1024)
+    |> Enum.map(&World.get_blocks/1)
+    |> Enum.reduce(%{}, &Map.merge/2)
+
+  for x <- (cx - 11)..(cx + 11), z <- (cz - 7)..(cz + 11), y <- (low + 1)..(high - 1) do
+    sides =
+      for {a, b} <- [{x - 1, z}, {x + 1, z}, {x, z - 1}, {x, z + 1}] do
+        {Map.fetch!(cells, {a, y, b}), Map.fetch!(cells, {a, y - 1, b})}
+      end
+
+    id = Map.fetch!(cells, {x, y, z})
+    next = LiquidFlow.next(id, Map.fetch!(cells, {x, y + 1, z}), sides, liquids)
+    if id != next, do: raise("unsettled river at #{inspect({x, y, z})}: #{id} becomes #{next}")
+  end
 end
 
 # Each record must be backed by the requested block in a loaded region.
