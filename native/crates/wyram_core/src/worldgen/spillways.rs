@@ -22,6 +22,14 @@ pub(super) struct Cache {
     patches: RwLock<VecDeque<(Key, Entry)>>,
 }
 
+// Adjacent patches share their margins and may inspect the same fall.
+// Reuse the inputs only for the duration of a native generation request.
+#[derive(Default)]
+pub(super) struct Batch {
+    beds: HashMap<Key, Bed>,
+    chunks: HashMap<[i32; 3], Vec<u8>>,
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Sheet {
     pub(super) top: i32,
@@ -107,34 +115,43 @@ impl Generator {
         let land = self.land(p);
         let mut ground = self.ground(land.climate, land.shaped, land.detail, p);
         let flow = self.shape_water(&mut ground, x, z);
+        self.bed_at(ground.height, ground.land, flow)
+    }
+
+    fn bed_at(&self, height: i32, land: usize, flow: super::Water) -> Bed {
         let water = flow.level.unwrap_or(self.settings.sea_level);
+        let wet = height < water;
         Bed {
-            floor: ground.height.max(water),
-            source: if flow.influence > 0. || ground.height < water {
-                self.settings.biomes[ground.land].water
+            floor: height.max(water),
+            source: if flow.influence > 0. || wet {
+                self.settings.biomes[land].water
             } else {
                 0
             },
-            wet: ground.height < water,
-            channel: flow.level.is_some() && ground.height < water,
+            wet,
+            channel: flow.level.is_some() && wet,
         }
     }
 
-    fn build_spills(&self, origin: Key) -> Patch {
+    fn build_spills(&self, origin: Key, batch: &mut Batch) -> Patch {
         let pos = |i: usize| {
             [
                 origin[0] + (i % SIDE) as i32 - PAD as i32,
                 origin[1] + (i / SIDE) as i32 - PAD as i32,
             ]
         };
-        let beds: Vec<_> = (0..SIDE * SIDE).map(|i| self.spill_bed(pos(i))).collect();
+        let beds: Vec<_> = (0..SIDE * SIDE)
+            .map(|i| {
+                let p = pos(i);
+                *batch.beds.entry(p).or_insert_with(|| self.spill_bed(p))
+            })
+            .collect();
         // Only sample actual packed blocks along a spill. Trees, ice and
         // structures can interrupt the path, even at a chunk boundary.
-        let mut chunks = HashMap::new();
         let original = |i: usize, y: i32| {
             let [x, z] = pos(i);
             let key = [x, y, z].map(|v| v.div_euclid(16));
-            let bytes = chunks.entry(key).or_insert_with(|| {
+            let bytes = batch.chunks.entry(key).or_insert_with(|| {
                 let (min, max) = corners(key);
                 let area = self.area([key[0], key[2]], (key[1], key[1]));
                 self.unsettled_chunk(min, max, &area)
@@ -156,11 +173,17 @@ impl Generator {
         }
         let origin = [x, z].map(|v| v.div_euclid(16) * 16);
         let patch = self.spill_patch(origin);
-        patch.get_or_init(|| self.build_spills(origin))
+        patch.get_or_init(|| self.build_spills(origin, &mut Batch::default()))
             [((z - origin[1]) * 16 + x - origin[0]) as usize]
     }
 
-    pub(super) fn settle(&self, [x, y, z]: [i32; 3], area: &Area<'_>, bytes: &mut Vec<u8>) {
+    pub(super) fn settle(
+        &self,
+        [x, y, z]: [i32; 3],
+        area: &Area<'_>,
+        bytes: &mut Vec<u8>,
+        batch: &mut Batch,
+    ) {
         if self.drainage.surface.palettes.is_empty()
             || y + 15 <= self.settings.sea_level
             || y > self.settings.sea_level + self.settings.realms.highest_land + 1
@@ -174,7 +197,18 @@ impl Generator {
         }
         let origin = [x, z];
         let entry = self.spill_patch(origin);
-        let patch = entry.get_or_init(|| self.build_spills(origin));
+        let patch = entry.get_or_init(|| {
+            // Keep original cells, never a neighbour's settled overlay.
+            batch
+                .chunks
+                .entry([x, y, z].map(|v| v.div_euclid(16)))
+                .or_insert_with(|| bytes.clone());
+            for (i, c) in area.columns.iter().enumerate() {
+                let p = [x + (i % CHUNK_SIDE) as i32, z + (i / CHUNK_SIDE) as i32];
+                batch.beds.insert(p, self.bed_at(c.height, c.land, c.water));
+            }
+            self.build_spills(origin, batch)
+        });
         for (i, sheet) in patch.iter().enumerate() {
             let Some(s) = sheet else { continue };
             for h in s.bottom.max(y)..=s.top.min(y + 15) {

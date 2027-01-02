@@ -720,6 +720,7 @@ impl Generator {
             let span = spans.entry([*x, *z]).or_insert((*y, *y));
             *span = (span.0.min(*y), span.1.max(*y));
         }
+        let mut batch = spillways::Batch::default();
         let chunk = |key: &[i32; 3]| {
             let (min, max) = corners(*key);
             if self.is_outside(min, max) {
@@ -729,7 +730,7 @@ impl Generator {
                 .entry([key[0], key[2]])
                 .or_insert_with(|| self.area([key[0], key[2]], spans[&[key[0], key[2]]]));
             let mut data = self.unsettled_chunk(min, max, area);
-            self.settle(min, area, &mut data);
+            self.settle(min, area, &mut data, &mut batch);
             data
         };
         Ok(keys.iter().map(chunk).collect())
@@ -752,7 +753,7 @@ impl Generator {
         }
         let area = self.area([key[0], key[2]], (key[1], key[1]));
         let mut data = self.compute(min, max, &area);
-        self.settle(min, &area, &mut data);
+        self.settle(min, &area, &mut data, &mut spillways::Batch::default());
         Ok(data)
     }
 
