@@ -133,7 +133,6 @@ use super::{Column, Generator};
 /// original host at the far side of every finite lens, including intersecting ones.
 #[derive(Debug, Clone)]
 pub(super) struct Profile {
-    pub water: super::Water,
     pub bands: Vec<(i32, u16)>,
     pub soil: Option<u16>,
     pub lifted: u16,
@@ -378,7 +377,7 @@ pub(super) fn profile(
     c: &Column,
     x: i32,
     z: i32,
-    mut water: super::Water,
+    water: &mut super::Water,
 ) -> Option<Profile> {
     let palette = &g.settings.geology;
     let land = &g.settings.biomes[c.land];
@@ -688,7 +687,6 @@ pub(super) fn profile(
         );
     }
     Some(Profile {
-        water,
         bands,
         soil: surface,
         lifted,

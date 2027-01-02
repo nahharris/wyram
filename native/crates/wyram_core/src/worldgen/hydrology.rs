@@ -3,7 +3,7 @@
 use super::{Generator, noise::hash, terrain::smooth};
 use std::{
     cmp::Reverse,
-    collections::{BinaryHeap, HashMap},
+    collections::{BTreeMap, BinaryHeap},
     sync::{Arc, OnceLock, RwLock},
 };
 
@@ -11,7 +11,7 @@ const SIDE: usize = 100;
 const STEP: i32 = 200;
 const SPAN: i32 = STEP * SIDE as i32;
 type Key = [i32; 2];
-type Maps = HashMap<Key, Arc<OnceLock<Drainage>>>;
+type Maps = BTreeMap<Key, Arc<OnceLock<Drainage>>>;
 
 #[derive(Default)]
 pub(super) struct Cache(RwLock<Maps>);
@@ -69,6 +69,44 @@ fn center(i: usize) -> Key {
 }
 fn index([x, z]: Key) -> usize {
     z as usize * SIDE + x as usize
+}
+
+// A nearby depression behind a divide belongs to a different lake. Check
+// the uncut relief along the connecting transect at the valley scale.
+fn connected(from: Key, to: Key, level: i32, mut elevation: impl FnMut(Key) -> i32) -> bool {
+    let span = (to[0] - from[0]).abs().max((to[1] - from[1]).abs());
+    let n = (span + 11) / 12;
+    (1..n).all(|i| {
+        let p = std::array::from_fn(|axis| from[axis] + (to[axis] - from[axis]) * i / n);
+        let h = elevation(p);
+        h > 0 && h < level
+    })
+}
+
+fn meander(t: f64, key: u64, length: f64) -> f64 {
+    (t * std::f64::consts::PI).sin()
+        * (t * std::f64::consts::TAU + ((key >> 12) % 7) as f64).sin()
+        * (length * 0.12).min(32.)
+}
+
+#[derive(Clone, Copy)]
+struct Trunk {
+    mid: i32,
+    radius: i32,
+    half_length: i32,
+}
+impl Trunk {
+    fn crosses(self, axis: f64, bed: i32) -> bool {
+        axis.abs() < f64::from(self.half_length) && (bed - self.mid).abs() < self.radius
+    }
+    fn section(self, offset: f64, lateral: f64) -> Option<[i32; 2]> {
+        let r = f64::from(self.radius);
+        if offset.abs() >= r || lateral.abs() >= f64::from(self.half_length) {
+            return None;
+        }
+        let half = (r * r - offset * offset).sqrt().round() as i32;
+        (half > 0).then_some([self.mid - half, self.mid + half])
+    }
 }
 
 impl Drainage {
@@ -181,7 +219,7 @@ impl Drainage {
         }
     }
 
-    fn water(&self, origin: Key, p: Key, base: i32) -> Water {
+    fn water(&self, g: &Generator, origin: Key, p: Key, base: i32) -> Water {
         let cell = index([(p[0] - origin[0]) / STEP, (p[1] - origin[1]) / STEP]);
         let mut result = Water {
             bed: base,
@@ -200,7 +238,7 @@ impl Drainage {
             let drop = a.level - b.level;
             let large = f64::from(a.flux).sqrt();
             let lake = a.pond || a.level > a.height + 4 || a.next == i;
-            let ancient = self.remnants
+            let surviving = self.remnants
                 && a.key.is_multiple_of(17)
                 && drop < 35
                 && a.next != i
@@ -208,6 +246,17 @@ impl Drainage {
                 && !lake
                 && a.flux < 400
                 && len2 > 185. * 185.;
+            let wood = Trunk {
+                mid: a.level - drop / 2 - 9,
+                radius: 10,
+                half_length: 35,
+            };
+            let old_depth = (1. + (large * 0.47 * 0.45).min(13.)).round() as i32;
+            let ancient = surviving
+                && wood.crosses(
+                    meander(0.5, a.key, len2.sqrt()),
+                    a.level - drop / 2 - old_depth,
+                );
             let lake_radius = if a.pond {
                 3. + ((a.key >> 16) % 19) as f64
             } else if lake {
@@ -216,13 +265,11 @@ impl Drainage {
                 0.
             };
             let dist = x.hypot(z);
-            let meander = (t * std::f64::consts::PI).sin();
+            let arc = (t * std::f64::consts::PI).sin();
             let bend = if ancient {
-                56. * meander * meander
+                56. * arc * arc
             } else {
-                meander
-                    * (t * std::f64::consts::TAU + ((a.key >> 12) % 7) as f64).sin()
-                    * (len2.sqrt() * 0.12).min(32.)
+                meander(t, a.key, len2.sqrt())
             };
             let lateral = (x * dz - z * dx) / len2.sqrt();
             let along = ((x - t * dx) * dx + (z - t * dz) * dz) / len2.sqrt();
@@ -242,19 +289,18 @@ impl Drainage {
                     distance = distance.min((lateral.abs() - fan * 52.).hypot(along));
                 }
             } else if drop < 8 && a.flux > 220 && a.key.is_multiple_of(3) {
-                distance = (distance - width * 1.45 * meander).abs();
+                distance = (distance - width * 1.45 * arc).abs();
             }
             // A transverse Archwood core predates this stream. Only a trunk
             // that intersects the old bed can force a detour.
             let offset = (t - 0.5) * len2.sqrt();
-            let trunk = if ancient && offset.abs() < 10. && lateral.abs() < 35. {
-                let half = (100. - offset * offset).sqrt().round() as i32;
-                let mid = a.level - drop / 2 - 9;
-                Some([mid - half, mid + half])
+            let trunk = if surviving {
+                wood.section(offset, lateral)
             } else {
                 None
             };
-            let abandoned = ancient && (0.33..0.78).contains(&t) && lateral.abs() < width + 5.;
+            let old_axis = (lateral - meander(t, a.key, len2.sqrt())).abs();
+            let abandoned = ancient && (0.33..0.78).contains(&t) && old_axis < width + 5.;
             if let Some(interval) = trunk {
                 result.trunk = Some(interval);
             }
@@ -264,9 +310,20 @@ impl Drainage {
             let flooded = a.level - a.height > 4 && !a.pond;
             let terrain = f64::from(base - a.level);
             let basin_edge = if flooded {
-                (dist - 205.)
-                    .max(terrain * 2.)
-                    .min(dist - lake_radius.min(37.))
+                if terrain >= 0.
+                    || dist > 241.
+                    || !connected(a.p, p, a.level, |[wx, wz]| {
+                        let point = [f64::from(wx), 0., f64::from(wz)];
+                        let land = g.land(point);
+                        g.ground(land.climate, land.shaped, land.detail, point)
+                            .height
+                            - g.settings.sea_level
+                    })
+                {
+                    f64::INFINITY
+                } else {
+                    (dist - 205.).max(terrain * 2.)
+                }
             } else {
                 dist - lake_radius
             };
@@ -363,6 +420,32 @@ impl Generator {
         };
         entry
             .get_or_init(|| Drainage::build(self, origin))
-            .water(origin, p, base)
+            .water(self, origin, p, base)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn the_valley_behind_the_divide_stays_dry() {
+        assert!(connected([0, 0], [120, 0], 30, |_| 15));
+        assert!(!connected([0, 0], [120, 0], 30, |[x, _]| {
+            if (48..=72).contains(&x) { 35 } else { 15 }
+        }));
+    }
+
+    #[test]
+    fn a_trunk_covered_by_intact_rock_cannot_redirect_the_river() {
+        let trunk = Trunk {
+            mid: 30,
+            radius: 10,
+            half_length: 35,
+        };
+        assert!(trunk.crosses(4., 36));
+        assert!(!trunk.crosses(4., 45));
+        assert!(!trunk.crosses(40., 30));
+        assert_eq!(trunk.section(0., 4.), Some([20, 40]));
+        assert!(trunk.section(0., 40.).is_none());
     }
 }

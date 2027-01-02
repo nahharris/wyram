@@ -55,6 +55,7 @@ fn any_column(g: &Generator) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

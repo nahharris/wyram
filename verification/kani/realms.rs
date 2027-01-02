@@ -630,6 +630,7 @@ fn free_column(underworld: Option<i32>) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

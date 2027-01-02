@@ -78,6 +78,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: (land >= 2).then(rifts::proofs::two_beds),
     }
 }
@@ -473,6 +474,10 @@ fn any_column(g: &Generator) -> Column {
         trail: any_trail(),
         stand: None,
         profile: None,
+        water: crate::worldgen::Water {
+            level: kani::any::<bool>().then(any_height),
+            ..Default::default()
+        },
         strata: None,
     }
 }
@@ -767,6 +772,7 @@ fn whole_ground(height: i32) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }
@@ -1213,6 +1219,7 @@ fn sample_column() -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

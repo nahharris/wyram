@@ -270,6 +270,7 @@ fn any_column(_: &Generator, x: i32, z: i32) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

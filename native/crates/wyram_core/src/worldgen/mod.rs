@@ -63,6 +63,7 @@ pub struct Column {
     stand: Option<groves::Stand>,
     strata: Option<rifts::Strata>,
     profile: Option<geology::Profile>,
+    water: Water,
     /// The biome of the ground, from the surface or the ocean. Biomes count in the order
     /// of `Generator::settings`.
     pub land: usize,
@@ -84,7 +85,7 @@ pub struct Column {
 }
 impl Column {
     pub fn hydrology(&self) -> Water {
-        self.profile.as_ref().map(|p| p.water).unwrap_or_default()
+        self.water
     }
     pub fn water_level(&self, g: &Generator) -> i32 {
         self.hydrology().level.unwrap_or(g.settings.sea_level)
@@ -253,7 +254,7 @@ impl Generator {
             shaped,
         } = self.land(p);
         let mut ground = self.ground(climate, shaped, detail, p);
-        let flow = self.shape_water(&mut ground, x, z);
+        let mut flow = self.shape_water(&mut ground, x, z);
         let land = ground.land;
         let roof = self.roof(shaped, fields[5]);
         let island = self
@@ -273,6 +274,7 @@ impl Generator {
         });
         let mut column = Column {
             profile: None,
+            water: Water::default(),
             strata,
             height: ground.height,
             stand,
@@ -292,7 +294,8 @@ impl Generator {
             sealed: vec![],
             trail: vec![],
         };
-        column.profile = geology::profile(self, &column, x, z, flow);
+        column.profile = geology::profile(self, &column, x, z, &mut flow);
+        column.water = flow;
         column
     }
     /// The ground at a place, before anything opens it.
@@ -347,12 +350,14 @@ impl Generator {
         let mut flow = self.drainage([x, z], ground.height - sea);
         if flow.influence > 0. {
             flow.level = flow.level.map(|h| h + sea);
+            flow.trunk = flow.trunk.map(|interval| interval.map(|y| y + sea));
             // A deeply incised stream in soluble rock keeps its roof.
             // The wet floor continues at exactly the same grade to the spring.
-            if self.settings.biomes[ground.land]
-                .grove
-                .as_ref()
-                .is_some_and(|s| s.profile == 5)
+            if self.settings.biomes[ground.land].bands.is_empty()
+                && self.settings.biomes[ground.land]
+                    .grove
+                    .as_ref()
+                    .is_some_and(|s| s.profile == 5)
                 && !flow.lake
                 && !flow.glacier
                 && !flow.ancient
@@ -638,7 +643,7 @@ impl Generator {
             if let Some(soil) = profile.soil {
                 floor.soil = soil;
             }
-            if let Some(bed) = profile.water.sediment {
+            if let Some(bed) = column.water.sediment {
                 floor.surface = bed;
                 floor.soil = bed;
             }

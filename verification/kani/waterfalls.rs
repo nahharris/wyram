@@ -128,6 +128,7 @@ fn water_never_stands_above_the_level_of_its_brook() {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     };
     let cell: i32 = kani::any();
