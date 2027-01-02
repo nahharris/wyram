@@ -4,7 +4,9 @@
 
 *1 January 2027 · Fresh worlds, seed 2026 · [Build b6f1f78](https://github.com/nahharris/wyram/tree/b6f1f785caf305712aa7568f599ab32a7c006307) · Windows performance client with the packaged Wyram plugin*
 
-These eleven in-game photographs show the [surveyed watercourses](hydrology.md#the-archwood-crossing-on-seed-2026). We used development travel and Creative flight in clear weather, with the interface hidden. Each frame is 2240 × 1260. Positions are camera coordinates in blocks, rounded to two decimals. Yaw and pitch are in radians.
+The first eleven in-game photographs show the [surveyed watercourses](hydrology.md#the-archwood-crossing-on-seed-2026). We used development travel and Creative flight in clear weather, with the interface hidden. Each frame is 2240 × 1260. Positions are camera coordinates in blocks, rounded to two decimals. Yaw and pitch are in radians.
+
+[Return visit · The ford and the cascade](#the-ford-and-the-cascade)
 
 ## Above the Archwood marsh
 
@@ -93,3 +95,33 @@ Low shelves of pale blue ground extend into the shallows below a tree with expos
 *III.20 · XYZ (2348, -1.52, -4852) · yaw 4.6 · pitch -0.17 · frame 32476*
 
 A dark gap splits the pale ledge just below the surface.
+
+## The ford and the cascade
+
+*2 January 2027 · Fresh world, seed 2026 · Windows performance client · [River flow implementation](https://github.com/nahharris/wyram/tree/ca91c8782a69de52f6bf3b6b9330d9643bd54c74)*
+
+The first two views repeat the camera positions and angles from the earlier visit. We selected clear weather and used Creative flight. The river was untouched when we arrived. Each frame is 2240 × 1260.
+
+### A step above the gravel
+
+![A shallow sheet of water spreads across the ford between red soil and a grassy bank.](plates/ford-flow.png)
+
+*III.21 · XYZ (-1527.5, 25.79, 6650.5) · yaw 0.1 · pitch -0.24 · frame 5700*
+
+Compare [the original step](plates/ford-upstream.png). A thin sheet now extends downstream over the gravel. The edges of the successive water levels are visible in the reflection.
+
+### Looking inland from the beach
+
+![The river descends across the beach and spills down a dark rock face into the Ocean.](plates/archwood-cascade.png)
+
+*III.22 · XYZ (-1496, 21.94, 6840) · yaw 0.48 · pitch -0.28 · frame 3698*
+
+At the [earlier mouth](plates/archwood-mouth.png), you could see bare rock below the water. Look for the low shelf just above the fall. Water spilling from that shelf continues over the edge too.
+
+### Below the lip
+
+![Water reaches the base of the rock and spreads into the shallows.](plates/archwood-fall.png)
+
+*III.23 · XYZ (-1499, 5.39, 6830) · yaw 0.46 · pitch -0.06 · frame 3402*
+
+At X −1496 and Z 6818, the moving lip is at Y 6. Falling water occupies all five blocks down to the Ocean source at Y 0. The fan of shallow water spreads across the surface of the sea.

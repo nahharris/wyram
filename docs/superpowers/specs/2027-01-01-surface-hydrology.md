@@ -18,6 +18,10 @@ A dwarf can follow a painted cut uphill only to find the water ends at sea level
 8. As a homeowner I can rely on stable wetlands and deserts. No dynamic floods, droughts, dam simulation, tides or rerouting after edits.
 9. As a surveyor I can read six ages in the drainage, including older deposits, a resistant obstruction, upstream ponding, an abandoned downstream channel and an alternate journey. A feature must exist before it can affect drainage. Keep most remains buried and leave anatomy and distributions to Chapter VI.
 
+## Flow at generated edges
+
+On first approach, without a nearby edit, water flows over exposed channel steps, reaches the foot of a waterfall and spreads into the receiving water. Use the ordinary flowing and falling states of the same liquid. Preserve every source and obstruction. Neighbour load order must not change the result. Keep the calculation local to generation and retain ordinary liquid updates after construction or digging. The reference crossings on seed 2026 are the [Archwood ford and outlet](../../atlas/surface/water-views.md#the-ford-and-the-cascade).
+
 ## Delivery and verification
 
 One ticket, one PR. Start with deterministic drainage and groundwater. Use it for ice, local appearance and the field survey. Compare point queries with actual chunks and distant columns across negative coordinates and in reversed generation order. A dry elevated bed and a lake filled across a divide are both failures. Trace actual wet and dry sites on the same seed. Test source identity, interrupted cold, warning time and thaw through weather contacts. No catch-up during absence. Check colour at and between sample positions and compile the actual shaders. Keep illustrative views separate from field evidence and report unverified journeys. The approved hydrology rules supersede earlier studies of brine, flood cycles and ice. No new colossus designs, seasonal clock or changes to survival needs.

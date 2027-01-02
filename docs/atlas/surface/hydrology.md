@@ -288,6 +288,8 @@ We held the seed, relief and climate constant and regenerated the area without t
 
 At the junction **−1520, 20, 6708**, the enduring supply rises from 67 to 108 in the generator’s relative units. Follow the outlet to **−1496, 0, 6860** in the Ocean. Across the divide at **−6356, 116, 6259**, the water has no outlet. In a controlled cold spell at this second site the first walkable cover appeared at the 140-second reading. The first thaw warning at second 168 still held at second 196. At second 224 the crossing was gone and the source was still there.
 
+[**Plates III.21–23 · The ford and the cascade**](water-views.md#the-ford-and-the-cascade) · Look upstream at the ford and back from the shallows at the foot of the falls. The gravel crossing has one layer of sources with a thinning layer of moving water above it.
+
 ### Other places to look
 
 | Find | X, Y, Z | Observation |
