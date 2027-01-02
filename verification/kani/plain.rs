@@ -78,6 +78,7 @@ fn sampled_column(_: &Generator, height: i32, land: i32) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: (land >= 2).then(rifts::proofs::two_beds),
     }
 }
@@ -372,6 +373,7 @@ pub(super) fn any_generator(carvers: Vec<Carver>) -> Generator {
         settings,
         // Only choosing a biome reads them.
         realms: std::array::from_fn(|_| 0..0),
+        drainage: Default::default(),
         populations: vec![],
     }
 }
@@ -389,6 +391,7 @@ pub(super) fn usual_generator() -> Generator {
         seed: 0,
         settings: Settings::default(),
         realms: std::array::from_fn(|_| 0..0),
+        drainage: Default::default(),
         populations: vec![],
     }
 }
@@ -471,6 +474,10 @@ fn any_column(g: &Generator) -> Column {
         trail: any_trail(),
         stand: None,
         profile: None,
+        water: crate::worldgen::Water {
+            level: kani::any::<bool>().then(any_height),
+            ..Default::default()
+        },
         strata: None,
     }
 }
@@ -765,6 +772,7 @@ fn whole_ground(height: i32) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }
@@ -1211,6 +1219,7 @@ fn sample_column() -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

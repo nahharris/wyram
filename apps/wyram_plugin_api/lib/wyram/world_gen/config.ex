@@ -126,11 +126,12 @@ defmodule Wyram.WorldGen.Config do
 
   defp geology_problem([]), do: nil
 
-  defp geology_problem(places) when is_list(places) and length(places) == 145 do
+  defp geology_problem(places) when is_list(places) and length(places) in [145, 148] do
     unless Enum.all?(places, &is_struct(&1, Wyram.Block.Ref)), do: "requires block references"
   end
 
-  defp geology_problem(_), do: "requires the complete 145-block geological palette or []"
+  defp geology_problem(_),
+    do: "requires 145 geological handles with an optional three for hydrology, or []"
 
   defp fields_problem(fields) when is_map(fields) do
     lacks = Enum.find(Map.keys(@fields), &(not is_map_key(fields, &1)))

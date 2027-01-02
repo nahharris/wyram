@@ -31,6 +31,7 @@ fn world() -> Generator {
     Generator {
         seed: 0,
         settings,
+        drainage: Default::default(),
         populations: vec![],
         realms: std::array::from_fn(|_| 0..0),
     }
@@ -54,6 +55,7 @@ fn any_column(g: &Generator) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }

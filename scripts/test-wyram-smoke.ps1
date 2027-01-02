@@ -24,6 +24,10 @@ try {
     foreach ($visit in 'initial', 'reopened') {
         mix run scripts/survey-atmosphere.exs
         if ($LASTEXITCODE) { throw "Atmosphere survey failed on the $visit visit" }
+        $env:WYRAM_WORLD = 'hydrology-survey'
+        mix run scripts/survey-hydrology.exs
+        if ($LASTEXITCODE) { throw "Hydrology survey failed on the $visit visit" }
+        $env:WYRAM_WORLD = 'atmosphere-survey'
     }
 } finally {
     $env:WYRAM_SEED = $originalSeed

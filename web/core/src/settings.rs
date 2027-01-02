@@ -106,6 +106,8 @@ pub struct SettingsWire {
     rift_spread: i32,
     #[serde(default)]
     geology: Vec<u16>,
+    #[serde(default)]
+    surface_flows: Vec<Vec<u16>>,
     blend: f64,
     borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
@@ -333,5 +335,5 @@ pub fn compile(seed: u64, wire: SettingsWire) -> Result<Generator, &'static str>
         islands,
         biomes,
     };
-    Generator::new(seed, settings)
+    Generator::new(seed, settings)?.with_surface_flows(wire.surface_flows)
 }

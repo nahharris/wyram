@@ -9,7 +9,7 @@ defmodule Wyram.Engine.WorldGenerator do
   without it.
   """
   alias Wyram.Block.Submerged
-  alias Wyram.Engine.{ChunkData, Native}
+  alias Wyram.Engine.{BlockRegistry, ChunkData, Native}
   alias Wyram.Engine.WorldGenerator.Earlier
   alias Wyram.WorldGen.{Air, Biome, Clouds, Config, Feature, Grove, Realms, Structure, Weather}
   @layers "layers-1"
@@ -104,7 +104,11 @@ defmodule Wyram.Engine.WorldGenerator do
 
   def open(%{algorithm: @density, bounds: bounds, settings: settings}, seed) do
     settings =
-      settings |> Earlier.named() |> Map.put_new(:rift_spread, 0) |> Map.put_new(:geology, [])
+      settings
+      |> Earlier.named()
+      |> Map.put_new(:rift_spread, 0)
+      |> Map.put_new(:geology, [])
+      |> Map.put_new(:surface_flows, [])
 
     with {:ok, resource} <- Native.compile_generator(seed, settings) do
       {:ok,
@@ -205,6 +209,7 @@ defmodule Wyram.Engine.WorldGenerator do
          config.realms.skies},
       relief: config.relief,
       rift_spread: config.rift_spread,
+      surface_flows: surface_flows(config, blocks),
       geology: Enum.map(config.geology, &handle(&1, blocks)),
       blend: config.blend / 1,
       borders: if(config.borders, do: field(config.borders)),
@@ -219,6 +224,17 @@ defmodule Wyram.Engine.WorldGenerator do
       clouds: Clouds.heights(config.clouds),
       biomes: Enum.map(config.biomes, &biome(&1, blocks))
     }
+  end
+
+  # Persist the actual handles. Palettes need not assign consecutive IDs.
+  defp surface_flows(%{geology: []}, _blocks), do: []
+
+  defp surface_flows(config, blocks) do
+    config.biomes
+    |> Enum.map(& &1.water)
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq()
+    |> Enum.flat_map(&BlockRegistry.flow_palette(Submerged.canonical_id(&1), blocks))
   end
 
   defp field(value), do: {value.scale / 1, value.octaves, value.salt}

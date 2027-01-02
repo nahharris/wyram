@@ -23,6 +23,7 @@ struct Light {
   wind: vec4<f32>,
   origin: vec4<f32>,
   field: array<vec4<f32>, 64>,
+  water_grid: array<vec4<u32>, 256>,
   strike: vec4<f32>,
   // How far chunks, heights of the ground and all land reach, and how bright the deepest
   // places are. See underground.wgsl.
@@ -57,6 +58,23 @@ fn air_column(world: vec2<f32>) -> vec4<f32> {
   let uv = p-vec2<f32>(cell);
   let f = uv*uv*(3.0-2.0*uv);
   return mix(mix(light.field[i],light.field[i+1u],f.x),mix(light.field[i+8u],light.field[i+9u],f.x),f.y);
+}
+
+// Each world position samples the same four sites across chunk and detail boundaries.
+fn water_site(index: u32) -> vec4<f32> {
+  let sample = light.water_grid[index / 4u][index % 4u];
+  return vec4<f32>(unpack4x8unorm(sample).rgb, f32(sample >> 24u));
+}
+
+fn local_water(world: vec2<f32>, base: vec3<f32>) -> vec4<f32> {
+  let p = clamp((world-light.origin.xy)/max(1.0,light.origin.z)+12.0, vec2<f32>(0.0),vec2<f32>(31.0));
+  let cell = min(vec2<u32>(p),vec2<u32>(30u));
+  let i = cell.y*32u+cell.x;
+  let uv = p-vec2<f32>(cell);
+  let f = uv*uv*(3.0-2.0*uv);
+  let tint = mix(mix(water_site(i),water_site(i+1u),f.x),
+                 mix(water_site(i+32u),water_site(i+33u),f.x),f.y);
+  return select(vec4<f32>(base,24.0),tint,tint.w>0.0);
 }
 @group(2) @binding(1) var shadow_maps: texture_depth_2d_array;
 @group(2) @binding(2) var shadow_sampler: sampler_comparison;
@@ -296,7 +314,13 @@ fn lit_at(world: vec3<f32>, paint: u32, slopes: Slopes, run: u32) -> vec4<f32> {
   var open = 0.0;
   if roof.sky > 0.0 { open = roof.sky * skylight(place + normal * 0.3); }
   if color.a < 1.0 && normal.y > 0.5 && light.eye.y > world.y {
-    let water = mirrored(world, color, motion_of(surface_of(paint)), sun, open, dark);
+    let surface = surface_of(paint);
+    var local = color;
+    if (surface.look & (LIQUID | EMISSIVE)) == LIQUID {
+      let here = local_water(world.xz,color.rgb);
+      local = vec4<f32>(here.rgb, clamp(color.a + (24.0-here.w)*0.007, 0.1, 0.95));
+    }
+    let water = mirrored(world, local, motion_of(surface), sun, open, dark);
     return vec4<f32>(water.rgb + color.rgb * glowlight(world, normal) * 0.5, water.a);
   }
   let around = mix(light.ground.rgb, light.sky.rgb, normal.y * 0.5 + 0.5) + LIGHTNING * flash_at(world.y);

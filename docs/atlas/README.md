@@ -12,7 +12,7 @@ A pale line runs along a red cliff and stops at the river. Pick it up again on t
 | --- | --- | --- |
 | I. [Geology and the ancient landscape](surface/geology.md) | How much of the buried world can you read from a cliff? | [Specification](../superpowers/specs/2026-12-31-surface-geology.md) · [Review #410](https://github.com/nahharris/wyram/issues/410) |
 | II. [Atmosphere and climate](surface/atmosphere.md) | Which side of the pass will get the storm? | [Specification](../superpowers/specs/2027-01-01-surface-atmosphere.md) · [Review #411](https://github.com/nahharris/wyram/issues/411) |
-| III. Hydrology | Where will the water go when the brook disappears? | [Planned](https://github.com/nahharris/wyram/issues/412) |
+| III. [Hydrology](surface/hydrology.md) | Where will the water go when the brook disappears? | [Review #412](https://github.com/nahharris/wyram/issues/412) |
 | IV. Ecology | Why does the forest stop halfway up the hill? | [Planned](https://github.com/nahharris/wyram/issues/413) |
 | V. Families and variants | How do you recognize a country you have never visited? | [Planned](https://github.com/nahharris/wyram/issues/414) |
 | VI. The Crownbacks | What survives of the animals that ruled the Surface? | [Planned](https://github.com/nahharris/wyram/issues/415) |
@@ -98,6 +98,17 @@ The [family studies](../game-design/surface-atlas.md), [crossing guide](../game-
 | II.18 | [High Ranges · Above the bank](surface/plates/above-saddle.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | II.19 | [High Ranges · Last light over the divide](surface/plates/saddle-evening.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
 | II.20 | [High Ranges · The deck at dawn](surface/plates/saddle-dawn.png) | [Windows field photograph](surface/atmosphere.md#snow-on-the-dark-ledge), 1 January 2027 |
+| III.1 | [Two sides of a divide](surface/plates/two-catchments.html) | [Interactive concept map](surface/hydrology.md#two-sides-of-a-divide), 1 January 2027 |
+| III.2 | [Beneath the high path](surface/plates/beneath-the-high-path.html) | [Interactive concept section](surface/hydrology.md#beneath-the-high-path), 1 January 2027 |
+| III.3 | [Reading a riverbank](surface/plates/reading-a-riverbank.html) | [Dwarf-eye field study](surface/hydrology.md#reading-a-riverbank) using I.2 and I.25, 1 January 2027 |
+| III.4 | [The island on dry land](surface/plates/island-on-dry-land.html) | [Interactive basin study](surface/hydrology.md#the-island-on-dry-land), 1 January 2027 |
+| III.5 | [Where the ice ended](surface/plates/where-the-ice-ended.html) | [Interactive valley section](surface/hydrology.md#where-the-ice-ended), 1 January 2027 |
+| III.6 | [Three mouths of the western river](surface/plates/three-mouths.html) | [Comparative concept maps](surface/hydrology.md#three-mouths-of-the-western-river) with field photograph I.42, 1 January 2027 |
+| III.7 | [The white steps](surface/plates/white-steps.html) | [Water clarity study](surface/hydrology.md#the-white-steps) with field photograph I.43, 1 January 2027 |
+| III.8 | [The ford and the buried tree](surface/plates/ford-and-buried-tree.html) | [Interactive reconstruction and route map](surface/hydrology.md#the-ford-and-the-buried-tree), 1 January 2027 |
+| III.9 | [The Archwood crossing](surface/plates/archwood-crossing.html) | [Measured channels with and without the trunk](surface/hydrology.md#the-archwood-crossing-on-seed-2026), 1 January 2027 |
+| III.10–20 | [From Archwood to the Ocean](surface/water-views.md) | Eleven in-game photographs above and below water, 1 January 2027 |
+| III.21–23 | [The ford and the cascade](surface/water-views.md#the-ford-and-the-cascade) | Three in-game photographs of the settled river, 2 January 2027 |
 
 ### Earlier plates · Crownbacks
 

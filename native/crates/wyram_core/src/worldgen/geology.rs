@@ -366,7 +366,19 @@ const CRYSTALS: usize = 102;
 
 // A basin keeps its source even when the receiving bank changes family.
 // Bed heights follow a tilted datum rather than following the modern surface.
-pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profile> {
+// A reach spills at the lowest elevation clearing both its local bed
+// and the already drained neighbour. Equal levels create flat lakes.
+pub(super) fn spill(bed: i32, outlet: i32) -> i32 {
+    bed.max(outlet)
+}
+
+pub(super) fn profile(
+    g: &Generator,
+    c: &Column,
+    x: i32,
+    z: i32,
+    water: &mut super::Water,
+) -> Option<Profile> {
     let palette = &g.settings.geology;
     let land = &g.settings.biomes[c.land];
     if palette.is_empty() || !land.bands.is_empty() {
@@ -457,9 +469,9 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
     let wet = c.climate[1];
     let salt = family == Some(12);
     let hot = family == Some(13);
-    let cold = matches!(family, Some(7 | 8 | 18));
+    let cold = matches!(family, Some(7 | 8 | 18)) || water.glacial;
     let fen = family == Some(3);
-    let river = family == Some(4);
+    let river = family == Some(4) || water.supply > 0 || water.abandoned;
     let carbonate = matches!(mud, 13 | 16 | 21);
     // This lens belongs to the age IV basin. Modern cover can change
     // without turning its buried peat into an evaporite.
@@ -612,7 +624,55 @@ pub(super) fn profile(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Profi
         lens(&mut bands, y - 4, y, at([0, 5, 38, 72][alteration]));
         lens(&mut bands, y, y + 2, at(altered));
     }
-    let hollow = hollow(g, c, x, z).or(pocket);
+    // Water-bearing beds follow the fold, independent of loaded caves.
+    // An excavation into one exposes ordinary source blocks.
+    let table = datum - 8;
+    let recharge = field(g.seed, x, z, 115., 0x41515549) + wet * 0.32;
+    if land.water != 0
+        && c.sea.is_none()
+        && table > roof + 8
+        && top >= table + 8
+        && recharge
+            > if carbonate || river || fen {
+                0.65
+            } else {
+                0.89
+            }
+    {
+        water.aquifer = Some(table);
+        lens(&mut bands, table - 4, table - 3, at(SOILS + 6));
+        lens(&mut bands, table - 3, table + 1, land.water);
+    }
+    if water.underground.is_none()
+        && (water.abandoned || water.level.is_some() || water.marsh && water.influence > 0.7)
+    {
+        let bed = if water.marsh {
+            at(SOILS + 3)
+        } else {
+            at(transport)
+        };
+        water.sediment = Some(bed);
+        lens(&mut bands, top - 5, top + 1, bed);
+    }
+    if let Some([start, end]) = water.trunk {
+        let end = end.min(top + 1);
+        lens(&mut bands, start, end, at(145));
+        lens(&mut bands, start + 2, end - 2, at(146));
+    }
+    if water.glacier {
+        lens(&mut bands, top - 8 - water.depth, top + 1, at(147));
+        water.sediment = Some(at(147));
+    }
+    let hollow = if let Some(level) = water.underground {
+        let lo = level - water.depth + 1;
+        lens(&mut bands, lo - 3, lo, at(129));
+        Some(Hollow {
+            interval: [lo, level + 6],
+            origin: Origin::Channel,
+        })
+    } else {
+        hollow(g, c, x, z).or(pocket)
+    };
     if let Some(Hollow {
         origin: Origin::Spring,
         interval: [floor, _],
@@ -717,6 +777,7 @@ pub(super) enum Origin {
     Melt,
     Spring,
     Growth,
+    Channel,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -764,7 +825,7 @@ pub(super) fn hollow(g: &Generator, c: &Column, x: i32, z: i32) -> Option<Hollow
         Surf => (9, base - 7, 11 - line / 2),
         Melt => (10, base + 35 + a / 3, 15 - line),
         Spring => (7, base + 7, 9 - line),
-        Growth => unreachable!("crystal cavities originate at mineral lenses"),
+        Growth | Channel => unreachable!("the bed or channel places this cavity"),
     };
     if line >= width || height <= 0 || (origin == Collapse && chip == 3 && line > 3) {
         return None;

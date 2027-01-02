@@ -1490,6 +1490,10 @@ impl Game {
                     self.hud.biome(name);
                 }
                 #[cfg(windows)]
+                if let Some(hit) = message.atmosphere.ice_crack {
+                    thunder::ice(Vec3::from(hit) - self.position, self.yaw);
+                }
+                #[cfg(windows)]
                 if let Some(hit) = message.atmosphere.strike.or(message.atmosphere.cloud_flash) {
                     let delta = Vec3::from(hit) - self.position;
                     let enclosed = (1..=12).any(|i| {

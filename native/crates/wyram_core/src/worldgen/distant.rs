@@ -80,6 +80,13 @@ impl Generator {
                 let (x, z) = (at(0, i), at(1, row));
                 let keep = self.surface_column([x, z], cell, (&features, &nearby), &mut blocks);
                 structures::add_column(self, &structures, [x, z], cell, &mut scratch, &mut blocks);
+                // The one-block tile keeps even the thin apron. Wider
+                // cells sample the underlying river and its fixed level.
+                if cell == 1
+                    && let Some(sheet) = self.spillway([x, z])
+                {
+                    blocks.change(sheet.bottom, sheet.top, |y, id| sheet.block(y, id));
+                }
                 changes.apply([place(0, i), place(1, row)], &mut blocks);
                 if !submerged.is_empty() {
                     blocks.replace(|id| submerged.get(&id).copied().unwrap_or(id));

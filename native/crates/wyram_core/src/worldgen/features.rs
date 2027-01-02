@@ -489,7 +489,7 @@ pub fn instances_where<'a>(
                                     || g.opened([x, column.height, z], column.height, &column)) => {
                         }
                         Realm::Surface
-                            if !column.exposed && column.height > g.settings.sea_level + 1 =>
+                            if !column.exposed && column.height > column.water_level(g) + 1 =>
                         {
                             stand(column.height + 1);
                         }

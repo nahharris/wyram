@@ -715,6 +715,43 @@ fn geology() -> Settings {
 }
 
 #[test]
+fn elevated_inland_water_is_present_in_voxels_and_chunks() {
+    use wyram_core::worldgen::{TILE_CELLS, TileColumns};
+    let mut s = geology();
+    for b in &mut s.biomes {
+        b.water = 777;
+    }
+    let g = Generator::new(2026, s).unwrap();
+    for i in 0..16000 {
+        let x = (-20000 + (i * 137 % 8191 - 4095)) | 1;
+        let z = (i * 487 % 8191 - 4095) | 1;
+        let c = g.column(x, z);
+        if c.height <= 6 || c.sea.is_some() {
+            continue;
+        }
+        let y = c.height + 1;
+        if g.voxel([x, y, z]) != 777 {
+            continue;
+        }
+        let key = [x >> 4, y >> 4, z >> 4];
+        let data = g.computed_chunk(key).unwrap();
+        let index = (((y & 15) * 16 + (z & 15)) * 16 + (x & 15)) as usize * 2;
+        assert_eq!(&data[index..index + 2], &777u16.to_le_bytes());
+        let other = Generator::new(2026, g.settings().clone()).unwrap();
+        let [cx, cz] = [x, z].map(|v| v.div_euclid(2));
+        let tile_key = [cx, cz].map(|v| v.div_euclid(TILE_CELLS));
+        let tile = TileColumns::decode(&other.distant_tile(2, tile_key, &[]).unwrap()).unwrap();
+        let runs = tile.column(cx.rem_euclid(TILE_CELLS), cz.rem_euclid(TILE_CELLS));
+        let level = c.hydrology().level.unwrap();
+        assert!(level >= y);
+        assert_eq!(runs.iter().find(|(top, _)| *top >= level).unwrap().1, 777);
+        assert_eq!(other.chunk(key).unwrap(), data);
+        return;
+    }
+    panic!("no elevated inland water")
+}
+
+#[test]
 fn ancient_supply_is_independent_of_the_modern_shoreline() {
     let mut options = geology();
     let present = Generator::new(2026, geology()).unwrap();
@@ -1019,4 +1056,41 @@ fn geology_continuity_across_the_starting_archipelago() {
         assert!(families.len() >= 10 && contacts > 200 && grid * 5 < contacts);
         assert!(steps > 100 && now * 2 < was);
     }
+}
+
+#[test]
+fn flow_crosses_a_chunk_edge_before_either_neighbor_loads() {
+    use wyram_core::{
+        ChunkData,
+        worldgen::{TILE_CELLS, TileColumns},
+    };
+    let mut s = geology();
+    for b in &mut s.biomes {
+        b.water = 777;
+    }
+    let build = || {
+        Generator::new(2026, s.clone())
+            .unwrap()
+            .with_surface_flows(vec![vec![
+                777, 8021, 8020, 8019, 8018, 8017, 8016, 8015, 8099,
+            ]])
+            .unwrap()
+    };
+    let g = build();
+    let [x, y, z] = [-23616i32, 38, -2677i32];
+    assert_eq!(g.voxel([x - 1, y, z]), 777);
+    assert_eq!(g.voxel([x, y, z]), 8021);
+    let from = [(x - 1) >> 4, y >> 4, z >> 4];
+    let to = [x >> 4, y >> 4, z >> 4];
+    let other = build();
+    let data = other.chunk(to).unwrap();
+    assert_eq!(data, g.computed_chunk(to).unwrap());
+    assert_eq!(data, g.chunks(&[from, to]).unwrap()[1]);
+    let index = (((y & 15) * 16 + (z & 15)) * 16 + (x & 15)) as usize;
+    assert_eq!(ChunkData::parse(&data).unwrap().get(index), 8021);
+    assert_eq!(g.voxel([x, y - 1, z]), 777);
+    let key = [x, z].map(|n| n.div_euclid(TILE_CELLS));
+    let tile = TileColumns::decode(&g.distant_tile(1, key, &[]).unwrap()).unwrap();
+    let runs = tile.column(x.rem_euclid(TILE_CELLS), z.rem_euclid(TILE_CELLS));
+    assert_eq!(runs.iter().find(|(top, _)| *top >= y).unwrap().1, 8021);
 }

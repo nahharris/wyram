@@ -500,7 +500,7 @@ impl Generator {
         };
         // A layer of wet mud ends an eighth below the next cell.
         // Keep that strip open so a plant never hovers over the waterline.
-        if stand.ground.surface == grove.beds[8] || column.height <= self.settings.sea_level {
+        if stand.ground.surface == grove.beds[8] || column.height <= column.water_level(self) {
             return 0;
         }
         let [

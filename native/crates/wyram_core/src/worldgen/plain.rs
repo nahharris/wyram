@@ -113,10 +113,10 @@ fn filling(g: &Generator, [low, high]: [i32; 2], column: &Column) -> Option<Fill
         let solid = low >= bottom && island.rock != layers.water;
         return if solid { rock(island) } else { None };
     }
-    if high <= g.settings.sea_level {
+    if high <= layers.sea_level {
         return Some(Filling::Open(layers.water));
     }
-    (low > g.settings.sea_level).then_some(Filling::Open(0))
+    (low > layers.sea_level).then_some(Filling::Open(0))
 }
 
 /// Whether a carver could open any place between two corners, in solid ground that

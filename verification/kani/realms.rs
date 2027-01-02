@@ -364,6 +364,7 @@ fn world(settings: &Settings, present: [bool; 4], others: Option<[Ids; 3]>) -> G
             ..*settings
         },
         realms,
+        drainage: Default::default(),
         populations: vec![],
     }
 }
@@ -534,6 +535,7 @@ fn any_simple_pair() -> Pair {
                 ..settings
             },
             realms: [0..1, 1..2, 2..3, 3..4],
+            drainage: Default::default(),
             populations: vec![],
         }
     };
@@ -628,6 +630,7 @@ fn free_column(underworld: Option<i32>) -> Column {
         trail: vec![],
         stand: None,
         profile: None,
+        water: Default::default(),
         strata: None,
     }
 }
@@ -705,6 +708,7 @@ fn world_without_readable_biomes() -> Generator {
             ..without_biomes()
         },
         realms: [0..2, 2..4, 4..6, 6..8],
+        drainage: Default::default(),
         populations: vec![],
     }
 }
@@ -896,6 +900,7 @@ fn shares_reach_their_biomes(present: [bool; 4]) {
             ..without_biomes()
         },
         realms,
+        drainage: Default::default(),
         populations: vec![],
     };
     let air = g.air([0, kani::any::<i16>().into(), 0]);

@@ -143,7 +143,7 @@ end
 
 # A buried grove on stable ground outside the rift. Find all four layers below ground and
 # check they survive generating the chunks in reverse order.
-{x, y, z} = {1581, 71, 1871}
+{x, y, z} = {-4834, 13, -3518}
 true = {x, y, z} in anchors
 
 keys =

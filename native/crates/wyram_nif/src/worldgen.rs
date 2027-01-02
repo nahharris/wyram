@@ -126,6 +126,7 @@ struct SettingsWire {
     relief: i32,
     rift_spread: i32,
     geology: Vec<u16>,
+    surface_flows: Vec<Vec<u16>>,
     blend: f64,
     borders: Option<FieldWire>,
     terrain: (f64, f64, f64, i32, f64),
@@ -361,7 +362,9 @@ fn compile_generator(
         islands,
         biomes,
     };
-    Generator::new(seed, settings).map(|g| ResourceArc::new(Generation(g)))
+    Generator::new(seed, settings)?
+        .with_surface_flows(wire.surface_flows)
+        .map(|g| ResourceArc::new(Generation(g)))
 }
 type ChunkKey = (i32, i32, i32);
 #[rustler::nif(schedule = "DirtyCpu")]
@@ -410,7 +413,31 @@ fn distant_tiles<'a>(
         .collect()
 }
 #[derive(NifMap)]
+struct DrainageWire {
+    aquifer: Option<i32>,
+    underground: Option<i32>,
+    estuary: bool,
+    delta: bool,
+    trunk: Option<(i32, i32)>,
+    glacier: bool,
+    abandoned: bool,
+    sediment: Option<u16>,
+    depth: i32,
+    level: Option<i32>,
+    supply: u32,
+    lake: bool,
+    marsh: bool,
+    fall: bool,
+    glacial: bool,
+    ancient: bool,
+    closed: bool,
+    influence: f64,
+    downstream: Option<(i32, i32)>,
+    ocean: bool,
+}
+#[derive(NifMap)]
 struct ColumnWire {
+    drainage: DrainageWire,
     height: i32,
     climate: Vec<f64>,
     /// The biomes of the ground, the underworld and the island, as the settings list them.
@@ -437,7 +464,34 @@ fn sample_world(
         .into_iter()
         .map(|(x, z)| {
             let c = g.0.column(x, z);
+            let h = c.hydrology();
             ColumnWire {
+                drainage: DrainageWire {
+                    aquifer: h.aquifer,
+                    underground: h.underground,
+                    estuary: h.estuary,
+                    delta: h.delta,
+                    trunk: h.trunk.map(Into::into),
+                    glacier: h.glacier,
+                    abandoned: h.abandoned,
+                    sediment: h.sediment,
+                    depth: if c.sea.is_some() {
+                        (g.0.settings().sea_level - c.height).max(0)
+                    } else {
+                        h.depth
+                    },
+                    level: h.level.or_else(|| c.sea.map(|_| g.0.settings().sea_level)),
+                    supply: h.supply,
+                    lake: h.lake,
+                    marsh: h.marsh,
+                    fall: h.fall,
+                    glacial: h.glacial,
+                    ancient: h.ancient,
+                    closed: h.closed,
+                    influence: h.influence,
+                    downstream: h.downstream.map(Into::into),
+                    ocean: c.sea.is_some(),
+                },
                 height: c.height,
                 climate: c.climate.to_vec(),
                 land: c.land,

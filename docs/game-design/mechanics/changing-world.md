@@ -234,7 +234,7 @@ What other rules do by reading the weather:
 
 What weather never writes:
 
-- Rain floods nothing and refills nothing. The [Surface temperature decision](../../adr/0018-temperature-belongs-to-the-world.md) reopens freezing for exposed water. Which waters freeze and how they thaw remain open.
+- Rain floods nothing and refills nothing. The [Surface hydrology design](../../atlas/surface/hydrology.md#what-the-glacier-leaves-behind) allows ice on exposed still water and gives warning before a crossing thaws.
 - Generated ground. Nothing erodes (A4).
 - A tree. Weather fells none (A4).
 - Anything a creature placed (Q2).
@@ -388,7 +388,7 @@ sound_set :gravel, step: :crunch, land: :thud, break: :crack, place: :clack
 
 ### G. Water
 
-**G1. Where water gets its look.** Open. Proposal: on the biome, like air: a color and a turbidity that blend at borders, with one water block. The liquid keeps its base color and the biome tints it. Decided beside it (Q4): any water quenches thirst, so the look of water never decides whether it can be drunk.
+**G1. Where water gets its look.** [Agreed for Surface hydrology](../../atlas/surface/hydrology.md#one-water-block-across-a-landscape). The same water block takes its local tint and turbidity from a smooth blend of neighbouring biomes. Any ordinary water quenches thirst, including the sea (Q4).
 
 **G2. Weather on water.** Rain could cloud a brook for a while, as a picture. Later, once G1 has been walked.
 
@@ -442,7 +442,7 @@ What other teams asked of this one, with the answer:
 | magic | Whether cover on a lift stops its column | No. Cover never lies where air rises strongly (A1). |
 | life | How a plugin writes a sound recipe | The sketch in F3. |
 | engineering | Wind as a readable value | Yes: a direction and a strength that turn with fronts and never fall still (B2, C3). |
-| engineering | Whether water ever freezes or dries | A1 and E1 assumed continuous wheel operation. Review the effect of [exposed water freezing](../../adr/0018-temperature-belongs-to-the-world.md) on a working channel with hydrology. Drying remains excluded. |
+| engineering | Whether water ever freezes or dries | [Working mill channels stay open](../../atlas/surface/hydrology.md#what-the-glacier-leaves-behind) when still water beside them freezes. Drying remains excluded. |
 | reaching-the-realms | Whether wind ever pushes a body or a glider | Level wind: open, default no (C1). Rising air: decided (C2). |
 | reaching-the-realms | The value of rising air, and island water | C3, and I8. |
 | building-and-habitation | The one definition of shelter | Decided: a roof overhead, and something solid upwind (D1). |
@@ -495,7 +495,7 @@ Each has a default that stands until Hannah is asked, and what it waits for.
 | 1 | Does weather change how a body moves: wind that carries a flier, cover that slows walking, rain that makes ground slick (C1)? | None of them, as in Minecraft. | Cover and the glider can be walked and flown. |
 | 2 | How long does a food plant take to bear again, now that only time near it counts (I4)? | About four days near the plant, 96 minutes. A stool the same, a tree about ten. Minecraft's crop takes 24 to 48 minutes. | A first garden to play. |
 | 3 | Do an island's pond and brook give drink as picture blocks, and do they become the liquid later (I8)? | Yes to both. The falls stay pictures until they get a new answer. | The thirst slice, then the Surface water work. |
-| 4 | Where does water get its look (G1)? | From the biome, with one water block. | Water inland. |
+| 4 | Where does water get its look (G1)? | Agreed. Blend biome colour and turbidity smoothly on one water block. | Water inland. |
 | 5 | What does a place give a front (B4)? | Temperature, humidity and one named thing in the air, in place of today's four shares. | The step with travelling fronts. |
 | 7 | Does weather take away a layer that a dwarf placed (A1)? | No. Only layers that weather laid, told apart by a state. This is this team's reading of Q2. | Cover is built. |
 | 8 | How thick does weather lay cover, and how fast (A1)? | At most three parts. One part every two to three minutes. | Cover is built. |

@@ -277,6 +277,7 @@ struct Uniform {
     wind: [f32; 4],
     origin: [f32; 4],
     field: [[f32; 4]; 64],
+    water_grid: [[u32; 4]; 256],
     strike: [f32; 4],
     /// How far chunks, heights of the ground and all land reach, and the light that the
     /// deepest places keep.
@@ -1156,6 +1157,7 @@ impl Light {
             origin: mood.origin,
             wind: mood.wind,
             field: mood.field,
+            water_grid: mood.water_grid,
             strike: mood.strike.map_or([0.; 4], |[x, y, z]| [x, y, z, 1.]),
             // The maps end this far towards the sun, even if there is more land.
             deep: [

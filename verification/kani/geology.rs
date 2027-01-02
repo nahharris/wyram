@@ -1,6 +1,18 @@
 use super::{district, ocean_passage, offset};
 
 #[kani::proof]
+fn a_reach_never_routes_uphill_or_above_its_lowest_spill() {
+    let local: i32 = kani::any();
+    let downstream: i32 = kani::any();
+    let level = super::spill(local, downstream);
+    assert!(level >= downstream);
+    assert!(level >= local);
+    assert!(level == local || level == downstream);
+    kani::cover!(level > local);
+    kani::cover!(level > downstream);
+}
+
+#[kani::proof]
 fn rain_shadow_retains_moisture_without_creating_it() {
     let supply: u16 = kani::any();
     let ridge: i16 = kani::any();

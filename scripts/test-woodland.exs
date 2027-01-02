@@ -206,7 +206,9 @@ sky = WorldGenerator.chunks(new, islands)
 true = sky == WorldGenerator.chunks(old, islands)
 # The later geological atlas changes only the island's stone into lifted rock.
 lifted =
-  PluginManager.worldgen().geology |> Enum.take(-12) |> Enum.map(&Map.fetch!(blocks, name.(&1)))
+  PluginManager.worldgen().geology
+  |> Enum.slice(133, 12)
+  |> Enum.map(&Map.fetch!(blocks, name.(&1)))
 
 stone = Map.fetch!(blocks, "wyram:stone")
 today_sky = WorldGenerator.chunks(World.generation(), islands)

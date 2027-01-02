@@ -111,7 +111,11 @@ end
 placeable = PluginManager.placeable()
 icons = PluginManager.block_icons()
 rocks = PluginManager.worldgen().geology
-145 = length(Enum.uniq(rocks))
+148 = length(Enum.uniq(rocks))
+
+~w(petrified_archwood_bark petrified_archwood_wood bubble_ice) =
+  Enum.map(Enum.drop(rocks, 145), & &1.local_id)
+
 # Check the boundaries of the palette sections used by the native and Wasm readers.
 ~w(granite sandstone white_quartzite rock_salt malachite clear_quartz slate_chips granite_gravel veiled_granite sky_slate) =
   for i <- [0, 33, 64, 88, 94, 102, 119, 127, 133, 144], do: Enum.at(rocks, i).local_id
@@ -168,7 +172,7 @@ route = [
   thornlands:
     {{-2272, 155, -5728}, ~w(umbrella_tree_log bottle_tree_log candle_thorn hook_scrub)},
   red_desert: {{-3168, 68, -5344}, ~w(sand cactus ironstone sandstone_gravel)},
-  salt_basins: {{5392, 24, 19700}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
+  salt_basins: {{5392, 23, 19716}, ~w(quartz_sand smoke_tamarisk_log salt_grass)},
   firelands: {{800, 27, 7328}, ~w(basalt black_sand red_cinder kilnwood_log)},
   high_ranges: {{-7776, 457, -96}, ~w(marble alpine_turf moraine_gravel packed_snow)},
   cloud_forests: {{1184, 163, 2848}, ~w(comb_yew_log crook_laurel_log cloud_lichen orchid_mat)},
@@ -176,7 +180,7 @@ route = [
   glass_reefs: {{-96, 42, -6880}, ~w(frosted_sailglass green_sailglass glass_chips lee_broom)},
   winter_gardens: {{-1120, 84, -96}, ~w(roof_ice pane_plum_log winter_bloom spring_moss)},
   coasts: {{-2528, 6, -2528}, ~w(quartz_sand shell_sand flag_pine_log)},
-  wetlands: {{576, 4, 1440}, ~w(fen_mat peat flood_silt water)},
+  wetlands: {{608, 18, 1408}, ~w(fen_mat peat flood_silt water)},
   riverlands: {{594, 2, 1728}, ~w(flood_silt river_mint water)},
   woodland:
     {{1152, 81, 1728}, ~w(mantle_oak_root mantle_oak_log mantle_oak_leaves red_clay_grass)},
@@ -237,7 +241,7 @@ visit.(
   ~w(woven_bough fork_humus forest_loam_grass white_birch_log sun_orchid)
 )
 
-visit.("riverbank remains", :surface, {854, 3, 1666}, ~w(bright_bone water))
+visit.("riverbank remains", :surface, {3178, 10, 1705}, ~w(bright_bone water))
 
 visit.("crystal dark", :underworld, {863, -200, 1054}, ~w(dark_rock blue_crystal))
 visit.("sealed cavern", :underworld, {863, -293, 1054}, ~w(dark_rock violet_vein))
@@ -249,7 +253,7 @@ visit.("islands", :skies, {168, 572, 560}, ~w(grass brook))
 visit.(
   "youngest colossus",
   :surface,
-  {371, 33, 1056},
+  {-2590, 63, -1763},
   ~w(bright_bone bright_bone_shaft bright_bone_slender bright_bone_tip)
 )
 

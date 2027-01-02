@@ -50,6 +50,48 @@ _Avoid_: Frontier, dimension, layer
 **Continent**:
 A large continuous landmass of the Surface. Its coast meets the Ocean, which can reach far into the interior through gulfs and straits.
 
+**Catchment**:
+The land from which water drains to a particular point, such as a ford, lake or river mouth. A tributary has its own catchment within that of the larger river.
+
+**Discharge**:
+The volume of water passing a point along a stream in a given time. Two streams of the same width can carry very different amounts of water.
+
+**Drainage divide**:
+The high ground separating neighboring **Catchments**. Rain on opposite slopes drains in different directions.
+
+**Closed basin**:
+A **Catchment** whose surface water ends inland. Its lowest ground may hold a lake, a marsh or a dry bed.
+
+**Inland sea**:
+An extensive lake whose opposite shore may disappear beyond the horizon. An enclosed inland sea belongs to the Surface. Reaching its beach leaves a separate journey to the Ocean.
+
+**Estuary**:
+A coastal reach where a river meets the sea and both shape the surrounding waters and shores.
+
+**Delta**:
+Land built by sediment where a river spreads out and slows. Channels may split around islands on the way into the Ocean, a lake or an inland wetland.
+
+**Strandline**:
+A line of shells, stones, wood or other material left along a shore. An old strandline can survive far from the present water.
+
+**Wetland**:
+Ground shaped by shallow water or persistent saturation. A wetland can occupy a whole region or a small part of another **Biome family**.
+
+**Oasis**:
+A pocket of life sustained by local water or warmth in otherwise inhospitable country. A spring grove in a desert and a thermal pool in frozen ground are both oases.
+
+**Moraine**:
+Rock and sediment carried and deposited by glacial ice. A ridge of this material can mark a former edge of the glacier long after the ice has gone.
+
+**Aquifer**:
+A body of rock or loose sediment that holds and transmits groundwater through pores, fractures or passages. Several aquifers can lie at different heights in one mountain.
+
+**Spring**:
+A place where groundwater emerges into the open, from a damp seam on a hillside to a river pouring out of a cave.
+
+**Resurgence**:
+A **Spring** where a stream returns to the surface after flowing underground. Its outlet can lie across a **Drainage divide** from the place where it sank.
+
 **Rock formation**:
 A body of rock recognizable by its material, structure and position among neighboring rocks. A single formation can appear in several valleys or **Realms**.
 

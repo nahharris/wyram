@@ -13,6 +13,11 @@ defmodule Wyram.Blocks.Weather do
   flora(LaidSand, :carpet, {194, 131, 78}, {250, 209, 133})
   flora(Puddle, :carpet, {51, 100, 139}, {151, 210, 228})
 
+  flora(FormingIce, :carpet, {133, 194, 214}, {223, 251, 255})
+  flora(FrozenPuddle, :carpet, {124, 172, 202}, {231, 249, 255})
+  terrain(LakeIce, :ice, {117, 175, 208}, {235, 250, 255})
+  terrain(CrackedIce, :cracked_ice, {111, 155, 179}, {26, 51, 74})
+
   defblock StormFire do
     capability %Geometry{shape: %Wyram.Shape.GroundCover{}}
     capability %Collision{shape: :none}
